@@ -43,3 +43,7 @@ The probe started at `2026-12-10T14:22:55.622001Z`. Times below are wall-clock e
 ## Wave 2 — Ports, live frontend, and recognition
 
 The local integration combines Phase 2, Phase 5, and Phase 3 in that merge order. The [Wave 2 integration report](docs/progress/wave-2-integration.md) lists the changed paths, verification results, live smoke evidence, and registry setup and limits.
+
+## Wave 3 — AIS lake, TTW voyages, and commercial licensing
+
+The [Wave 3 integration report](docs/progress/wave-3-integration.md) records the local Phase 4 and Phase 6 merges, Carbon-Agents contract v1.1, the AIS source licensing rules, and the verification results.
