@@ -14,7 +14,9 @@ from unicodedata import normalize
 import httpx
 from pydantic import TypeAdapter
 
-from app.config import ROOT
+from app.config import ROOT, Settings
+from app.db.connection import read_rows
+from app.db.writer import BatchWriter
 from app.geo import distance_m
 from app.schemas import Port
 
@@ -24,6 +26,7 @@ WPI_URL = (
     "?type=view&key=16920959/SFH00000/UpdatedPub150.csv"
 )
 WPI_FILE = ROOT / "data/UpdatedPub150.csv"
+SAMPLE_DIR = ROOT / "backend/tests/fixtures/ports"
 RADIUS_M = {"L": 8000, "M": 5000, "S": 3000, "V": 2000}
 HARBOR_SIZES = {"LARGE": "L", "MEDIUM": "M", "SMALL": "S", "VERY SMALL": "V"}
 LOCODE = re.compile(r"[A-Z]{2}[A-Z2-9]{3}")
@@ -226,15 +229,29 @@ def load_ports(
         try:
             wpi = _download_wpi(wpi_url, country_names)
         except (httpx.HTTPError, ValueError, csv.Error) as exc:
-            logger.warning("WPI download rejected: %s; trying %s", exc, WPI_FILE)
-            wpi = _parse_wpi(_decode(WPI_FILE.read_bytes()), country_names)
+            logger.warning("NGA WPI download unavailable: %s", exc)
+            if WPI_FILE.is_file():
+                logger.info("Using local WPI CSV %s", WPI_FILE)
+                wpi = _parse_wpi(_decode(WPI_FILE.read_bytes()), country_names)
+            else:
+                logger.warning("Local WPI CSV absent at %s; using UN/LOCODE only", WPI_FILE)
+                wpi = []
     return merge_ports(wpi, locodes)
+
+
+def seed_sample_if_empty(writer: BatchWriter) -> None:
+    if read_rows(writer.db, "SELECT 1 FROM ports LIMIT 1"):
+        return
+    ports = load_ports([SAMPLE_DIR / "locode.csv"], wpi_file=SAMPLE_DIR / "wpi.csv")
+    writer.write_ports([port.model_copy(update={"source": "SAMPLE"}) for port in ports])
+    logger.info("Seeded %d offline sample ports into the empty registry", len(ports))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wpi-file", type=Path)
     parser.add_argument("--wpi-url", default=WPI_URL)
+    parser.add_argument("--write", action="store_true", help="Upsert ports into the hot buffer")
     parser.add_argument(
         "--locode", type=Path, nargs="+", required=True, help="Extracted code lists"
     )
@@ -244,7 +261,15 @@ def main() -> None:
         ports = load_ports(args.locode, wpi_file=args.wpi_file, wpi_url=args.wpi_url)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"Port seed failed: {exc}\n")
-    print(TypeAdapter(list[Port]).dump_json(ports).decode())
+    if args.write:
+        writer = BatchWriter.open(Settings())
+        try:
+            writer.write_ports(ports)
+        finally:
+            writer.db.close()
+        logger.info("Wrote %d ports to DuckDB", len(ports))
+    else:
+        print(TypeAdapter(list[Port]).dump_json(ports).decode())
 
 
 if __name__ == "__main__":

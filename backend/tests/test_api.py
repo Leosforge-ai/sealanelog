@@ -8,7 +8,7 @@ from app.config import Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
 from app.main import create_app
-from app.schemas import AISPosition, VesselStatic
+from app.schemas import AISPosition, VesselLatestState, VesselStatic
 
 MMSI = 230031000
 
@@ -67,7 +67,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                 "lake_base_uri": settings.lake_base_uri,
                 "live_vessel_count": 1,
                 "active_feeds": [],
-                "port_count": 0,
+                "port_count": 9,
                 "mrv_vessel_count": 0,
                 "last_lake_flush_ts": None,
             }
@@ -121,9 +121,11 @@ def test_batch_deduplication_and_monotonic_latest(tmp_path):
 
         async def run():
             writer.position(position(ts))
+            writer.snapshot(VesselLatestState.model_validate(position(ts).model_dump()))
             await writer._flush()
             writer.position(position(ts))
             writer.position(position(older))
+            writer.snapshot(VesselLatestState.model_validate(position(older).model_dump()))
             await writer._flush()
 
         asyncio.run(run())

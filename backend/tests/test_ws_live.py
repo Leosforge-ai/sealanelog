@@ -59,6 +59,10 @@ def test_websocket_snapshot_and_deltas(tmp_path):
                         "category": "Cargo",
                         "name": "Test Ship",
                         "imo": None,
+                        "flag_iso2": "FI",
+                        "glec_vessel_class": "general_cargo",
+                        "port_state": "UNDERWAY",
+                        "current_port_id": None,
                         "sanctioned": False,
                     }
                 ],

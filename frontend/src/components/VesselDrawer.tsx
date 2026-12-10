@@ -45,6 +45,8 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
   const latest = detail?.latest_position
   const category = detail?.vessel_category || vessel.category || 'Other'
   const name = detail?.name || vessel.name || `MMSI ${vessel.mmsi}`
+  const flag = vessel.flag_iso2 ?? detail?.flag_iso2
+  const glecClass = vessel.glec_vessel_class ?? detail?.glec_vessel_class
 
   return (
     <aside className="inspector panel" aria-label="Vessel details">
@@ -53,9 +55,9 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
         <button type="button" className="close" aria-label="Close vessel details" onClick={onClose}>×</button>
       </div>
       <div className="vessel-tags">
-        {detail?.flag_iso2 && <span>{detail.flag_iso2}</span>}
+        {flag && <span>{flag}</span>}
         <span>{category}</span>
-        {detail?.glec_vessel_class && <span>{detail.glec_vessel_class.replaceAll('_', ' ')}</span>}
+        {glecClass && <span>{glecClass.replaceAll('_', ' ')}</span>}
         {(vessel.sanctioned || detail?.sanctioned) && <span className="sanctioned">Sanctioned</span>}
         {!!detail?.emissions?.verified_mrv?.length && <span>Verified EU MRV</span>}
       </div>
@@ -65,7 +67,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
         ))}
       </nav>
       <div className="inspector-body">
-        {tab !== 'Anomalies' && detailStatus && <p role="status" className="muted">{detailStatus}</p>}
+        {detailStatus && <p role="status" className="muted">{detailStatus}</p>}
         {tab === 'Specs' && <Specs entries={[
           ['MMSI', String(vessel.mmsi)], ['IMO', format(detail?.imo ?? vessel.imo)],
           ['Callsign', format(detail?.callsign)], ['Draught', format(detail?.draught_m, ' m')],
@@ -73,6 +75,8 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
           ['SOG', format(vessel.sog ?? latest?.sog_knots, ' kn')], ['COG', format(vessel.cog ?? latest?.cog_deg, '°')],
           ['Heading', format(vessel.heading ?? latest?.heading_deg, '°')], ['Nav status', format(latest?.nav_status)],
           ['Destination', format(latest?.destination)],
+          ['Port state', format(vessel.port_state)],
+          ['Current port', format(vessel.current_port_id)],
         ]} />}
         {tab === 'Port Calls' && detail && (
           detail.port_calls.length ? (
@@ -87,7 +91,18 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
             </ul>
           ) : <p className="muted">No port calls recorded.</p>
         )}
-        {tab === 'Anomalies' && <p className="muted">Anomaly reporting is pending.</p>}
+        {tab === 'Anomalies' && detail && (
+          detail.anomalies.length ? (
+            <ul className="port-calls">
+              {detail.anomalies.map((event) => (
+                <li key={event.event_id}>
+                  <strong>{event.event_type.replaceAll('_', ' ')}</strong>
+                  <span>{event.severity} · {formatTime(event.detected_ts)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">No anomalies recorded.</p>
+        )}
         {tab === 'Track Stats' && detail && (
           track.length ? <Specs entries={[
             ['Window', 'Last 24 hours'],

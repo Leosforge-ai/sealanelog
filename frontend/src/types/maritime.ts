@@ -15,6 +15,10 @@ export interface LiveVessel extends Coordinates {
   imo: number | null
   name: string | null
   category: string | null
+  flag_iso2: string | null
+  glec_vessel_class: string | null
+  port_state: 'UNDERWAY' | 'APPROACHING' | 'BERTHED'
+  current_port_id: string | null
   sog: number | null
   cog: number | null
   heading: number | null
@@ -66,6 +70,12 @@ export interface VesselDetail {
     port_id: string
     arrival_ts: string
     departure_ts: string | null
+  }[]
+  anomalies: {
+    event_id: string
+    event_type: string
+    severity: string
+    detected_ts: string
   }[]
   emissions?: { verified_mrv?: unknown[] }
 }

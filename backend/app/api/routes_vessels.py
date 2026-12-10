@@ -72,6 +72,7 @@ async def list_vessels(
                 "flag_iso2": vessel.flag_iso2 if vessel else None,
                 "sanctioned": vessel.sanctioned if vessel else False,
                 "port_state": point.port_state,
+                "current_port_id": point.current_port_id,
                 "live_ttw_kg_co2_hr": point.live_ttw_kg_co2_hr,
                 "emissions_basis": point.emissions_basis,
             }

@@ -16,6 +16,7 @@ from app.config import Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
 from app.ingestion import digitraffic
+from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.schemas import UtcTimestamp
 from app.state.live_store import LiveStore
 
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         writer = await asyncio.to_thread(BatchWriter.open, settings)
         try:
+            await asyncio.to_thread(seed_sample_if_empty, writer)
             store = LiveStore(writer)
             await asyncio.to_thread(store.hydrate)
             app.state.store = store

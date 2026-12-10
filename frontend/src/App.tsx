@@ -73,7 +73,8 @@ export default function App() {
         const response = await fetch(`${API_BASE_URL}/api/vessels/${mmsi}`, { signal })
         if (!response.ok) throw new Error(String(response.status))
         const result: VesselDetail = await response.json()
-        if (result.mmsi !== mmsi || !Array.isArray(result.track) || !Array.isArray(result.port_calls)) {
+        if (result.mmsi !== mmsi || !Array.isArray(result.track) || !Array.isArray(result.port_calls)
+          || !Array.isArray(result.anomalies)) {
           throw new Error('Expected vessel details')
         }
         if (controller.signal.aborted) return

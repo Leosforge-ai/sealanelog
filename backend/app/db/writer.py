@@ -6,7 +6,7 @@ import duckdb
 
 from app.config import Settings
 from app.db.connection import connect, migrate
-from app.schemas import AISPosition, VesselStatic
+from app.schemas import AISPosition, Port, PortCall, VesselAnomaly, VesselLatestState, VesselStatic
 
 logger = logging.getLogger(__name__)
 POSITION_COLUMNS = (
@@ -27,7 +27,10 @@ STATIC_COLUMNS = (
     "imo",
     "name",
     "callsign",
+    "flag_iso2",
     "ais_ship_type",
+    "vessel_category",
+    "glec_vessel_class",
     "length_m",
     "beam_m",
     "draught_m",
@@ -35,6 +38,20 @@ STATIC_COLUMNS = (
     "first_seen_at",
     "last_updated_at",
 )
+LATEST_COLUMNS = tuple(column for column in POSITION_COLUMNS if column != "eta_raw") + (
+    "current_port_id",
+    "port_state",
+)
+PORT_COLUMNS = tuple(name for name in Port.model_fields if name != "updated_at")
+CALL_COLUMNS = tuple(PortCall.model_fields)
+ANOMALY_COLUMNS = tuple(VesselAnomaly.model_fields)
+BATCH_COLUMNS = {
+    "positions": POSITION_COLUMNS,
+    "latest": LATEST_COLUMNS,
+    "vessels": STATIC_COLUMNS,
+    "calls": CALL_COLUMNS,
+    "anomalies": ANOMALY_COLUMNS,
+}
 
 
 def _records(models, columns: tuple[str, ...]) -> list[dict]:
@@ -53,10 +70,10 @@ def _insert_sql(table: str, columns: tuple[str, ...]) -> str:
     return f"INSERT INTO {table} ({fields}) SELECT {values} FROM (SELECT unnest(?) AS row_data)"
 
 
-def _write(db: duckdb.DuckDBPyConnection, positions: list, vessels: list) -> None:
+def _write(db: duckdb.DuckDBPyConnection, batch: dict[str, list]) -> None:
     db.begin()
     try:
-        if positions:
+        if positions := batch["positions"]:
             db.execute(
                 _insert_sql("ais_positions", POSITION_COLUMNS)
                 + """ WHERE NOT EXISTS (
@@ -67,22 +84,17 @@ def _write(db: duckdb.DuckDBPyConnection, positions: list, vessels: list) -> Non
                 )""",
                 [positions],
             )
-            latest = {}
-            for row in positions:
-                current = latest.get(row["mmsi"])
-                if current is None or row["ts"] > current["ts"]:
-                    latest[row["mmsi"]] = row
-            latest_columns = tuple(column for column in POSITION_COLUMNS if column != "eta_raw")
+        if latest := batch["latest"]:
             updates = ", ".join(
-                f"{column} = EXCLUDED.{column}" for column in latest_columns if column != "mmsi"
+                f"{column} = EXCLUDED.{column}" for column in LATEST_COLUMNS if column != "mmsi"
             )
             db.execute(
-                _insert_sql("vessel_latest_state", latest_columns)
+                _insert_sql("vessel_latest_state", LATEST_COLUMNS)
                 + f" ON CONFLICT (mmsi) DO UPDATE SET {updates}"
-                + " WHERE EXCLUDED.ts > vessel_latest_state.ts",
-                [list(latest.values())],
+                + " WHERE EXCLUDED.ts >= vessel_latest_state.ts",
+                [latest],
             )
-        if vessels:
+        if vessels := batch["vessels"]:
             updates = ", ".join(
                 f"{column} = COALESCE(EXCLUDED.{column}, vessels.{column})"
                 for column in STATIC_COLUMNS
@@ -92,11 +104,24 @@ def _write(db: duckdb.DuckDBPyConnection, positions: list, vessels: list) -> Non
                 _insert_sql("vessels", STATIC_COLUMNS)
                 + f" ON CONFLICT (mmsi) DO UPDATE SET {updates}, "
                 "first_seen_at = LEAST(vessels.first_seen_at, EXCLUDED.first_seen_at), "
-                "data_sources = CASE WHEN list_contains(string_split(vessels.data_sources, ','), "
-                "'AIS') THEN vessels.data_sources ELSE concat_ws(',', vessels.data_sources, 'AIS') "
-                "END WHERE vessels.last_updated_at IS NULL "
+                "data_sources = COALESCE(EXCLUDED.data_sources, vessels.data_sources) "
+                "WHERE vessels.last_updated_at IS NULL "
                 "OR EXCLUDED.last_updated_at >= vessels.last_updated_at",
                 [vessels],
+            )
+        if calls := batch["calls"]:
+            db.execute(
+                _insert_sql("port_calls", CALL_COLUMNS)
+                + """ ON CONFLICT (call_id) DO UPDATE SET
+                    imo = COALESCE(port_calls.imo, EXCLUDED.imo),
+                    departure_ts = COALESCE(port_calls.departure_ts, EXCLUDED.departure_ts),
+                    dwell_hours = COALESCE(port_calls.dwell_hours, EXCLUDED.dwell_hours)""",
+                [calls],
+            )
+        if anomalies := batch["anomalies"]:
+            db.execute(
+                _insert_sql("vessel_anomalies", ANOMALY_COLUMNS) + " ON CONFLICT DO NOTHING",
+                [anomalies],
             )
         db.commit()
     except Exception:
@@ -107,8 +132,7 @@ def _write(db: duckdb.DuckDBPyConnection, positions: list, vessels: list) -> Non
 class BatchWriter:
     def __init__(self, db: duckdb.DuckDBPyConnection):
         self.db = db
-        self._positions: dict[tuple[int, datetime, str], AISPosition] = {}
-        self._vessels: dict[int, VesselStatic] = {}
+        self._pending: dict[str, dict] = {name: {} for name in BATCH_COLUMNS}
 
     @classmethod
     def open(cls, settings: Settings) -> "BatchWriter":
@@ -120,28 +144,57 @@ class BatchWriter:
             raise
         return cls(db)
 
+    def write_ports(self, ports: list[Port]) -> None:
+        if ports:
+            updates = ", ".join(
+                f"{column} = EXCLUDED.{column}" for column in PORT_COLUMNS if column != "port_id"
+            )
+            self.db.execute(
+                _insert_sql("ports", PORT_COLUMNS)
+                + f" ON CONFLICT (port_id) DO UPDATE SET {updates}, updated_at = now()",
+                [_records(ports, PORT_COLUMNS)],
+            )
+
     def position(self, position: AISPosition) -> None:
         key = (position.mmsi, position.ts, position.source)
-        self._positions.setdefault(key, position)
+        self._pending["positions"].setdefault(key, position)
+
+    def snapshot(self, snapshot: VesselLatestState) -> None:
+        latest = self._pending["latest"]
+        previous = latest.get(snapshot.mmsi)
+        if previous is None or snapshot.ts >= previous.ts:
+            latest[snapshot.mmsi] = snapshot
 
     def vessel(self, vessel: VesselStatic) -> None:
-        self._vessels[vessel.mmsi] = vessel
+        self._pending["vessels"][vessel.mmsi] = vessel
+
+    def call(self, call: PortCall) -> None:
+        self._pending["calls"][call.call_id] = call
+
+    def anomaly(self, anomaly: VesselAnomaly) -> None:
+        self._pending["anomalies"].setdefault(anomaly.event_id, anomaly)
 
     async def _flush(self) -> None:
-        if not (self._positions or self._vessels):
+        if not any(self._pending.values()):
             return
-        positions, vessels = self._positions, self._vessels
-        self._positions, self._vessels = {}, {}
+        pending = self._pending
+        self._pending = {name: {} for name in pending}
         try:
             await asyncio.to_thread(
                 _write,
                 self.db,
-                _records(positions.values(), POSITION_COLUMNS),
-                _records(vessels.values(), STATIC_COLUMNS),
+                {
+                    name: _records(rows.values(), BATCH_COLUMNS[name])
+                    for name, rows in pending.items()
+                },
             )
         except Exception:
-            self._positions = self._positions | positions
-            self._vessels = vessels | self._vessels
+            for name, rows in pending.items():
+                self._pending[name] = (
+                    self._pending[name] | rows
+                    if name == "positions"
+                    else rows | self._pending[name]
+                )
             raise
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -150,7 +203,7 @@ class BatchWriter:
             try:
                 await asyncio.wait_for(stop.wait(), timeout=5)
             except TimeoutError:
-                if not (self._positions or self._vessels):
+                if not any(self._pending.values()):
                     continue
                 try:
                     await self._flush()

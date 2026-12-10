@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from app.engines.recognition import ais_category
 from app.schemas import Latitude, Longitude
 from app.state.live_store import LiveStore
 
@@ -27,18 +28,6 @@ class Subscription(BaseModel):
         return self
 
 
-AIS_CATEGORIES = {
-    **dict.fromkeys(range(70, 80), "Cargo"),
-    **dict.fromkeys(range(80, 90), "Tanker"),
-    **dict.fromkeys(range(60, 70), "Passenger"),
-    **dict.fromkeys(range(40, 50), "HighSpeed"),
-    **dict.fromkeys((31, 32, 52), "Tug"),
-    **dict.fromkeys((36, 37), "Pleasure"),
-    30: "Fishing",
-    35: "Military",
-}
-
-
 def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
     west, south, east, north = sub.bbox
     results = {}
@@ -56,9 +45,8 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
             continue
 
         vessel = store.vessels.get(mmsi)
-        # shortcut: use AIS codes until recognition populates the registry category.
         category = (
-            vessel.vessel_category or AIS_CATEGORIES.get(vessel.ais_ship_type, "Other")
+            vessel.vessel_category or ais_category(vessel.ais_ship_type)
             if vessel
             else "Other"
         )
@@ -74,6 +62,10 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
             "category": category,
             "name": vessel.name if vessel else None,
             "imo": vessel.imo if vessel else None,
+            "flag_iso2": vessel.flag_iso2 if vessel else None,
+            "glec_vessel_class": vessel.glec_vessel_class if vessel else None,
+            "port_state": point.port_state,
+            "current_port_id": point.current_port_id,
             "sanctioned": vessel.sanctioned if vessel else False,
         }
         if len(results) == MAX_VESSELS:

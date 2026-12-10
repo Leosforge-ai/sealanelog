@@ -39,3 +39,7 @@ The probe started at `2026-12-10T14:22:55.622001Z`. Times below are wall-clock e
 - First startup needs network access to install the DuckDB extensions if they are missing. Live ingestion depends on outbound HTTPS and WebSocket access to Digitraffic and covers the feed's Finnish and Baltic waters. The snapshot can include older last-known positions. The detail track is restricted to the last 24 hours.
 - Setting `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET` selects R2 and registers an in-memory DuckDB secret. Tests verified registration with dummy values. Actual R2 access, Parquet export, and hot-buffer pruning are Phase 4 work. The hot buffer grows with incoming data in Phase 1.
 - Port detection, the frontend, recognition and classification, emissions processing, and the carbon-agent endpoints are scheduled for later phases. The three Phase 1 endpoints read existing stored data and use empty collections or null for unavailable enrichment.
+
+## Wave 2 — Ports, live frontend, and recognition
+
+The local integration combines Phase 2, Phase 5, and Phase 3 in that merge order. The [Wave 2 integration report](docs/progress/wave-2-integration.md) lists the changed paths, verification results, live smoke evidence, and registry setup and limits.
