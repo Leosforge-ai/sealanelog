@@ -1,0 +1,70 @@
+from asyncio import to_thread
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import Field
+
+from app.api.routes_vessels import _bbox
+from app.db.connection import read_rows
+from app.schemas import Port, PortCall
+
+router = APIRouter(prefix="/api/ports")
+
+
+class PortSummary(Port):
+    berthed_vessel_count: int = Field(ge=0)
+
+
+class PortCallResponse(PortCall):
+    pass
+
+
+@router.get("")
+async def list_ports(
+    request: Request,
+    bbox: str | None = None,
+    search: str = "",
+    limit: Annotated[int, Query(ge=1, le=500)] = 500,
+) -> list[PortSummary]:
+    west, south, east, north = _bbox(bbox) if bbox is not None else (-180, -90, 180, 90)
+    term = search.strip().lower()
+    rows = await to_thread(
+        read_rows,
+        request.app.state.store.writer.db,
+        """
+        SELECT p.*,
+            (SELECT count(DISTINCT mmsi) FROM port_calls c
+             WHERE c.port_id = p.port_id AND c.departure_ts IS NULL) AS berthed_vessel_count
+        FROM ports p
+        WHERE latitude BETWEEN ? AND ?
+          AND CASE WHEN ? THEN longitude BETWEEN ? AND ? ELSE longitude >= ? OR longitude <= ?
+              END
+          AND (contains(lower(name), ?) OR contains(lower(coalesce(unlocode, '')), ?))
+        ORDER BY name, port_id
+        LIMIT ?
+        """,
+        [south, north, west <= east, west, east, west, east, term, term, limit],
+    )
+    return [PortSummary.model_validate(row) for row in rows]
+
+
+@router.get("/{port_id}/calls")
+async def list_port_calls(
+    request: Request,
+    port_id: str,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+) -> list[PortCallResponse]:
+    db = request.app.state.store.writer.db
+    if not await to_thread(read_rows, db, "SELECT 1 FROM ports WHERE port_id = ?", [port_id]):
+        raise HTTPException(404, "Port not found")
+    rows = await to_thread(
+        read_rows,
+        db,
+        """
+        SELECT * FROM port_calls WHERE port_id = ?
+        ORDER BY (departure_ts IS NULL) DESC, arrival_ts DESC, call_id
+        LIMIT ?
+        """,
+        [port_id, limit],
+    )
+    return [PortCallResponse.model_validate(row) for row in rows]

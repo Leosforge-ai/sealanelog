@@ -1,0 +1,7 @@
+World Port Index Number,Main Port Name,Country Code,UN/LOCODE,Latitude,Longitude,Harbor Size,Harbor Type,Maximum Vessel Draft (m)
+1,Sao-Tome,Sao Tome and Principe,ST TMS,0.34,6.73,Large,Coastal (Natural),9.2
+2,Remote Harbor,Sao Tome and Principe,,1.5,6.73,Medium,Open Roadstead,0
+3,Test Bay,FI,,60,25,Small,Coastal (Breakwater),
+4,Little Pier,FI,,60,26,Very Small,Coastal (Natural),
+5,Invalid Coordinate,FI,,91,26,Unknown,,
+6,Unclassified,FI,,60,27,Unknown,,
