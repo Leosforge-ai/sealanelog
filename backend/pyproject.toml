@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.8",
     "python-multipart>=0.0.18",
     "uvicorn>=0.34",
+    "websockets>=15,<17",
 ]
 
 [dependency-groups]
