@@ -57,6 +57,8 @@ def test_frozen_schema_and_extensions(tmp_path, with_r2):
                 SELECT type, persistent FROM duckdb_secrets() WHERE name = 'r2_lake'
             """).fetchall()
             assert secrets == ([("r2", False)] if with_r2 else [])
-            assert settings.lake_base_uri.endswith("test-bucket" if with_r2 else "data/lake")
+            assert settings.lake_base_uri == (
+                "r2://test-bucket" if with_r2 else str(path.parent / "lake")
+            )
             with pytest.raises(duckdb.ConstraintException):
                 db.execute("INSERT INTO ais_positions (mmsi) VALUES (230031000)")

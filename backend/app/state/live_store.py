@@ -19,8 +19,10 @@ TRACK_WINDOW = timedelta(hours=24)
 class LiveStore:
     """Live state mutated only by tasks on the server event loop."""
 
-    def __init__(self, writer: BatchWriter):
+    def __init__(self, writer: BatchWriter, *, historical: bool = False):
         self.writer = writer
+        self.historical = historical
+        self._track_time = datetime.now(UTC)
         self.latest: dict[int, VesselLatestState] = {}
         self.vessels: dict[int, VesselStatic] = {}
         self.tracks: dict[int, dict[tuple[datetime, str], AISPosition]] = {}
@@ -139,7 +141,8 @@ class LiveStore:
             self.writer.snapshot(snapshot)
             if call:
                 self.writer.call(call)
-        now = datetime.now(UTC)
+        now = position.ts if self.historical else datetime.now(UTC)
+        self._track_time = now
         cutoff = now - TRACK_WINDOW
         if now >= self._next_prune:
             for mmsi, track in list(self.tracks.items()):
@@ -198,6 +201,7 @@ class LiveStore:
                 self.writer.call(track.open_call)
 
     def track(self, mmsi: int) -> list[AISPosition]:
-        cutoff = datetime.now(UTC) - TRACK_WINDOW
+        now = self._track_time if self.historical else datetime.now(UTC)
+        cutoff = now - TRACK_WINDOW
         points = self.tracks.get(mmsi, {}).values()
         return sorted((point for point in points if point.ts >= cutoff), key=lambda point: point.ts)

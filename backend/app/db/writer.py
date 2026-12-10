@@ -1,6 +1,8 @@
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import datetime
+from threading import RLock
 
 import duckdb
 
@@ -34,6 +36,10 @@ STATIC_COLUMNS = (
     "length_m",
     "beam_m",
     "draught_m",
+    "gross_tonnage",
+    "owner_name",
+    "sanctioned",
+    "sanction_datasets",
     "data_sources",
     "first_seen_at",
     "last_updated_at",
@@ -98,11 +104,12 @@ def _write(db: duckdb.DuckDBPyConnection, batch: dict[str, list]) -> None:
             updates = ", ".join(
                 f"{column} = COALESCE(EXCLUDED.{column}, vessels.{column})"
                 for column in STATIC_COLUMNS
-                if column not in {"mmsi", "data_sources", "first_seen_at"}
+                if column not in {"mmsi", "data_sources", "first_seen_at", "sanctioned"}
             )
             db.execute(
                 _insert_sql("vessels", STATIC_COLUMNS)
                 + f" ON CONFLICT (mmsi) DO UPDATE SET {updates}, "
+                "sanctioned = COALESCE(vessels.sanctioned, false) OR EXCLUDED.sanctioned, "
                 "first_seen_at = LEAST(vessels.first_seen_at, EXCLUDED.first_seen_at), "
                 "data_sources = COALESCE(EXCLUDED.data_sources, vessels.data_sources) "
                 "WHERE vessels.last_updated_at IS NULL "
@@ -132,6 +139,7 @@ def _write(db: duckdb.DuckDBPyConnection, batch: dict[str, list]) -> None:
 class BatchWriter:
     def __init__(self, db: duckdb.DuckDBPyConnection):
         self.db = db
+        self._lock = RLock()
         self._pending: dict[str, dict] = {name: {} for name in BATCH_COLUMNS}
 
     @classmethod
@@ -149,11 +157,17 @@ class BatchWriter:
             updates = ", ".join(
                 f"{column} = EXCLUDED.{column}" for column in PORT_COLUMNS if column != "port_id"
             )
-            self.db.execute(
-                _insert_sql("ports", PORT_COLUMNS)
-                + f" ON CONFLICT (port_id) DO UPDATE SET {updates}, updated_at = now()",
-                [_records(ports, PORT_COLUMNS)],
+            self.serialized(
+                lambda db: db.execute(
+                    _insert_sql("ports", PORT_COLUMNS)
+                    + f" ON CONFLICT (port_id) DO UPDATE SET {updates}, updated_at = now()",
+                    [_records(ports, PORT_COLUMNS)],
+                )
             )
+
+    def serialized[T](self, operation: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
+        with self._lock:
+            return operation(self.db)
 
     def position(self, position: AISPosition) -> None:
         key = (position.mmsi, position.ts, position.source)
@@ -181,12 +195,14 @@ class BatchWriter:
         self._pending = {name: {} for name in pending}
         try:
             await asyncio.to_thread(
-                _write,
-                self.db,
-                {
-                    name: _records(rows.values(), BATCH_COLUMNS[name])
-                    for name, rows in pending.items()
-                },
+                self.serialized,
+                lambda db: _write(
+                    db,
+                    {
+                        name: _records(rows.values(), BATCH_COLUMNS[name])
+                        for name, rows in pending.items()
+                    },
+                ),
             )
         except Exception:
             for name, rows in pending.items():
