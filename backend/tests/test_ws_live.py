@@ -1,0 +1,106 @@
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from app.api.ws_live import MAX_VESSELS, Subscription, delta, viewport
+from app.config import Settings
+from app.main import create_app
+from app.schemas import AISPosition, VesselLatestState, VesselStatic
+from app.state.live_store import LiveStore
+
+MMSI = 230031000
+BBOX = [170, -10, -170, 10]
+
+
+def test_websocket_snapshot_and_deltas(tmp_path):
+    app = create_app(
+        Settings(
+            duckdb_path=tmp_path / "test.duckdb",
+            enable_digitraffic=False,
+            r2_account_id="",
+            cors_origin_regex=r"https://[a-z]+\.pages\.dev",
+        )
+    )
+    now = datetime.now(UTC)
+    east = AISPosition(mmsi=MMSI, ts=now, longitude=175, latitude=1, source="digitraffic")
+    west = east.model_copy(update={"mmsi": MMSI + 1, "longitude": -175})
+    out_of_view = east.model_copy(update={"mmsi": MMSI + 2, "longitude": 0})
+
+    with TestClient(app) as client:
+        for point in (east, west, out_of_view):
+            client.portal.call(app.state.store.position, point)
+        client.portal.call(
+            app.state.store.vessel,
+            VesselStatic(mmsi=MMSI, ais_ship_type=71, name="Test Ship"),
+            None,
+            None,
+        )
+
+        response = client.get("/api/vessels", headers={"Origin": "https://preview.pages.dev"})
+        assert response.headers["access-control-allow-origin"] == "https://preview.pages.dev"
+
+        with client.websocket_connect(
+            "/ws/live", headers={"Origin": "https://preview.pages.dev"}
+        ) as ws:
+            ws.send_json({"action": "subscribe", "bbox": BBOX, "categories": ["Cargo"]})
+            frame = ws.receive_json()
+            assert frame == {
+                "type": "snapshot",
+                "upserts": [
+                    {
+                        "mmsi": MMSI,
+                        "latitude": 1.0,
+                        "longitude": 175.0,
+                        "sog": None,
+                        "cog": None,
+                        "heading": None,
+                        "category": "Cargo",
+                        "name": "Test Ship",
+                        "imo": None,
+                        "sanctioned": False,
+                    }
+                ],
+                "removed": [],
+            }
+            assert ws.receive_json() == {"type": "delta", "upserts": [], "removed": []}
+
+            ws.send_json({"action": "subscribe", "bbox": BBOX, "categories": ["Other"]})
+            frame = ws.receive_json()
+            assert frame["type"] == "delta"
+            assert frame["removed"] == [MMSI]
+            assert [v["mmsi"] for v in frame["upserts"]] == [MMSI + 1]
+            assert frame["upserts"][0]["longitude"] == -175
+
+            ws.send_json({"action": "subscribe", "bbox": BBOX, "categories": []})
+            assert ws.receive_json() == {"type": "delta", "upserts": [], "removed": [MMSI + 1]}
+
+            ws.send_json({"action": "subscribe", "bbox": [170, -10, -170, 91]})
+            with pytest.raises(WebSocketDisconnect) as error:
+                ws.receive_json()
+            assert error.value.code == 1008
+
+        with pytest.raises(WebSocketDisconnect) as error:
+            with client.websocket_connect("/ws/live", headers={"Origin": "https://elsewhere.test"}):
+                pass
+        assert error.value.code == 1008
+
+
+def test_viewport_and_delta_cap():
+    store = LiveStore(None)
+    point = VesselLatestState(
+        mmsi=MMSI, ts=datetime.now(UTC), latitude=5, longitude=175, source="digitraffic"
+    )
+    store.latest.update(
+        (mmsi, point.model_copy(update={"mmsi": mmsi}))
+        for mmsi in range(MMSI, MMSI + MAX_VESSELS + 1)
+    )
+    subscription = Subscription(action="subscribe", bbox=BBOX)
+    current = viewport(store, subscription)
+    assert len(current) == MAX_VESSELS
+    previous = {mmsi + MAX_VESSELS: record for mmsi, record in current.items()}
+    frame = delta(current, previous)
+    assert frame["type"] == "snapshot"
+    assert len(frame["upserts"]) == MAX_VESSELS
+    assert frame["removed"] == []

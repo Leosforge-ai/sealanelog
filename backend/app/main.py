@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import TypeAdapter
 
 from app.api.routes_vessels import router as vessels_router
+from app.api.ws_live import router as live_router
 from app.config import Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET"],
     )
     app.include_router(vessels_router)
+    app.include_router(live_router)
 
     @app.get("/api/health")
     async def health(request: Request) -> dict:
