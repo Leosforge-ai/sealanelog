@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import LayerControls from './components/LayerControls'
 import MaritimeMap from './components/MaritimeMap'
+import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
 import { API_BASE_URL } from './config'
@@ -17,6 +18,7 @@ export default function App() {
   const [ports, setPorts] = useState<Port[]>([])
   const [portStatus, setPortStatus] = useState('')
   const [target, setTarget] = useState<Coordinates | null>(null)
+  const [recognitionOpen, setRecognitionOpen] = useState(false)
   const [selection, setSelection] = useState<LiveVessel | Port | null>(null)
   const [detailRequest, setDetailRequest] = useState<{
     mmsi: number
@@ -125,7 +127,11 @@ export default function App() {
         <span className={`dot ${status === 'Live' ? 'live' : 'offline'}`} />
         <span role="status">{status}</span>
         <span className="count">{vessels.length.toLocaleString()} vessels in view</span>
+        <button type="button" className="pill" onClick={() => setRecognitionOpen(true)}>
+          Recognize vessel
+        </button>
       </footer>
+      {recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
     </main>
   )
 }

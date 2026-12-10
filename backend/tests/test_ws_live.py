@@ -64,6 +64,9 @@ def test_websocket_snapshot_and_deltas(tmp_path):
                         "port_state": "UNDERWAY",
                         "current_port_id": None,
                         "sanctioned": False,
+                        "live_ttw_kg_co2_hr": None,
+                        "live_ttw_kg_co2_nm": None,
+                        "emissions_basis": None,
                     }
                 ],
                 "removed": [],

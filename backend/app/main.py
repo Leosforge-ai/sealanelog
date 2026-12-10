@@ -11,6 +11,7 @@ from app.api.routes_events import router as events_router
 from app.api.routes_ports import router as ports_router
 from app.api.routes_recognize import router as recognize_router
 from app.api.routes_vessels import router as vessels_router
+from app.api.routes_voyages import router as voyages_router
 from app.api.ws_live import router as live_router
 from app.config import Settings
 from app.db.connection import read_rows
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST"],
     )
     app.include_router(vessels_router)
+    app.include_router(voyages_router)
     app.include_router(ports_router)
     app.include_router(events_router)
     app.include_router(recognize_router)

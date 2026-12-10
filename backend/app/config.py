@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     cors_origin_regex: str | None = None
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
+    lake_path: Path = Path("data/lake")
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     r2_account_id: str = ""
     r2_access_key_id: SecretStr = SecretStr("")
@@ -39,4 +40,4 @@ class Settings(BaseSettings):
 
     @property
     def lake_base_uri(self) -> str:
-        return f"r2://{self.r2_bucket}" if self.r2_enabled else str(ROOT / "data/lake")
+        return f"r2://{self.r2_bucket}" if self.r2_enabled else str(ROOT / self.lake_path)

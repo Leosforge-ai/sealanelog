@@ -116,3 +116,17 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   .feed-status { left: 10px; bottom: 26px; }
   .map-error { bottom: 66px; }
 }
+
+.feed-status .pill { pointer-events: auto; }
+.recognition { position: fixed; inset: 0; margin: auto; width: min(390px, calc(100% - 24px)); }
+.recognition::backdrop { background: #070e17ad; }
+.recognition h2 { font-size: 18px; font-weight: 700; }
+.recognition-form { display: grid; justify-items: start; gap: 10px; }
+.recognition-form input { width: 100%; }
+.recognition-form input::file-selector-button { margin-right: 8px; color: var(--mint); }
+.recognition-form button:disabled { opacity: .5; cursor: default; }
+.emissions-history { margin-top: 16px; overflow-x: auto; }
+.emissions-history table { width: 100%; font-size: 12px; }
+.emissions-history caption { text-align: left; font-weight: 700; margin-bottom: 6px; }
+.emissions-history th, .emissions-history td { text-align: right; padding: 5px 3px; border-bottom: 1px solid var(--line); }
+.emissions-history thead { color: var(--muted); }
