@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import LayerControls from './components/LayerControls'
 import MaritimeMap from './components/MaritimeMap'
+import ReplayBar from './components/ReplayBar'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
 import { API_BASE_URL } from './config'
@@ -20,15 +21,21 @@ export default function App() {
   const [selection, setSelection] = useState<LiveVessel | Port | null>(null)
   const [detailRequest, setDetailRequest] = useState<{
     mmsi: number
+    replay: boolean
     data: VesselDetail | null
     status: string
   }>()
-  const { vessels, status } = useLiveVessels(bbox, categories)
+  const { vessels: liveVessels, status } = useLiveVessels(bbox, categories)
+  const [replayVessels, setReplayVessels] = useState<LiveVessel[] | null>(null)
+  const replayActive = replayVessels !== null
+  const vessels = replayVessels?.filter((vessel) => !categories.length
+    || (vessel.category && categories.includes(vessel.category))) ?? liveVessels
   const selectedMmsi = selection && 'mmsi' in selection ? selection.mmsi : undefined
   const selectedVessel = selection && 'mmsi' in selection
     ? vessels.find(({ mmsi }) => mmsi === selectedMmsi) ?? selection : null
   const selectedPort = selection && 'port_id' in selection ? selection : null
-  const request = detailRequest?.mmsi === selectedMmsi ? detailRequest : undefined
+  const request = detailRequest?.mmsi === selectedMmsi && detailRequest?.replay === replayActive
+    ? detailRequest : undefined
   const detail = request?.data ?? null
   const detailStatus = request?.status ?? 'Loading vessel details…'
   const track = useMemo(() => (detail?.track ?? []).filter(([longitude, latitude, timestamp]) =>
@@ -36,6 +43,20 @@ export default function App() {
 
   const select = useCallback((hit: LiveVessel | Port) => {
     setSelection(hit)
+  }, [])
+
+  const centeredReplay = useRef(false)
+  const displayReplay = useCallback((points: LiveVessel[] | null) => {
+    setReplayVessels(points)
+    if (!points) {
+      if (centeredReplay.current) setSelection(null)
+      centeredReplay.current = false
+    } else if (points.length && !centeredReplay.current) {
+      const { latitude, longitude } = points[0]
+      setTarget({ latitude, longitude })
+      setSelection(null)
+      centeredReplay.current = true
+    }
   }, [])
 
   const portBbox = bbox.join(',')
@@ -70,7 +91,7 @@ export default function App() {
     async function loadDetail() {
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)])
-        const response = await fetch(`${API_BASE_URL}/api/vessels/${mmsi}`, { signal })
+        const response = await fetch(`${API_BASE_URL}/api/vessels/${mmsi}${replayActive ? '?replay=true' : ''}`, { signal })
         if (!response.ok) throw new Error(String(response.status))
         const result: VesselDetail = await response.json()
         if (result.mmsi !== mmsi || !Array.isArray(result.track) || !Array.isArray(result.port_calls)
@@ -78,18 +99,18 @@ export default function App() {
           throw new Error('Expected vessel details')
         }
         if (controller.signal.aborted) return
-        setDetailRequest({ mmsi, data: result, status: '' })
+        setDetailRequest({ mmsi, replay: replayActive, data: result, status: '' })
       } catch {
-        if (!controller.signal.aborted) setDetailRequest({ mmsi, data: null, status: 'Vessel details unavailable.' })
+        if (!controller.signal.aborted) setDetailRequest({ mmsi, replay: replayActive, data: null, status: 'Vessel details unavailable.' })
       }
     }
     void loadDetail()
-    const timer = window.setInterval(loadDetail, 30_000)
+    const timer = window.setInterval(loadDetail, replayActive ? 2_000 : 30_000)
     return () => {
       window.clearInterval(timer)
       controller.abort()
     }
-  }, [selectedMmsi])
+  }, [selectedMmsi, replayActive])
 
   return (
     <main className="workspace">
@@ -122,9 +143,10 @@ export default function App() {
         </aside>
       )}
       <footer className="feed-status panel" aria-label="AIS feed status">
-        <span className={`dot ${status === 'Live' ? 'live' : 'offline'}`} />
-        <span role="status">{status}</span>
-        <span className="count">{vessels.length.toLocaleString()} vessels in view</span>
+        <span className={`dot ${!replayActive && status === 'Live' ? 'live' : 'offline'}`} />
+        <span role="status">{replayActive ? 'Replay' : status}</span>
+        <span className="count">{vessels.length.toLocaleString()} vessels{replayActive ? ' in replay' : ' in view'}</span>
+        <ReplayBar onVessels={displayReplay} />
       </footer>
     </main>
   )

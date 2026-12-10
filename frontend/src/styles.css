@@ -116,3 +116,14 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   .feed-status { left: 10px; bottom: 26px; }
   .map-error { bottom: 66px; }
 }
+
+.replay-controls {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.replay-controls input { width: min(130px, 30vw); }
+.feed-status { max-width: calc(100vw - 28px); flex-wrap: wrap; }

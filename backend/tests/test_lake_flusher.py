@@ -1,0 +1,442 @@
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import duckdb
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.db import lake_flusher
+from app.db.connection import read_rows
+from app.db.lake_flusher import LakeFlusher
+from app.db.writer import BatchWriter
+from app.ingestion.enrichment import _gfw_vessel, apply_sanctions, parse_sanctions
+from app.ingestion.openwaters import ingest, subscription
+from app.ingestion.replay import positions, replay_store, run_file
+from app.main import create_app
+from app.schemas import AISPosition, Port, VesselStatic
+from app.state.live_store import LiveStore
+
+MMSI = 514569000
+NOW = datetime(2026, 12, 10, 12, 30, tzinfo=UTC)
+OLD = NOW - timedelta(hours=5)
+
+
+@pytest.fixture
+def local(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb",
+        hot_buffer_retention_hours=2,
+        enable_digitraffic=False,
+    )
+    writer = BatchWriter.open(settings)
+    try:
+        yield settings, writer, LakeFlusher(writer, settings), Path(settings.lake_base_uri)
+    finally:
+        writer.db.close()
+
+
+def point(ts, mmsi=MMSI, latitude=60):
+    return AISPosition(
+        mmsi=mmsi, ts=ts, latitude=latitude, longitude=24, sog_knots=0, source="digitraffic"
+    )
+
+
+def stage(writer, *points):
+    for fix in points:
+        writer.position(fix)
+    asyncio.run(writer._flush())
+
+
+def test_completed_hours_and_contract_exports(local):
+    settings, writer, lake, base = local
+    cutoff = NOW - timedelta(hours=2)
+    stage(writer, point(OLD), point(cutoff - timedelta(seconds=1)), point(cutoff), point(NOW))
+    lake.flush(NOW)
+    lake.snapshot()
+    assert [
+        row["ts"] for row in read_rows(writer.db, "SELECT ts FROM ais_positions ORDER BY ts")
+    ] == [
+        cutoff.replace(tzinfo=None),
+        NOW.replace(tzinfo=None),
+    ]
+    assert not (base / "ais/dt=2026-12-10/hour=12.parquet").exists()
+    assert not (base / "ais/dt=2026-12-10/hour=08.parquet").exists()
+    assert (base / "ais/dt=2026-12-10/hour=10.parquet").exists()
+    assert json.loads((base / "live/latest_snapshot.json").read_text()) == {
+        "type": "snapshot",
+        "upserts": [],
+        "removed": [],
+    }
+
+    uri = str(base / "ais/dt=2026-12-10/hour=07.parquet")
+    assert read_rows(writer.db, "SELECT DISTINCT compression FROM parquet_metadata(?)", [uri]) == [
+        {"compression": "ZSTD"}
+    ]
+    assert read_rows(
+        writer.db, "SELECT mmsi, dt FROM read_parquet(?, hive_partitioning = true)", [uri]
+    ) == [{"mmsi": MMSI, "dt": OLD.date()}]
+
+    for path in (
+        "reference/ports",
+        "reference/vessels",
+        "reference/thetis_mrv",
+        "events/port_calls",
+        "events/voyages",
+    ):
+        result = read_rows(
+            writer.db, "SELECT count(*) AS n FROM read_parquet(?)", [str(base / f"{path}.parquet")]
+        )
+        assert result == [{"n": 0}]
+
+    schema = read_rows(
+        writer.db, "DESCRIBE FROM read_parquet(?)", [str(base / "events/voyages.parquet")]
+    )
+    expected = (
+        dict.fromkeys(
+            "voyage_id origin_port_id origin_unlocode dest_port_id dest_unlocode "
+            "intensity_source boundary".split(),
+            "VARCHAR",
+        )
+        | dict.fromkeys(
+            "actual_sailed_km actual_sailed_nm avg_sog_knots ais_coverage_pct "
+            "estimated_voyage_ttw_t_co2 ttw_kg_co2_per_nm".split(),
+            "DOUBLE",
+        )
+        | {
+            "mmsi": "BIGINT",
+            "imo": "BIGINT",
+            "departure_ts": "TIMESTAMP",
+            "arrival_ts": "TIMESTAMP",
+            "mrv_reporting_year": "INTEGER",
+        }
+    )
+    assert {row["column_name"]: row["column_type"] for row in schema} == expected
+    writer.db.close()
+    with duckdb.connect(str(settings.database), read_only=True) as restarted:
+        assert restarted.execute(
+            """
+            SELECT last_flushed_ts, last_flush_uri, row_count FROM lake_watermarks
+            WHERE dataset = 'ais_positions/dt=2026-12-10/hour=07'
+            """
+        ).fetchone() == (datetime(2026, 12, 10, 8), uri, 1)
+
+
+def test_failed_hour_does_not_prune_and_late_arrival_merges(local, monkeypatch):
+    _, writer, lake, base = local
+    other = OLD + timedelta(hours=2)
+    stage(writer, point(OLD), point(other))
+    original = lake_flusher._copy
+
+    def fail_one_hour(db, uri, *args, **kwargs):
+        if uri.endswith("hour=07.parquet"):
+            raise OSError("disk write failure")
+        return original(db, uri, *args, **kwargs)
+
+    monkeypatch.setattr(lake_flusher, "_copy", fail_one_hour)
+    lake.flush(NOW)
+    assert read_rows(writer.db, "SELECT ts FROM ais_positions") == [
+        {"ts": OLD.replace(tzinfo=None)}
+    ]
+    assert not (base / "ais/dt=2026-12-10/hour=07.parquet").exists()
+    assert (base / "ais/dt=2026-12-10/hour=09.parquet").exists()
+    monkeypatch.setattr(lake_flusher, "_copy", original)
+    lake.flush(NOW)
+    late = OLD + timedelta(minutes=5)
+    stage(writer, point(OLD), point(late))
+    lake.flush(NOW)
+    lake.flush(NOW)
+    assert not read_rows(writer.db, "SELECT * FROM ais_positions")
+    assert lake.track(MMSI, OLD, include_lake=True) == [
+        (24, 60, fix.replace(tzinfo=None), 0) for fix in (OLD, late, other)
+    ]
+    parquet = base / "ais/dt=2026-12-10/hour=07.parquet"
+    assert read_rows(writer.db, "SELECT count(*) AS n FROM read_parquet(?)", [str(parquet)]) == [
+        {"n": 2}
+    ]
+
+
+def test_retries_watermark_failure_and_filters_old_partitions(local, monkeypatch):
+    _, writer, lake, base = local
+    stage(writer, point(OLD), point(OLD + timedelta(hours=2)))
+    original = lake_flusher._watermark
+
+    def fail_once(db, name, *args, **kwargs):
+        if name.endswith("/hour=07"):
+            raise OSError("after parquet copy")
+        return original(db, name, *args, **kwargs)
+
+    monkeypatch.setattr(lake_flusher, "_watermark", fail_once)
+    lake.flush(NOW)
+    assert len(read_rows(writer.db, "SELECT * FROM ais_positions")) == 1
+    assert (base / "ais/dt=2026-12-10/hour=07.parquet").is_file()
+    monkeypatch.setattr(lake_flusher, "_watermark", original)
+    lake.flush(NOW)
+    # A query starting after hour 07 should not open that partition.
+    (base / "ais/dt=2026-12-10/hour=07.parquet").unlink()
+    recent = OLD + timedelta(hours=2)
+    assert lake.track(MMSI, recent, include_lake=True) == [(24, 60, recent.replace(tzinfo=None), 0)]
+
+
+def test_r2_configuration_requires_all_keys(tmp_path):
+    partial = Settings(duckdb_path=tmp_path / "test.duckdb", r2_bucket="test")
+    assert not partial.r2_enabled
+    assert partial.lake_base_uri == str(tmp_path / "lake")
+    full = Settings(
+        duckdb_path=tmp_path / "test.duckdb",
+        r2_bucket="test",
+        r2_account_id="test-account",
+        r2_access_key_id="test-id",
+        r2_secret_access_key="test-key",
+    )
+    writer = BatchWriter.open(full)
+    try:
+        [secret] = read_rows(
+            writer.db, "SELECT type, persistent FROM duckdb_secrets() WHERE name = 'r2_lake'"
+        )
+        assert secret == {"type": "r2", "persistent": False}
+        assert full.lake_base_uri == "r2://test"
+    finally:
+        writer.db.close()
+
+
+def test_known_sanctions_match_persists_and_excludes_secondary_matches(local):
+    _, writer, lake, base = local
+    store = LiveStore(writer)
+    store.position(point(NOW))
+    store.vessel(VesselStatic(mmsi=230123456, imo=8518780), None, None)
+    store.vessel(VesselStatic(mmsi=230123457, imo=1234567), None, None)
+    contents = """type,caption,imo,risk,mmsi,datasets
+VESSEL,JIE SHUN,IMO8518780,sanction,514569000,eu_journal_sanctions
+VESSEL,Detained vessel,IMO1234567,mare.detained,230123457,port_state_controls
+ORGANIZATION,Operator,IMO1234567,sanction,,eu_journal_sanctions
+"""
+    index = parse_sanctions(contents)
+    apply_sanctions(store, index)
+    apply_sanctions(store, index)
+    assert store.vessels[MMSI].sanctioned
+    assert store.vessels[230123456].sanctioned
+    assert not store.vessels[230123457].sanctioned
+    asyncio.run(writer._flush())
+    assert read_rows(writer.db, "SELECT count(*) AS n FROM vessels WHERE sanctioned") == [{"n": 2}]
+    assert read_rows(
+        writer.db,
+        "SELECT count(*) AS n FROM vessel_anomalies WHERE event_type = 'SANCTIONED_MATCH'",
+    ) == [{"n": 2}]
+    lake.snapshot()
+    [snapshot] = json.loads((base / "live/latest_snapshot.json").read_text())["upserts"]
+    assert snapshot["sanctioned"] is True
+
+
+def test_dma_replay_persists_track_and_closed_port_call(local, tmp_path):
+    _, writer, lake, base = local
+    writer.write_ports(
+        [
+            Port(
+                port_id="TEST",
+                name="Test port",
+                country_code="FI",
+                latitude=60,
+                longitude=24,
+                source="TEST",
+            ),
+        ]
+    )
+    path = tmp_path / "dma.csv"
+    path.write_text(
+        "# Timestamp,MMSI,Latitude,Longitude,Navigational status,SOG,Heading\n"
+        "10/12/2026 07:25:00,514569000,60,24,Moored,0,511\n"
+        "10/12/2026 07:45:00,514569000,60,24,Moored,0,511\n"
+        "10/12/2026 07:50:00,514569000,60,25,Under way,5,120\n"
+        "10/12/2026 07:55:00,514569000,91,181,Under way,5,120\n"
+    )
+    live = LiveStore(writer)
+    live.hydrate()
+    replay = replay_store(live)
+    asyncio.run(run_file(path, 1_000_000, replay))
+    asyncio.run(writer._flush())
+    assert len(replay.track(MMSI)) == 3
+    assert read_rows(writer.db, "SELECT count(*) AS n FROM ais_positions") == [{"n": 3}]
+    [call] = read_rows(writer.db, "SELECT * FROM port_calls")
+    assert call["detection_source"] == "LOCAL_GEOFENCE"
+    assert call["dwell_hours"] == pytest.approx(25 / 60)
+    assert call["departure_ts"] == datetime(2026, 12, 10, 7, 50)
+    lake.flush(NOW)
+    assert len(lake.track(MMSI, OLD - timedelta(minutes=5), include_lake=True)) == 3
+    assert read_rows(
+        writer.db, "SELECT port_id FROM read_parquet(?)", [str(base / "events/port_calls.parquet")]
+    ) == [{"port_id": "TEST"}]
+
+
+def test_gfw_v3_import_uses_exact_identity_and_local_port(local):
+    _, writer, _, _ = local
+    writer.write_ports(
+        [
+            Port(
+                port_id="TEST",
+                name="Test port",
+                country_code="FI",
+                latitude=60,
+                longitude=24,
+                source="TEST",
+            ),
+        ]
+    )
+    store = LiveStore(writer)
+    store.hydrate()
+    store.position(point(NOW))
+
+    def respond(request):
+        if request.url.path.endswith("/search"):
+            assert request.url.params["query"] == str(MMSI)
+            return httpx.Response(
+                200,
+                json={
+                    "entries": [
+                        {
+                            "selfReportedInfo": [
+                                {"ssvid": "123456789", "id": "wrong"},
+                                {
+                                    "ssvid": str(MMSI),
+                                    "id": "exact",
+                                    "imo": "8518780",
+                                    "aisShipType": 70,
+                                },
+                            ]
+                        }
+                    ]
+                },
+            )
+        assert request.url.params["vessels[0]"] == "exact"
+        return httpx.Response(
+            200,
+            json={
+                "entries": [
+                    {
+                        "id": "visit",
+                        "type": "port_visit",
+                        "vessel": {"ssvid": str(MMSI)},
+                        "start": "2026-12-09T12:00:00Z",
+                        "end": "2026-12-09T18:00:00Z",
+                        "port_visit": {"confidence": 3, "startAnchorage": {"lat": 60, "lon": 24}},
+                    }
+                ]
+            },
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            await _gfw_vessel(client, store, MMSI)
+        await writer._flush()
+
+    asyncio.run(run())
+    assert read_rows(writer.db, "SELECT imo, vessel_category FROM vessels") == [
+        {"imo": 8518780, "vessel_category": "Cargo"}
+    ]
+    assert read_rows(
+        writer.db, "SELECT port_id, dwell_hours, detection_source FROM port_calls"
+    ) == [{"port_id": "TEST", "dwell_hours": 6, "detection_source": "GFW_V3"}]
+
+
+def test_noaa_geoparquet_point_geometry(local, tmp_path):
+    _, writer, _, _ = local
+    path = tmp_path / "noaa.parquet"
+    writer.serialized(
+        lambda db: db.execute(
+            """
+            COPY (SELECT 514569000 AS MMSI, TIMESTAMP '2026-12-10 07:30:00' AS BaseDateTime,
+                         ST_Point(24.5, 60.2) AS geometry, 2.5 AS SOG)
+            TO ? (FORMAT PARQUET)
+            """,
+            [str(path)],
+        )
+    )
+    [fix] = list(positions(path))
+    assert fix.source == "noaa_replay"
+    assert (fix.longitude, fix.latitude, fix.ts, fix.sog_knots) == (24.5, 60.2, OLD, 2.5)
+
+
+def test_openwaters_position_and_static_normalization(local):
+    settings, writer, _, _ = local
+    store = LiveStore(writer)
+    assert subscription(settings)["bbox"] == [[35, -12, 66, 32]]
+    settings.openwaters_watchlist = [MMSI]
+    assert subscription(settings)["mmsi"] == [MMSI]
+    frame = {"type": "event", "mmsi": MMSI, "time": NOW.isoformat(), "lat": 60, "lon": 24}
+    assert ingest(
+        frame
+        | {
+            "message": {
+                "MessageID": 1,
+                "UserID": MMSI,
+                "Latitude": 60,
+                "Longitude": 24,
+                "TrueHeading": 511,
+                "Sog": 102.3,
+                "Cog": 360,
+            }
+        },
+        store,
+    )
+    assert store.latest[MMSI].heading_deg is None
+    with pytest.raises(ValueError):
+        ingest(frame | {"message": {"MessageID": 19, "Latitude": 91, "Longitude": 181}}, store)
+    assert ingest(
+        frame
+        | {
+            "message": {
+                "MessageID": 5,
+                "ImoNumber": 8518780,
+                "Name": "JIE SHUN@@",
+                "Type": 70,
+                "Dimension": {"A": 40, "B": 20, "C": 7, "D": 7},
+            }
+        },
+        store,
+    )
+    assert store.vessels[MMSI].imo == 8518780
+    assert store.vessels[MMSI].length_m == 60
+    assert ingest(
+        frame
+        | {
+            "time": (NOW + timedelta(seconds=1)).isoformat(),
+            "message": {
+                "MessageID": 24,
+                "PartNumber": 1,
+                "ReportB": {"CallSign": "TEST@"},
+            },
+        },
+        store,
+    )
+    assert store.vessels[MMSI].callsign == "TEST"
+
+
+def test_api_track_unions_overlap_and_pruned_lake(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb",
+        hot_buffer_retention_hours=2,
+        enable_digitraffic=False,
+    )
+    now = datetime.now(UTC)
+    old = now - timedelta(hours=4)
+    retained = now - timedelta(hours=1, minutes=5)
+    writer = BatchWriter.open(settings)
+    try:
+        stage(writer, point(old), point(retained))
+        LakeFlusher(writer, settings).flush(now)
+    finally:
+        writer.db.close()
+    with TestClient(create_app(settings)) as client:
+        track = client.get(f"/api/vessels/{MMSI}/track", params={"hours": 6})
+        assert track.status_code == 200
+        assert track.json() == [
+            [24, 60, fix.isoformat().replace("+00:00", "Z"), 0] for fix in (old, retained)
+        ]
+        assert len(client.get(f"/api/vessels/{MMSI}/track", params={"hours": 2}).json()) == 1
+        health = client.get("/api/health").json()
+        assert health["lake_mode"] == "local"
+        assert health["lake_base_uri"] == settings.lake_base_uri
+        assert health["last_lake_flush_ts"].endswith("Z")

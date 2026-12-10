@@ -1,0 +1,237 @@
+import asyncio
+import logging
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import duckdb
+
+from app.config import Settings
+from app.db.writer import POSITION_COLUMNS, BatchWriter
+from app.schemas import as_utc
+
+logger = logging.getLogger(__name__)
+HOUR = timedelta(hours=1)
+POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
+REFERENCES = {
+    "ports": "SELECT * FROM ports",
+    "vessels": "SELECT * FROM vessels",
+    "thetis_mrv": "SELECT * FROM vessel_emissions_mrv",
+}
+EVENTS = {
+    "port_calls": "SELECT * FROM port_calls",
+    "voyages": """
+        SELECT voyage_id, mmsi, imo, origin_port_id, origin_unlocode, dest_port_id,
+               dest_unlocode, departure_ts, arrival_ts, actual_sailed_km, actual_sailed_nm,
+               avg_sog_knots, ais_coverage_pct, estimated_voyage_ttw_t_co2, ttw_kg_co2_per_nm,
+               intensity_source, mrv_reporting_year,
+               CASE WHEN coalesce(boundary, 'TTW') = 'TTW' THEN 'TTW'
+                    ELSE error('Voyage emissions boundary must be TTW') END AS boundary
+        FROM voyages
+    """,
+}
+
+
+def _copy(db, uri: str, query: str, params: list, *, snapshot: bool = False) -> int:
+    options = "FORMAT JSON" if snapshot else "FORMAT PARQUET, COMPRESSION ZSTD"
+    if uri.startswith("r2://"):
+        # An incomplete multipart upload cannot replace the existing R2 object.
+        return db.execute(
+            f"COPY ({query}) TO ? ({options}, USE_TMP_FILE false)", [uri, *params]
+        ).fetchone()[0]
+    target = Path(uri)
+    new_parents = []
+    directory = target.parent
+    while not directory.exists():
+        new_parents.append(directory.parent)
+        directory = directory.parent
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp")
+    try:
+        count = db.execute(
+            f"COPY ({query}) TO ? ({options})", [str(temporary), *params]
+        ).fetchone()[0]
+        with temporary.open("rb") as file:
+            os.fsync(file.fileno())
+        temporary.replace(target)
+        for directory in (target.parent, *new_parents):
+            fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        return count
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _watermark(db, dataset: str, timestamp: datetime, uri: str, count: int) -> None:
+    db.execute(
+        """
+        INSERT INTO lake_watermarks
+            (dataset, last_flushed_ts, last_flush_uri, row_count, updated_at)
+        VALUES (?, ?, ?, ?, timezone('UTC', now()))
+        ON CONFLICT (dataset) DO UPDATE SET last_flushed_ts = excluded.last_flushed_ts,
+            last_flush_uri = excluded.last_flush_uri, row_count = excluded.row_count,
+            updated_at = excluded.updated_at
+        """,
+        [dataset, timestamp, uri, count],
+    )
+
+
+class LakeFlusher:
+    def __init__(self, writer: BatchWriter, settings: Settings):
+        self.writer = writer
+        self.base = settings.lake_base_uri
+        self.retention = timedelta(hours=settings.hot_buffer_retention_hours)
+
+    def _hour(self, db, start: datetime, cutoff: datetime) -> None:
+        end = start + HOUR
+        partition = f"dt={start:%Y-%m-%d}/hour={start:%H}"
+        dataset = f"ais_positions/{partition}"
+        uri = f"{self.base}/ais/{partition}.parquet"
+        hot = f"SELECT {POSITION_FIELDS} FROM ais_positions WHERE ts >= ? AND ts < ?"
+        recorded = db.execute(
+            "SELECT row_count FROM lake_watermarks WHERE dataset = ? AND last_flush_uri = ?",
+            [dataset, uri],
+        ).fetchone()
+        # Look for a prior copy even if the process stopped before committing the watermark.
+        exists = bool(recorded) or (
+            bool(
+                db.execute(
+                    "SELECT file FROM glob(?) WHERE file = ?",
+                    [f"{uri.removesuffix('parquet')}[p]arquet", uri],
+                ).fetchone()
+            )
+            if uri.startswith("r2://")
+            else Path(uri).is_file()
+        )
+        count = recorded[0] if recorded else 0
+        changed = not recorded
+        if exists:
+            cold = f"SELECT {POSITION_FIELDS} FROM read_parquet(?, hive_partitioning = true)"
+            missing = db.execute(
+                f"SELECT 1 FROM ({hot} EXCEPT {cold}) LIMIT 1", [start, end, uri]
+            ).fetchone()
+            changed = changed or bool(missing)
+            if changed:
+                merged = f"{cold} UNION {hot} ORDER BY mmsi, ts, source"
+                count = _copy(db, uri, merged, [uri, start, end])
+        else:
+            count = _copy(db, uri, f"{hot} ORDER BY mmsi, ts, source", [start, end])
+
+        db.begin()
+        try:
+            if changed:
+                _watermark(db, dataset, end, uri, count)
+            # This exclusive watermark covers only the successfully copied hour.
+            db.execute(
+                "DELETE FROM ais_positions WHERE ts >= ? AND ts < least(?, ?)",
+                [start, end, cutoff],
+            )
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+
+    def flush(self, now: datetime | None = None) -> None:
+        now = as_utc(now or datetime.now(UTC)).replace(tzinfo=None)
+        completed = now.replace(minute=0, second=0, microsecond=0)
+        cutoff = now - self.retention
+
+        def hours(db):
+            return db.execute(
+                """
+                SELECT DISTINCT date_trunc('hour', ts) AS hour FROM ais_positions
+                WHERE ts < ? ORDER BY hour
+                """,
+                [completed],
+            ).fetchall()
+
+        for (start,) in self.writer.serialized(hours):
+            try:
+                self.writer.serialized(lambda db: self._hour(db, start, cutoff))
+            except (duckdb.Error, OSError):
+                logger.exception("AIS lake flush failed for UTC hour %s", start)
+
+        for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
+            for name, query in datasets.items():
+                try:
+                    self.export(name, f"{folder}/{name}.parquet", query, now)
+                except (duckdb.Error, OSError):
+                    logger.exception("Lake export failed for %s", name)
+
+    def export(
+        self, name: str, path: str, query: str, now: datetime, *, snapshot: bool = False
+    ) -> None:
+        uri = f"{self.base}/{path}"
+
+        def write(db):
+            count = _copy(db, uri, query, [], snapshot=snapshot)
+            _watermark(db, name, now, uri, count)
+
+        self.writer.serialized(write)
+
+    def snapshot(self) -> None:
+        self.export(
+            "latest_snapshot",
+            "live/latest_snapshot.json",
+            """
+            SELECT 'snapshot' AS type,
+                coalesce(list(positions ORDER BY mmsi), []) AS upserts, [] AS removed
+            FROM (
+                SELECT s.mmsi, s.latitude, s.longitude, s.sog_knots AS sog, s.cog_deg AS cog,
+                       s.heading_deg AS heading, s.port_state, s.current_port_id,
+                       v.name, v.imo, v.flag_iso2, v.glec_vessel_class,
+                       coalesce(v.vessel_category, 'Other') AS category,
+                       coalesce(v.sanctioned, false) AS sanctioned
+                FROM vessel_latest_state s LEFT JOIN vessels v USING (mmsi)
+            ) positions
+            """,
+            datetime.now(UTC).replace(tzinfo=None),
+            snapshot=True,
+        )
+
+    def track(self, mmsi: int, start: datetime, *, include_lake: bool) -> list[tuple]:
+        start = as_utc(start).replace(tzinfo=None)
+
+        def read(db):
+            query = """
+                SELECT longitude, latitude, ts, sog_knots FROM ais_positions
+                WHERE mmsi = ? AND ts >= ?
+            """
+            params = [mmsi, start]
+            if include_lake:
+                files = db.execute(
+                    """
+                    SELECT last_flush_uri FROM lake_watermarks
+                    WHERE starts_with(dataset, 'ais_positions/dt=')
+                      AND starts_with(last_flush_uri, ?) AND last_flushed_ts > ?
+                    """,
+                    [f"{self.base}/ais/", start],
+                ).fetchall()
+                if files:
+                    query += """
+                        UNION SELECT longitude, latitude, ts, sog_knots
+                        FROM read_parquet(?, hive_partitioning = true)
+                        WHERE dt >= ? AND mmsi = ? AND ts >= ?
+                    """
+                    params.extend([[uri for (uri,) in files], start.date(), mmsi, start])
+            return db.execute(
+                f"SELECT DISTINCT * FROM ({query}) ORDER BY ts, longitude, latitude, sog_knots",
+                params,
+            ).fetchall()
+
+        return self.writer.serialized(read)
+
+
+async def run_periodic(operation, stop: asyncio.Event, interval_min: float) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(operation)
+        except (duckdb.Error, OSError):
+            logger.exception("Periodic lake operation %s failed", operation.__name__)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval_min * 60)
+        except TimeoutError:
+            pass

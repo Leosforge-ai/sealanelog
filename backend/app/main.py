@@ -10,13 +10,16 @@ from pydantic import TypeAdapter
 from app.api.routes_events import router as events_router
 from app.api.routes_ports import router as ports_router
 from app.api.routes_recognize import router as recognize_router
+from app.api.routes_replay import router as replay_router
 from app.api.routes_vessels import router as vessels_router
 from app.api.ws_live import router as live_router
 from app.config import Settings
 from app.db.connection import read_rows
+from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
-from app.ingestion import digitraffic
+from app.ingestion import digitraffic, enrichment, openwaters
 from app.ingestion.ports_seeder import seed_sample_if_empty
+from app.ingestion.replay import Replay
 from app.schemas import UtcTimestamp
 from app.state.live_store import LiveStore
 
@@ -34,22 +37,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store = LiveStore(writer)
             await asyncio.to_thread(store.hydrate)
             app.state.store = store
+            lake = app.state.lake = LakeFlusher(writer, settings)
+            replay = app.state.replay = Replay(settings.replay_file, store)
             stop = asyncio.Event()
             batch_task = asyncio.create_task(writer.run(stop))
-            feed_task = (
-                asyncio.create_task(digitraffic.run(store)) if settings.enable_digitraffic else None
-            )
+            lake_tasks = [
+                asyncio.create_task(
+                    run_periodic(lake.flush, stop, settings.lake_flush_interval_min)
+                ),
+                asyncio.create_task(
+                    run_periodic(lake.snapshot, stop, settings.snapshot_interval_min)
+                ),
+            ]
+            feeds = [
+                asyncio.create_task(openwaters.run(store, settings)),
+                asyncio.create_task(enrichment.run_sanctions(store, settings)),
+                asyncio.create_task(enrichment.run_gfw(store, settings)),
+                asyncio.create_task(replay.run()),
+            ]
+            if settings.enable_digitraffic:
+                feeds.append(asyncio.create_task(digitraffic.run(store)))
             try:
                 yield
             finally:
                 try:
-                    if feed_task:
-                        feed_task.cancel()
+                    for task in feeds:
+                        task.cancel()
+                    for task in feeds:
                         with suppress(asyncio.CancelledError):
-                            await feed_task
+                            await task
                 finally:
                     stop.set()
-                    await batch_task
+                    await asyncio.gather(batch_task, *lake_tasks)
         finally:
             await asyncio.to_thread(writer.db.close)
 
@@ -67,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ports_router)
     app.include_router(events_router)
     app.include_router(recognize_router)
+    app.include_router(replay_router)
     app.include_router(live_router)
 
     @app.get("/api/health")
@@ -78,8 +98,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             """
             SELECT (SELECT count(*) FROM ports) AS port_count,
                    (SELECT count(DISTINCT imo) FROM vessel_emissions_mrv) AS mrv_vessel_count,
-                   (SELECT max(last_flushed_ts) FROM lake_watermarks) AS last_lake_flush_ts
+                   (SELECT max(updated_at) FROM lake_watermarks
+                     WHERE starts_with(dataset, 'ais_positions/dt=')
+                       AND starts_with(last_flush_uri, ?)) AS last_lake_flush_ts
             """,
+            [f"{settings.lake_base_uri}/ais/"],
         )
         if ts := counts["last_lake_flush_ts"]:
             counts["last_lake_flush_ts"] = (

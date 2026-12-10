@@ -1,4 +1,5 @@
 from asyncio import to_thread
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -12,6 +13,7 @@ from app.schemas import (
     VesselAnomaly,
     VesselEmissionsMRV,
     VesselStatic,
+    as_utc,
 )
 
 router = APIRouter(prefix="/api/vessels")
@@ -117,9 +119,13 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
 
 @router.get("/{mmsi}")
 async def vessel_detail(
-    request: Request, mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)]
+    request: Request,
+    mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)],
+    replay: bool = False,
 ) -> dict:
     store = request.app.state.store
+    if replay and request.app.state.replay.active:
+        store = request.app.state.replay.store
     vessel = store.vessels.get(mmsi)
     latest = store.latest.get(mmsi)
     if vessel is None and latest is None:
@@ -154,3 +160,27 @@ async def vessel_detail(
             "verified_mrv": mrv,
         },
     }
+
+
+@router.get("/{mmsi}/track")
+async def vessel_track(
+    request: Request,
+    mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)],
+    hours: Annotated[float, Query(gt=0, le=24 * 366 * 100)] = 24,
+) -> list[list]:
+    state = request.app.state
+    start = datetime.now(UTC) - timedelta(hours=hours)
+    recent = {
+        (point.longitude, point.latitude, point.ts, point.sog_knots)
+        for point in state.store.track(mmsi)
+        if point.ts >= start
+    }
+    persisted = await to_thread(
+        state.lake.track,
+        mmsi,
+        start,
+        include_lake=hours > state.settings.hot_buffer_retention_hours,
+    )
+    recent.update((lon, lat, as_utc(ts), sog) for lon, lat, ts, sog in persisted)
+    ordered = sorted(recent, key=lambda row: (row[2], row[0], row[1], row[3] or 0))
+    return [[lon, lat, ts.isoformat().replace("+00:00", "Z"), sog] for lon, lat, ts, sog in ordered]
