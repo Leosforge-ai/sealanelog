@@ -104,7 +104,7 @@ class PortCall(MaritimeModel):
     arrival_ts: UtcTimestamp
     departure_ts: UtcTimestamp | None = None
     dwell_hours: float | None = None
-    detection_source: Literal["LOCAL_GEOFENCE", "GFW_V3", "DIGITRAFFIC"]
+    detection_source: Literal["LOCAL_GEOFENCE", "DIGITRAFFIC"]
     confidence: float = Field(default=1, ge=0, le=1)
 
 
@@ -160,6 +160,7 @@ class Voyage(MaritimeModel):
     intensity_source: IntensitySource
     mrv_reporting_year: int | None = None
     boundary: Literal["TTW"] = "TTW"
+    commercial_safe: bool = False
     created_at: UtcTimestamp | None = None
 
 

@@ -5,18 +5,15 @@ import json
 import logging
 import re
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
-from pydantic import TypeAdapter
 
 from app.config import Settings
-from app.schemas import AISPosition, PortCall, UtcTimestamp, VesselAnomaly, VesselStatic
+from app.schemas import VesselAnomaly, VesselStatic
 from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
-GFW_BASE = "https://gateway.api.globalfishingwatch.org/v3"
-utc_timestamp = TypeAdapter(UtcTimestamp)
 SanctionsIndex = dict[tuple[str, int], set[str]]
 
 
@@ -119,133 +116,4 @@ async def run_sanctions(store: LiveStore, settings: Settings) -> None:
                     logger.warning("OpenSanctions dead letter (%s)", type(exc).__name__)
                     refresh = loop.time() + 300
             apply_sanctions(store, index)
-            await asyncio.sleep(60)
-
-
-def _entries(response: httpx.Response) -> tuple[dict, list[dict]]:
-    payload = response.json()
-    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), list):
-        raise ValueError("Expected a GFW result page")
-    return payload, payload["entries"]
-
-
-def _gfw_call(event: dict, vessel: VesselStatic, store: LiveStore) -> PortCall | None:
-    if event["type"].lower() != "port_visit" or str(event["vessel"]["ssvid"]) != str(vessel.mmsi):
-        return None
-    visit = event["port_visit"]
-    location = visit.get("startAnchorage") or event["position"]
-    arrival = utc_timestamp.validate_python(event["start"])
-    departure = utc_timestamp.validate_python(event["end"])
-    if departure < arrival:
-        raise ValueError("GFW port visit ends before it starts")
-    point = AISPosition(
-        mmsi=vessel.mmsi,
-        ts=arrival,
-        latitude=location["lat"],
-        longitude=location["lon"],
-        source="gfw_v3",
-    )
-    nearest = store.port_calls.index.nearest(point)
-    if not nearest or nearest[1] > nearest[0].geofence_radius_m:
-        return None
-    return PortCall(
-        call_id=f"gfw:{event['id']}",
-        mmsi=vessel.mmsi,
-        imo=vessel.imo,
-        port_id=nearest[0].port_id,
-        arrival_ts=arrival,
-        departure_ts=departure,
-        dwell_hours=(departure - arrival).total_seconds() / 3600,
-        detection_source="GFW_V3",
-        confidence=float(visit["confidence"]) / 4,
-    )
-
-
-async def _gfw_vessel(client: httpx.AsyncClient, store: LiveStore, mmsi: int) -> None:
-    _, entries = _entries(
-        await _get(
-            client,
-            f"{GFW_BASE}/vessels/search",
-            {"datasets[0]": "public-global-vessel-identity:latest", "query": str(mmsi)},
-        )
-    )
-    candidates = [
-        identity
-        for entry in entries
-        for identity in entry.get("selfReportedInfo", [])
-        if str(identity["ssvid"]) == str(mmsi)
-    ]
-    if not candidates:
-        return
-    identity = max(
-        candidates,
-        key=lambda row: (bool(row.get("latestVesselInfo")), row.get("transmissionDateTo") or ""),
-    )
-    vessel = store.vessels[mmsi]
-    updates = {}
-    if not vessel.imo and (imos := _ids(str(identity.get("imo") or ""), 7)):
-        updates["imo"] = imos[0]
-    for field, remote in (("name", "shipname"), ("callsign", "callsign")):
-        if not getattr(vessel, field) and isinstance(identity.get(remote), str):
-            updates[field] = identity[remote]
-    if not vessel.flag_iso2 and re.fullmatch(r"[A-Z]{2}", identity.get("flag") or ""):
-        updates["flag_iso2"] = identity["flag"]
-    if not vessel.ais_ship_type and identity.get("aisShipType") is not None:
-        updates["ais_ship_type"] = identity["aisShipType"]
-        # Reuse the same category/class mapping as live AIS static reports.
-        classified = store._recognize(
-            VesselStatic.model_validate(vessel.model_dump() | updates), reclassify=True
-        )
-        updates.update(
-            vessel_category=classified.vessel_category,
-            glec_vessel_class=classified.glec_vessel_class,
-        )
-    if updates:
-        _save(store, vessel, "GFW", updates)
-        vessel = store.vessels[mmsi]
-
-    now = datetime.now(UTC).date()
-    params = {
-        "datasets[0]": "public-global-port-visits-events:latest",
-        "vessels[0]": identity["id"],
-        "start-date": (now - timedelta(days=30)).isoformat(),
-        "end-date": now.isoformat(),
-        "limit": 100,
-        "offset": 0,
-    }
-    while True:
-        page, events = _entries(await _get(client, f"{GFW_BASE}/events", params))
-        for event in events:
-            try:
-                if call := _gfw_call(event, vessel, store):
-                    store.writer.call(call)
-            except (KeyError, AttributeError, ValueError, TypeError) as exc:
-                logger.warning("GFW port visit dead letter (%s)", type(exc).__name__)
-        offset = page.get("nextOffset")
-        if not isinstance(offset, int) or offset <= params["offset"]:
-            break
-        params["offset"] = offset
-
-
-async def run_gfw(store: LiveStore, settings: Settings) -> None:
-    token = settings.gfw_api_token.get_secret_value()
-    if not token:
-        logger.info("GFW enrichment skipped because GFW_API_TOKEN is unset")
-        return
-    checked: dict[int, float] = {}
-    loop = asyncio.get_running_loop()
-    async with httpx.AsyncClient(
-        timeout=15, headers={"Authorization": f"Bearer {token}"}
-    ) as client:
-        while True:
-            mmsi = min(store.vessels, key=lambda key: checked.get(key, 0), default=None)
-            if mmsi is not None and loop.time() >= checked.get(mmsi, 0):
-                checked[mmsi] = loop.time() + 86400
-                try:
-                    await _gfw_vessel(client, store, mmsi)
-                except (httpx.HTTPError, KeyError, AttributeError, ValueError, TypeError) as exc:
-                    logger.warning(
-                        "GFW enrichment dead letter for MMSI %s (%s)", mmsi, type(exc).__name__
-                    )
-                    checked[mmsi] = loop.time() + 300
             await asyncio.sleep(60)

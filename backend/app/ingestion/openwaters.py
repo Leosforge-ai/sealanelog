@@ -30,7 +30,7 @@ def _dimension(message: dict, first: str, second: str) -> float | None:
     return (dimension.get(first, 0) + dimension.get(second, 0)) or None
 
 
-def ingest(frame: dict, store: LiveStore) -> bool:
+def ingest(frame: dict, store: LiveStore, settings: Settings) -> bool:
     if frame.get("type") != "event":
         return False
 
@@ -42,6 +42,7 @@ def ingest(frame: dict, store: LiveStore) -> bool:
     if message.get("UserID", mmsi) != mmsi:
         raise ValueError("Inconsistent MMSI in AIS frame")
     timestamp = frame["time"]
+    source = f"openwaters_{settings.openwaters_tier}"
     if kind in POSITION_TYPES:
         sog, cog, heading = message.get("Sog"), message.get("Cog"), message.get("TrueHeading")
         store.position(
@@ -54,7 +55,7 @@ def ingest(frame: dict, store: LiveStore) -> bool:
                 cog_deg=None if cog == 360 else cog,
                 heading_deg=None if heading == 511 else heading,
                 nav_status=message.get("NavigationalStatus"),
-                source="openwaters",
+                source=source,
             )
         )
         return True
@@ -80,6 +81,7 @@ def ingest(frame: dict, store: LiveStore) -> bool:
             length_m=_dimension(message, "A", "B"),
             beam_m=_dimension(message, "C", "D"),
             draught_m=message.get("MaximumStaticDraught") or None,
+            data_sources=source,
             first_seen_at=timestamp,
             last_updated_at=timestamp,
         ),
@@ -123,7 +125,7 @@ async def run(store: LiveStore, settings: Settings) -> None:
                                 frame.get("code", "unknown code"),
                             )
                             break
-                        if ingest(frame, store):
+                        if ingest(frame, store, settings):
                             store.active_feeds.add("openwaters")
                             backoff = 1
                     except (AttributeError, KeyError, TypeError, ValueError) as exc:

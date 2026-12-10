@@ -12,6 +12,7 @@ from app.api.routes_ports import router as ports_router
 from app.api.routes_recognize import router as recognize_router
 from app.api.routes_replay import router as replay_router
 from app.api.routes_vessels import router as vessels_router
+from app.api.routes_voyages import router as voyages_router
 from app.api.ws_live import router as live_router
 from app.config import Settings
 from app.db.connection import read_rows
@@ -52,7 +53,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             feeds = [
                 asyncio.create_task(openwaters.run(store, settings)),
                 asyncio.create_task(enrichment.run_sanctions(store, settings)),
-                asyncio.create_task(enrichment.run_gfw(store, settings)),
                 asyncio.create_task(replay.run()),
             ]
             if settings.enable_digitraffic:
@@ -68,7 +68,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             await task
                 finally:
                     stop.set()
-                    await asyncio.gather(batch_task, *lake_tasks)
+                    finished, _ = await asyncio.wait([batch_task, *lake_tasks])
+                    for task in finished:
+                        task.result()
+                    await asyncio.to_thread(lake.flush)
         finally:
             await asyncio.to_thread(writer.db.close)
 
@@ -80,9 +83,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()
         ],
         allow_origin_regex=settings.cors_origin_regex or None,
+        allow_credentials=True,
         allow_methods=["GET", "POST"],
+        allow_headers=[
+            "CF-Access-Client-Id",
+            "CF-Access-Client-Secret",
+            "CF-Access-Jwt-Assertion",
+        ],
     )
     app.include_router(vessels_router)
+    app.include_router(voyages_router)
     app.include_router(ports_router)
     app.include_router(events_router)
     app.include_router(recognize_router)

@@ -15,6 +15,7 @@ import duckdb
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import ROOT, Settings
+from app.db.lake_flusher import LakeFlusher
 from app.db.writer import BatchWriter
 from app.engines.port_calls import PortCallDetector
 from app.ingestion.ports_seeder import seed_sample_if_empty
@@ -210,7 +211,8 @@ async def run_file(path: Path, speed: float, store: LiveStore) -> None:
 
 
 async def _cli(path: Path, speed: float) -> None:
-    writer = BatchWriter.open(Settings())
+    settings = Settings()
+    writer = BatchWriter.open(settings)
     try:
         seed_sample_if_empty(writer)
         live = LiveStore(writer)
@@ -222,6 +224,7 @@ async def _cli(path: Path, speed: float) -> None:
         finally:
             stop.set()
             await batch
+            await asyncio.to_thread(LakeFlusher(writer, settings).flush)
     finally:
         writer.db.close()
 

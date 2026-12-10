@@ -8,27 +8,33 @@ import duckdb
 
 from app.config import Settings
 from app.db.writer import POSITION_COLUMNS, BatchWriter
+from app.engines.voyages import ARCHIVED_AIS, MRV_PARQUET_COLUMNS, VOYAGE_PARQUET_COLUMNS
 from app.schemas import as_utc
 
 logger = logging.getLogger(__name__)
 HOUR = timedelta(hours=1)
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
+MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"
+VOYAGE_EXPRESSIONS = {
+    "boundary": (
+        "CASE WHEN coalesce(boundary, 'TTW') = 'TTW' THEN 'TTW' "
+        "ELSE error('Voyage emissions boundary must be TTW') END AS boundary"
+    ),
+    "commercial_safe": "commercial_safe IS TRUE AS commercial_safe",
+}
+VOYAGE_FIELDS = ", ".join(
+    VOYAGE_EXPRESSIONS.get(column, column) for column in VOYAGE_PARQUET_COLUMNS
+)
 REFERENCES = {
     "ports": "SELECT * FROM ports",
     "vessels": "SELECT * FROM vessels",
-    "thetis_mrv": "SELECT * FROM vessel_emissions_mrv",
+    "thetis_mrv": MRV_QUERY,
 }
 EVENTS = {
-    "port_calls": "SELECT * FROM port_calls",
-    "voyages": """
-        SELECT voyage_id, mmsi, imo, origin_port_id, origin_unlocode, dest_port_id,
-               dest_unlocode, departure_ts, arrival_ts, actual_sailed_km, actual_sailed_nm,
-               avg_sog_knots, ais_coverage_pct, estimated_voyage_ttw_t_co2, ttw_kg_co2_per_nm,
-               intensity_source, mrv_reporting_year,
-               CASE WHEN coalesce(boundary, 'TTW') = 'TTW' THEN 'TTW'
-                    ELSE error('Voyage emissions boundary must be TTW') END AS boundary
-        FROM voyages
+    "port_calls": """
+        SELECT * FROM port_calls WHERE detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
     """,
+    "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages",
 }
 
 
@@ -109,7 +115,7 @@ class LakeFlusher:
         count = recorded[0] if recorded else 0
         changed = not recorded
         if exists:
-            cold = f"SELECT {POSITION_FIELDS} FROM read_parquet(?, hive_partitioning = true)"
+            cold = f"SELECT {POSITION_FIELDS} FROM {ARCHIVED_AIS}"
             missing = db.execute(
                 f"SELECT 1 FROM ({hot} EXCEPT {cold}) LIMIT 1", [start, end, uri]
             ).fetchone()
@@ -157,18 +163,18 @@ class LakeFlusher:
         for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
             for name, query in datasets.items():
                 try:
-                    self.export(name, f"{folder}/{name}.parquet", query, now)
+                    self.export(name, f"{folder}/{name}.parquet", query)
                 except (duckdb.Error, OSError):
                     logger.exception("Lake export failed for %s", name)
 
     def export(
-        self, name: str, path: str, query: str, now: datetime, *, snapshot: bool = False
+        self, name: str, path: str, query: str, *, snapshot: bool = False
     ) -> None:
         uri = f"{self.base}/{path}"
 
         def write(db):
             count = _copy(db, uri, query, [], snapshot=snapshot)
-            _watermark(db, name, now, uri, count)
+            _watermark(db, name, datetime.now(UTC).replace(tzinfo=None), uri, count)
 
         self.writer.serialized(write)
 
@@ -188,7 +194,6 @@ class LakeFlusher:
                 FROM vessel_latest_state s LEFT JOIN vessels v USING (mmsi)
             ) positions
             """,
-            datetime.now(UTC).replace(tzinfo=None),
             snapshot=True,
         )
 

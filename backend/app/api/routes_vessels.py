@@ -76,6 +76,7 @@ async def list_vessels(
                 "port_state": point.port_state,
                 "current_port_id": point.current_port_id,
                 "live_ttw_kg_co2_hr": point.live_ttw_kg_co2_hr,
+                "live_ttw_kg_co2_nm": point.live_ttw_kg_co2_nm,
                 "emissions_basis": point.emissions_basis,
             }
         )
@@ -88,7 +89,9 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
     calls = read_rows(
         db,
         """
-        SELECT * FROM port_calls WHERE mmsi = ? ORDER BY arrival_ts DESC LIMIT 20
+        SELECT * FROM port_calls WHERE mmsi = ?
+          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
+        ORDER BY arrival_ts DESC LIMIT 20
     """,
         [mmsi],
     )

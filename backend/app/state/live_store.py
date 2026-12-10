@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
+from app.engines.emissions import estimate_ttw, has_mrv_intensity
 from app.engines.port_calls import PortCallDetector
 from app.engines.recognition import (
     ais_category,
@@ -11,7 +12,14 @@ from app.engines.recognition import (
     infer_glec_vessel_class,
 )
 from app.geo import distance_m
-from app.schemas import AISPosition, Port, PortCall, VesselLatestState, VesselStatic
+from app.schemas import (
+    AISPosition,
+    Port,
+    PortCall,
+    VesselEmissionsMRV,
+    VesselLatestState,
+    VesselStatic,
+)
 
 TRACK_WINDOW = timedelta(hours=24)
 
@@ -25,6 +33,8 @@ class LiveStore:
         self._track_time = datetime.now(UTC)
         self.latest: dict[int, VesselLatestState] = {}
         self.vessels: dict[int, VesselStatic] = {}
+        self.mrv_types: dict[int, str] = {}
+        self.mrv_intensities: dict[int, VesselEmissionsMRV] = {}
         self.tracks: dict[int, dict[tuple[datetime, str], AISPosition]] = {}
         self.navigation: dict[int, tuple[str | None, str | None]] = {}
         self.active_feeds: set[str] = set()
@@ -33,6 +43,12 @@ class LiveStore:
 
     def hydrate(self) -> None:
         db = self.writer.db
+        for row in read_rows(db, "SELECT * FROM vessel_emissions_mrv ORDER BY reporting_year DESC"):
+            record = VesselEmissionsMRV.model_validate(row)
+            if record.mrv_ship_type:
+                self.mrv_types.setdefault(record.imo, record.mrv_ship_type)
+            if has_mrv_intensity(record):
+                self.mrv_intensities.setdefault(record.imo, record)
         for row in read_rows(db, "SELECT * FROM vessel_latest_state"):
             vessel = VesselLatestState.model_validate(row)
             self.latest[vessel.mmsi] = vessel
@@ -48,7 +64,10 @@ class LiveStore:
             latest=self.latest.values(),
             open_calls=(
                 PortCall.model_validate(row)
-                for row in read_rows(db, "SELECT * FROM port_calls WHERE departure_ts IS NULL")
+                for row in read_rows(
+                    db, """SELECT * FROM port_calls WHERE departure_ts IS NULL
+                           AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')"""
+                )
             ),
         )
         for mmsi, track in self.port_calls.tracks.items():
@@ -77,9 +96,14 @@ class LiveStore:
             if recognized != vessel:
                 self.vessels[mmsi] = recognized
                 self.writer.vessel(recognized)
+            if track := self.port_calls.tracks.get(mmsi):
+                snapshot = self._with_emissions(track.latest, recognized)
+                if snapshot != track.latest:
+                    track.latest = self.latest[mmsi] = snapshot
+                    self.writer.snapshot(snapshot)
 
-    @staticmethod
-    def _recognize(vessel: VesselStatic, *, reclassify: bool = False) -> VesselStatic:
+    def _recognize(self, vessel: VesselStatic, *, reclassify: bool = False) -> VesselStatic:
+        mrv_type = self.mrv_types.get(vessel.imo)
         return vessel.model_copy(
             update={
                 "flag_iso2": vessel.flag_iso2 or flag_iso2(vessel.mmsi),
@@ -89,12 +113,32 @@ class LiveStore:
                     else vessel.vessel_category or "Other"
                 ),
                 "glec_vessel_class": (
-                    infer_glec_vessel_class(vessel.ais_ship_type, vessel.length_m, vessel.beam_m)
-                    if reclassify or vessel.glec_vessel_class is None
+                    infer_glec_vessel_class(
+                        vessel.ais_ship_type, vessel.length_m, vessel.beam_m,
+                        mrv_ship_type=mrv_type,
+                    )
+                    if mrv_type or reclassify or vessel.glec_vessel_class is None
                     else vessel.glec_vessel_class
                 ),
             }
         )
+
+    def _with_emissions(
+        self, snapshot: VesselLatestState, vessel: VesselStatic,
+    ) -> VesselLatestState:
+        mode = snapshot.port_state
+        if snapshot.nav_status == 5:
+            mode = "BERTHED"
+        elif mode == "APPROACHING" or (mode == "UNDERWAY" and snapshot.nav_status == 1):
+            mode = "MANEUVERING"
+        if snapshot.sog_knots is None and mode == "UNDERWAY":
+            return snapshot.model_copy(update={
+                "live_ttw_kg_co2_hr": None, "live_ttw_kg_co2_nm": None, "emissions_basis": None,
+            })
+        rate = estimate_ttw(
+            vessel, snapshot.sog_knots or 0, mode, self.mrv_intensities.get(vessel.imo),
+        )
+        return snapshot.model_copy(update=rate.snapshot_fields())
 
     def position(self, position: AISPosition) -> None:
         if navigation := self.navigation.get(position.mmsi):
@@ -137,6 +181,8 @@ class LiveStore:
             ):
                 self.writer.anomaly(anomaly)
             snapshot, call = self.port_calls.observe(position, imo=vessel.imo)
+            snapshot = self._with_emissions(snapshot, vessel)
+            self.port_calls.tracks[position.mmsi].latest = snapshot
             self.latest[position.mmsi] = snapshot
             self.writer.snapshot(snapshot)
             if call:
@@ -172,10 +218,10 @@ class LiveStore:
             update["first_seen_at"] = min(previous.first_seen_at, info.first_seen_at)
         sources = (previous.data_sources or "").split(",") if previous else []
         update["data_sources"] = ",".join(
-            dict.fromkeys([source for source in sources if source] + ["AIS"])
+            dict.fromkeys([source for source in sources if source] + [info.data_sources or "AIS"])
         )
         vessel = VesselStatic.model_validate(update)
-        inputs = ("ais_ship_type", "length_m", "beam_m")
+        inputs = ("imo", "ais_ship_type", "length_m", "beam_m")
         vessel = self._recognize(
             vessel,
             reclassify=(
@@ -192,10 +238,12 @@ class LiveStore:
         self.navigation[vessel.mmsi] = (destination, eta)
         self.writer.vessel(vessel)
         if track := self.port_calls.tracks.get(vessel.mmsi):
-            if track.latest.destination != destination:
-                track.latest = track.latest.model_copy(update={"destination": destination})
-                self.latest[vessel.mmsi] = track.latest
-                self.writer.snapshot(track.latest)
+            snapshot = self._with_emissions(
+                track.latest.model_copy(update={"destination": destination}), vessel,
+            )
+            if snapshot != track.latest:
+                track.latest = self.latest[vessel.mmsi] = snapshot
+                self.writer.snapshot(snapshot)
             if track.open_call and track.open_call.imo is None and vessel.imo:
                 track.open_call = track.open_call.model_copy(update={"imo": vessel.imo})
                 self.writer.call(track.open_call)

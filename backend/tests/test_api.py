@@ -99,7 +99,10 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
             assert detail["track"][0][2] < detail["track"][1][2]
             assert detail["track"][0][:2] == [25.55, 59.9]
             assert detail["port_calls"] == detail["anomalies"] == []
-            assert detail["emissions"] == {"live_estimate": None, "verified_mrv": []}
+            live = detail["emissions"]["live_estimate"]
+            assert live["emissions_basis"] == "AIS_PHYSICS"
+            assert live["live_ttw_kg_co2_hr"] == result[0]["live_ttw_kg_co2_hr"] > 0
+            assert detail["emissions"]["verified_mrv"] == []
 
         async with api(settings) as (client, store):
             assert (await client.get("/api/vessels", params={"search": "9811000"})).json()[0][

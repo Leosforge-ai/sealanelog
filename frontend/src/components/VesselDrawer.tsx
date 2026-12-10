@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
 
-const tabs = ['Specs', 'Port Calls', 'Anomalies', 'Track Stats'] as const
+const tabs = ['Specs', 'Port Calls', 'Emissions', 'Anomalies', 'Track Stats'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
   value === null || value === undefined || value === '' ? '—' : `${value}${unit}`
+
+const metric = (value: number | null | undefined) =>
+  value == null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 1 })
 
 function trackDistance(track: TrackPoint[]) {
   const radians = (degrees: number) => degrees * Math.PI / 180
@@ -43,6 +46,8 @@ interface Props {
 export default function VesselDrawer({ vessel, detail, detailStatus, track, onClose }: Props) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
   const latest = detail?.latest_position
+  const estimate = vessel.emissions_basis !== undefined ? vessel : detail?.emissions?.live_estimate
+  const annualReports = detail?.emissions?.verified_mrv ?? []
   const category = detail?.vessel_category || vessel.category || 'Other'
   const name = detail?.name || vessel.name || `MMSI ${vessel.mmsi}`
   const flag = vessel.flag_iso2 ?? detail?.flag_iso2
@@ -59,7 +64,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
         <span>{category}</span>
         {glecClass && <span>{glecClass.replaceAll('_', ' ')}</span>}
         {(vessel.sanctioned || detail?.sanctioned) && <span className="sanctioned">Sanctioned</span>}
-        {!!detail?.emissions?.verified_mrv?.length && <span>Verified EU MRV</span>}
+        {annualReports.length > 0 && <span>Verified EU MRV</span>}
       </div>
       <nav className="drawer-tabs" aria-label="Vessel sections">
         {tabs.map((name) => (
@@ -90,6 +95,37 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
               ))}
             </ul>
           ) : <p className="muted">No port calls recorded.</p>
+        )}
+        {tab === 'Emissions' && (
+          <>
+            {estimate?.emissions_basis ? <Specs entries={[
+              ['Live TTW CO₂ (kg/h)', metric(estimate.live_ttw_kg_co2_hr)],
+              ['Live TTW CO₂ (g/nm)', metric(estimate.live_ttw_kg_co2_nm == null
+                ? null : estimate.live_ttw_kg_co2_nm * 1000)],
+              ['Basis', estimate.emissions_basis === 'MRV_CALIBRATED' ? 'MRV calibrated' : 'AIS physics'],
+            ]} /> : <p className="muted">No live TTW estimate available.</p>}
+            {annualReports.length > 0 && (
+              <div className="emissions-history">
+                <table>
+                  <caption>Verified EU THETIS-MRV</caption>
+                  <thead><tr>
+                    <th scope="col">Year</th><th scope="col">CO₂ (t)</th>
+                    <th scope="col">CO₂e (t)</th><th scope="col">EU ETS CO₂e (t)</th>
+                    <th scope="col">CO₂ (kg/nm)</th>
+                  </tr></thead>
+                  <tbody>{annualReports.map((report) => (
+                    <tr key={report.reporting_year}>
+                      <th scope="row">{report.reporting_year}</th>
+                      <td>{metric(report.total_co2_tonnes)}</td>
+                      <td>{metric(report.total_co2eq_tonnes)}</td>
+                      <td>{metric(report.ets_scope_co2eq_tonnes)}</td>
+                      <td>{metric(report.ttw_kg_co2_per_nm)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
         {tab === 'Anomalies' && detail && (
           detail.anomalies.length ? (

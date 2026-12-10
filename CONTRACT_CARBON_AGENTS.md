@@ -1,4 +1,4 @@
-# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.0)
+# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.1)
 
 This contract governs data exchanged between **OpenSeaWatch** (producer) and **Carbon-Agents** (consumer).
 **Boundary Rule:** OpenSeaWatch outputs **Tank-to-Wheel (TTW)** vessel activity only. Carbon-Agents owns all **GLEC v3.3 / ISO 14083** math (WTT uplift, SFD routing, TEU/mass allocation, reefer surcharges, and logistics hub factors).
@@ -31,10 +31,16 @@ This contract governs data exchanged between **OpenSeaWatch** (producer) and **C
 - `dest` (string, optional — 5-char `UN/LOCODE`)
 - `date` (string, optional — `YYYY-MM-DD` target arrival date; matches within ±30 days)
 
+- `commercial_safe_only` (bool, default `true`) filters voyage candidates before matching and stitching. A filtered leg breaks the chain. Set to `false` to opt in to restricted or unverified voyages.
+
+`GET /api/voyages` also accepts `commercial_safe_only`, with default `false`. Each listed leg includes its boolean `commercial_safe` value.
+
+Machine callers behind Cloudflare Access can send a service token in the `CF-Access-Client-Id` and `CF-Access-Client-Secret` request headers. Keep the token server-side.
+
 ### Response (`200 OK` — Always returns structured JSON, even on partial matches)
 ```json
 {
-  "contract_version": "1.0",
+  "contract_version": "1.1",
   "match_status": "EXACT",
   "vessel": {
     "imo": 9811000,
@@ -69,17 +75,20 @@ This contract governs data exchanged between **OpenSeaWatch** (producer) and **C
     "estimated_voyage_ttw_tonnes_co2": 2214.2
   },
   "provenance": {
-    "sources": ["AIS_OPENWATERS", "EU_THETIS_MRV_2025", "UN_LOCODE"],
+    "sources": ["AIS_OPENWATERS_COMMERCIAL", "EU_THETIS_MRV_2025", "UN_LOCODE"],
+    "commercial_safe": true,
     "parquet_uri": "r2://openseawatch-data/events/voyages.parquet",
     "generated_at": "2026-12-10T13:00:00Z"
   }
 }
 ```
 
-### Partial Match Behavior (Critical for Carbon-Agents Fallback)
-- **`match_status = "EXACT"`**: Vessel and voyage leg(s) matched. All objects populated.
-- **`match_status = "VESSEL_ONLY"`**: Vessel found in registry/MRV, but no matching AIS voyage leg exists. `voyage_tce` is `null`; `vessel` and `emissions_ttw` (with `data_tier: "VESSEL_REFERENCE"` and `estimated_voyage_ttw_tonnes_co2: null`) are still returned so Carbon-Agents can pair verified vessel intensity with SFD distance.
-- **`match_status = "NOT_FOUND"`**: Neither vessel nor voyage found. `vessel`, `voyage_tce`, and `emissions_ttw` are `null`. Carbon-Agents falls back to GLEC v3.3 default factors.
+### Match behavior and commercial provenance
+
+- **`EXACT`** returns the vessel and matched voyage. `provenance.commercial_safe` is `true` only if all matched legs have verified commercial-safe AIS position sources. It is `false` if an opted-out request matches a restricted or unverified leg.
+- **`VESSEL_ONLY`** returns a vessel reference with `voyage_tce: null`, `data_tier: "VESSEL_REFERENCE"`, and `estimated_voyage_ttw_tonnes_co2: null`. With the commercial filter enabled, this fallback uses verified EU THETIS-MRV evidence and may resolve the IMO from the registry. Carbon-Agents can pair the verified intensity with SFD distance.
+- **`NOT_FOUND`** returns `null` for `vessel`, `voyage_tce`, and `emissions_ttw`. The commercial default returns this when it finds neither an eligible voyage nor an MRV reference.
+- Both fallback statuses return `provenance.commercial_safe: false` because they have no matched voyage. The flag describes contributing AIS positions. Source metadata for these results describes the evidence returned.
 
 ---
 
@@ -88,6 +97,8 @@ This contract governs data exchanged between **OpenSeaWatch** (producer) and **C
 Carbon-Agents may read these ZSTD Parquet files directly from `r2://<R2_BUCKET>/` with zero egress:
 
 ### `events/voyages.parquet`
+
+Commercial consumers **must** apply `WHERE commercial_safe IS TRUE` to direct Parquet reads, including reads using a URI from a filtered API response. This file includes restricted and unverified rows. Existing voyage rows default to `false` after migration.
 | Column | Type | Nullable | Notes |
 | :--- | :--- | :--- | :--- |
 | `voyage_id` | `VARCHAR` | No | Unique leg ID |
@@ -108,6 +119,7 @@ Carbon-Agents may read these ZSTD Parquet files directly from `r2://<R2_BUCKET>/
 | `intensity_source` | `VARCHAR` | No | `EU_THETIS_MRV` or `AIS_PHYSICS` |
 | `mrv_reporting_year` | `INTEGER` | Yes | e.g., `2025` |
 | `boundary` | `VARCHAR` | No | Always `'TTW'` |
+| `commercial_safe` | `BOOLEAN` | No | True only if every contributing AIS observation had an allowed source, including observations sharing a timestamp |
 
 ### `reference/thetis_mrv.parquet`
 Mirrors `vessel_emissions_mrv` (`imo`, `reporting_year`, `mrv_ship_type`, `total_co2_tonnes`, `total_co2eq_tonnes`, `ttw_kg_co2_per_nm`, `ttw_g_co2_per_transport_work`, `transport_work_unit`).

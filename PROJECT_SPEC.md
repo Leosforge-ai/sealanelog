@@ -8,7 +8,7 @@
   ├─ Open Waters AIS WebSocket (/v1/stream — Global terrestrial, free token)
   ├─ Historical Replay (Danish Maritime Authority CSV / NOAA GeoParquet)
   ├─ Port Seeders (NGA World Port Index Pub 150 CSV + UNECE UN/LOCODE CSV)
-  ├─ Enrichment (GFW Vessel & Events API v3 + OpenSanctions Maritime CSV)
+  ├─ Enrichment (OpenSanctions Maritime CSV)
   └─ Emissions Ground Truth (EU THETIS-MRV Annual .xlsx + EPA Emission Factor CSVs)
           │
           ▼
@@ -73,7 +73,7 @@ maritime-tracker/
 │   │   │   ├── digitraffic.py    # Live MQTT + REST bootstrap (zero auth)
 │   │   │   ├── openwaters.py     # Open Waters AIS WebSocket client
 │   │   │   ├── ports_seeder.py   # NGA WPI + UN/LOCODE loader & joiner
-│   │   │   ├── enrichment.py     # GFW API v3 + OpenSanctions CSV sync
+│   │   │   ├── enrichment.py     # OpenSanctions CSV sync
 │   │   │   ├── thetis_mrv.py     # EU THETIS-MRV .xlsx loader (Phase 6)
 │   │   │   └── replay.py         # DMA CSV / NOAA GeoParquet historical replayer
 │   │   ├── engines/
@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS vessels (
     owner_name         VARCHAR,
     sanctioned         BOOLEAN DEFAULT FALSE,
     sanction_datasets  VARCHAR,              -- Comma-separated OpenSanctions dataset IDs
-    data_sources       VARCHAR,              -- e.g. 'AIS,GFW,OPENSANCTIONS,THETIS_MRV'
+    data_sources       VARCHAR,              -- e.g. 'AIS,OPENSANCTIONS,THETIS_MRV'
     first_seen_at      TIMESTAMP,
     last_updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS ais_positions (
     nav_status         INTEGER,              -- 0=Underway, 1=At anchor, 5=Moored, etc.
     destination        VARCHAR,
     eta_raw            VARCHAR,
-    source             VARCHAR NOT NULL      -- 'digitraffic', 'openwaters', 'dma_replay', 'noaa_replay'
+    source             VARCHAR NOT NULL      -- 'digitraffic', 'openwaters_personal', 'openwaters_commercial', etc.
 );
 
 -- 4. Latest Snapshot per Vessel (Fast startup hydration)
@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS port_calls (
     arrival_ts         TIMESTAMP NOT NULL,
     departure_ts       TIMESTAMP,            -- NULL if currently berthed
     dwell_hours        DOUBLE,
-    detection_source   VARCHAR NOT NULL,     -- 'LOCAL_GEOFENCE', 'GFW_V3', 'DIGITRAFFIC'
+    detection_source   VARCHAR NOT NULL,     -- 'LOCAL_GEOFENCE', 'DIGITRAFFIC'
     confidence         DOUBLE DEFAULT 1.0
 );
 
@@ -266,6 +266,7 @@ CREATE TABLE IF NOT EXISTS voyages (
     intensity_source               VARCHAR NOT NULL, -- 'EU_THETIS_MRV' | 'AIS_PHYSICS'
     mrv_reporting_year             INTEGER,      -- NULL if pure AIS_PHYSICS
     boundary                       VARCHAR DEFAULT 'TTW',
+    commercial_safe                BOOLEAN DEFAULT FALSE,
     created_at                     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -293,9 +294,10 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
   - Subscribe topics: `vessels-v2/+/location` and `vessels-v2/+/metadata`
   - Map `lat`, `lon`, `sog`, `cog`, `heading`, `navStat`, `timestampExternal` to canonical `AISPosition`.
 
-### 4.2 Open Waters AIS (Phase 4 — Free Personal Token)
+### 4.2 Open Waters AIS (Phase 4 — Personal and Commercial Tiers)
 - **Env Var:** `OPENWATERS_API_KEY` (if unset, log warning and skip cleanly without crashing).
 - **WebSocket Endpoint:** `wss://api.openwaters.io/v1/stream` (configurable URL in `config.py`).
+- **License Tag:** `OPENWATERS_TIER` defaults to `personal`. Set `commercial` with a commercial subscription. Both position and static ingestion record the corresponding canonical source.
 - **Subscription Filter:** Bounding box array from `OPENWATERS_BBOX` env var (default European waters `[[35.0, -12.0], [66.0, 32.0]]`) OR explicit MMSI watchlist.
 - **Handling:** Parse position reports (Messages 1, 2, 3, 18, 19) into `AISPosition` and static reports (Messages 5, 24) into `vessels` upserts.
 
@@ -308,10 +310,7 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
   - Set `geofence_radius_m` by WPI `harbor_size`: `L -> 8000`, `M -> 5000`, `S -> 3000`, `V/NULL -> 2000`.
 
 ### 4.4 Enrichment Connectors (`enrichment.py`)
-- **OpenSanctions Maritime:** Download bulk targets CSV (`maritime` / `sanctions` entities with `imoNumber` or `mmsi`), match against `vessels.imo` / `vessels.mmsi`, set `sanctioned = TRUE` and log a `SANCTIONED_MATCH` anomaly.
-- **Global Fishing Watch API v3 (Optional via `GFW_API_TOKEN`):**
-  - Port Visits endpoint: `GET https://gateway.api.globalfishingwatch.org/v3/events?datasets[0]=public-global-port-visits-events:latest&vessels[0]=...`
-  - Vessel Search endpoint: enrich missing IMO/flag/ship-type metadata.
+- **OpenSanctions Maritime:** Download bulk targets CSV (`maritime` / `sanctions` entities with `imoNumber` or `mmsi`), match against `vessels.imo` / `vessels.mmsi`, set `sanctioned = TRUE` and log a `SANCTIONED_MATCH` anomaly for OpenSeaWatch UI only.
 
 ### 4.5 EU THETIS-MRV Importer (`thetis_mrv.py` — Phase 6)
 - **Source:** Official EMSA annual public `.xlsx` spreadsheets (`https://mrv.emsa.europa.eu/#public/emission-report`), loaded via CLI command `uv run python -m app.ingestion.thetis_mrv --file data/2025-v*-EU-MRV-Public-Report.xlsx --year 2025`.
@@ -406,50 +405,10 @@ Maintain per-MMSI state in memory, hydrated from `vessel_latest_state`.
 - `POST /api/recognize/image` -> Multipart image upload -> SeaShips classification result.
 
 ### Carbon-Agent Bridge Endpoints (Phase 6 — No GLEC Math)
-- `GET /api/voyages?imo=...&mmsi=...&origin=CNSHA&dest=NLRTM&from=...&to=...&limit=50`
+- `GET /api/voyages?imo=...&mmsi=...&origin=CNSHA&dest=NLRTM&from=...&to=...&limit=50&commercial_safe_only=false`
   -> Paginated list of port-to-port voyage Transport Chain Elements.
 - `GET /api/voyages/context?imo=9811000&origin=CNSHA&dest=NLRTM&date=2026-11-15`
-  -> Structured JSON payload for downstream GLEC v3.3 / ISO 14083 carbon agents (supports multi-leg stitching with `intermediate_hubs` within a 90-day window):
-  ```json
-  {
-    "vessel": {
-      "imo": 9811000,
-      "mmsi": 353136000,
-      "name": "EXAMPLE VESSEL",
-      "glec_vessel_class": "container_gt_8000_teu",
-      "length_m": 399.0,
-      "beam_m": 59.0,
-      "fuel_type_assumed": "VLSFO"
-    },
-    "voyage_tce": {
-      "origin_unlocode": "CNSHA",
-      "dest_unlocode": "NLRTM",
-      "intermediate_hubs": ["SGSIN"],
-      "legs": [],
-      "departure_ts": "2026-10-12T08:15:00Z",
-      "arrival_ts": "2026-11-14T19:40:00Z",
-      "actual_sailed_km": 22480.5,
-      "actual_sailed_nm": 12138.5,
-      "avg_sog_knots": 16.4,
-      "ais_coverage_pct": 0.91
-    },
-    "emissions_ttw": {
-      "boundary": "TTW",
-      "data_tier": "MODELLED",
-      "intensity_source": "EU_THETIS_MRV",
-      "mrv_reporting_year": 2025,
-      "ttw_kg_co2_per_nm": 182.4,
-      "ttw_g_co2_per_transport_work": 8.9,
-      "transport_work_unit": "g_co2_per_m_tonnes_nm",
-      "estimated_voyage_ttw_tonnes_co2": 2214.2
-    },
-    "provenance": {
-      "sources": ["AIS_OPENWATERS", "EU_THETIS_MRV_2025", "UN_LOCODE"],
-      "parquet_uri": "r2://openseawatch-data/events/voyages.parquet",
-      "note": "TTW vessel activity only. Apply GLEC v3.3 WTT uplift, SFD routing, and cargo allocation downstream."
-    }
-  }
-  ```
+  -> Contract v1.1 uses `commercial_safe_only=true` by default and stitches eligible contiguous legs within 90 days. Consumers reading Parquet directly must apply `WHERE commercial_safe IS TRUE`. See [the Carbon-Agents contract](CONTRACT_CARBON_AGENTS.md) for the payload and fallbacks.
 
 ### WebSocket Stream (`WS /ws/live`)
 - Client sends debounced viewport subscription:
@@ -469,7 +428,7 @@ Dark maritime operations aesthetic, built as a pure static SPA for **Cloudflare 
     - `VITE_API_BASE_URL` (defaults to `http://localhost:8000` in dev)
     - `VITE_WS_URL` (defaults to `ws://localhost:8000/ws/live` in dev)
     - `VITE_R2_PUBLIC_URL` (optional; if live API/WS is unreachable and this URL is set, fetch `\${VITE_R2_PUBLIC_URL}/live/latest_snapshot.json` and display a clear `Snapshot Mode (R2)` banner).
-  - Backend FastAPI `CORSMiddleware` reads comma-separated `CORS_ORIGINS` (default `http://localhost:5173`) and supports regex `CORS_ORIGIN_REGEX` (e.g., `https://.*\.pages\.dev`) for Cloudflare Pages preview deploys.
+  - Backend FastAPI `CORSMiddleware` reads comma-separated `CORS_ORIGINS` (defaults to localhost and the production Pages origin) and supports regex `CORS_ORIGIN_REGEX` (e.g., `https://.*\.pages\.dev`) for Cloudflare Pages preview deploys.
 - **Full-Viewport Map (`MaritimeMap.tsx`):**
   - Carto Dark Matter base + toggleable OpenSeaMap seamarks raster layer (`https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png`).
   - Deck.gl `IconLayer` (rotated vessel chevrons, stationary circles, category colors, magenta halo for sanctioned), `PathLayer` (24h track), `ScatterplotLayer` (ports).
@@ -498,7 +457,7 @@ Dark maritime operations aesthetic, built as a pure static SPA for **Cloudflare 
 - **Gate:** `npm run typecheck && npm run build` exits 0 and emits a clean static bundle in `frontend/dist/`. Live vessels render smoothly, clicking opens `VesselDrawer` with track, search flies to target.
 
 ### Phase 4: Cloudflare R2 Parquet Lake Flusher, Worldwide AIS, Enrichment & Replay
-- **Build:** `db/lake_flusher.py` (Hive-partitioned ZSTD Parquet flush to R2 or local `data/lake/` fallback, `lake_watermarks` tracking, safe retention pruning, `latest_snapshot.json` export, unified hot+Parquet track query), `openwaters.py` (enabled via `OPENWATERS_API_KEY`), `enrichment.py` (OpenSanctions CSV + optional GFW v3), `replay.py` (DMA CSV / NOAA GeoParquet replayer) + `ReplayBar.tsx`.
+- **Build:** `db/lake_flusher.py` (Hive-partitioned ZSTD Parquet flush to R2 or local `data/lake/` fallback, `lake_watermarks` tracking, safe retention pruning, `latest_snapshot.json` export, unified hot+Parquet track query), `openwaters.py` (enabled via `OPENWATERS_API_KEY`), `enrichment.py` (OpenSanctions CSV), `replay.py` (DMA CSV / NOAA GeoParquet replayer) + `ReplayBar.tsx`.
 - **Gate:**
   - `test_lake_flusher.py` verifies hourly Hive-partitioned Parquet write (`dt=.../hour=...parquet`), watermark persistence, refusal to prune unflushed rows, safe pruning of flushed expired rows, and reading back tracks via DuckDB `read_parquet(..., hive_partitioning=true)`.
   - Replay integration test triggers track storage + detected port call; OpenSanctions parser flags a known test IMO/MMSI.
@@ -515,5 +474,5 @@ Dark maritime operations aesthetic, built as a pure static SPA for **Cloudflare 
   - Frontend builds cleanly with the new **Emissions** tab.
 
 ### Phase 7: Hardening, Cloudflare Pages/R2 Docs & Makefile
-- **Build:** Root `Makefile` (`make dev`, `make seed-ports`, `make import-mrv`, `make flush-lake`, `make test`, `make replay`, `make deploy-pages`), `.env.example` (documenting R2, OpenWaters, GFW, CORS, and `VITE_*` vars), optional R2 snapshot fallback in `useLiveVessels.ts`, and `README.md` with step-by-step Cloudflare R2 + Pages deployment instructions.
+- **Build:** Root `Makefile` (`make dev`, `make seed-ports`, `make import-mrv`, `make flush-lake`, `make test`, `make replay`, `make deploy-pages`), `.env.example` (documenting R2, OpenWaters, CORS, and `VITE_*` vars), optional R2 snapshot fallback in `useLiveVessels.ts`, and `README.md` with step-by-step Cloudflare R2 + Pages deployment instructions.
 - **Gate:** Clean checkout runs `make test`, `make flush-lake`, and `make dev` with zero manual fixes.

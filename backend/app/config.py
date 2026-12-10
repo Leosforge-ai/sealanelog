@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.schemas import MMSI, Latitude, Longitude
@@ -13,20 +14,23 @@ class Settings(BaseSettings):
 
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8000, ge=1, le=65535)
-    cors_origins: str = "http://localhost:5173"
-    cors_origin_regex: str | None = None
+    cors_origins: str = "http://localhost:5173,https://openseawatch.pages.dev"
+    cors_origin_regex: str | None = r"https://.*\.pages\.dev"
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
+    lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
     snapshot_interval_min: float = Field(default=5, gt=0, allow_inf_nan=False)
     r2_account_id: str = ""
     r2_access_key_id: SecretStr = SecretStr("")
     r2_secret_access_key: SecretStr = SecretStr("")
-    r2_bucket: str = ""
+    r2_bucket: str = "openseawatch-data"
+    r2_endpoint_url: AnyHttpUrl | None = None
     enable_digitraffic: bool = True
     openwaters_api_key: SecretStr = SecretStr("")
-    openwaters_ws_url: str = "wss://ais.openwaters.io/v1/stream"
+    openwaters_tier: Literal["personal", "commercial"] = "personal"
+    openwaters_ws_url: str = "wss://api.openwaters.io/v1/stream"
     openwaters_bbox: tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]] = (
         (35, -12),
         (66, 32),
@@ -35,8 +39,12 @@ class Settings(BaseSettings):
     opensanctions_csv_url: str = (
         "https://data.opensanctions.org/datasets/latest/maritime/maritime.csv"
     )
-    gfw_api_token: SecretStr = SecretStr("")
     replay_file: Path | None = None
+
+    @field_validator("r2_endpoint_url", mode="before")
+    @classmethod
+    def empty_endpoint(cls, value):
+        return value or None
 
     @property
     def database(self) -> Path:
@@ -55,4 +63,6 @@ class Settings(BaseSettings):
 
     @property
     def lake_base_uri(self) -> str:
-        return f"r2://{self.r2_bucket}" if self.r2_enabled else str(self.database.parent / "lake")
+        if self.r2_enabled:
+            return f"r2://{self.r2_bucket}"
+        return str(ROOT / self.lake_path if self.lake_path else self.database.parent / "lake")

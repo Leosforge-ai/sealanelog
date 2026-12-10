@@ -10,7 +10,13 @@ export function validCoordinates(point: Coordinates): boolean {
     && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180
 }
 
-export interface LiveVessel extends Coordinates {
+interface LiveEmissions {
+  live_ttw_kg_co2_hr: number | null
+  live_ttw_kg_co2_nm: number | null
+  emissions_basis: 'AIS_PHYSICS' | 'MRV_CALIBRATED' | null
+}
+
+export interface LiveVessel extends Coordinates, Partial<LiveEmissions> {
   mmsi: number
   imo: number | null
   name: string | null
@@ -77,5 +83,14 @@ export interface VesselDetail {
     severity: string
     detected_ts: string
   }[]
-  emissions?: { verified_mrv?: unknown[] }
+  emissions?: {
+    live_estimate: LiveEmissions | null
+    verified_mrv: {
+      reporting_year: number
+      total_co2_tonnes: number | null
+      total_co2eq_tonnes: number | null
+      ets_scope_co2eq_tonnes: number | null
+      ttw_kg_co2_per_nm: number | null
+    }[]
+  }
 }

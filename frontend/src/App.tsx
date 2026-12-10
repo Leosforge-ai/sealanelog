@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import LayerControls from './components/LayerControls'
 import MaritimeMap from './components/MaritimeMap'
 import ReplayBar from './components/ReplayBar'
+import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
 import { API_BASE_URL } from './config'
@@ -18,6 +19,7 @@ export default function App() {
   const [ports, setPorts] = useState<Port[]>([])
   const [portStatus, setPortStatus] = useState('')
   const [target, setTarget] = useState<Coordinates | null>(null)
+  const [recognitionOpen, setRecognitionOpen] = useState(false)
   const [selection, setSelection] = useState<LiveVessel | Port | null>(null)
   const [detailRequest, setDetailRequest] = useState<{
     mmsi: number
@@ -147,7 +149,11 @@ export default function App() {
         <span role="status">{replayActive ? 'Replay' : status}</span>
         <span className="count">{vessels.length.toLocaleString()} vessels{replayActive ? ' in replay' : ' in view'}</span>
         <ReplayBar onVessels={displayReplay} />
+        <button type="button" className="pill" onClick={() => setRecognitionOpen(true)}>
+          Recognize vessel
+        </button>
       </footer>
+      {recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
     </main>
   )
 }

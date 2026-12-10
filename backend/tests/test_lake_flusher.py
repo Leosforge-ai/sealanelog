@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +12,7 @@ from app.db import lake_flusher
 from app.db.connection import read_rows
 from app.db.lake_flusher import LakeFlusher
 from app.db.writer import BatchWriter
-from app.ingestion.enrichment import _gfw_vessel, apply_sanctions, parse_sanctions
+from app.ingestion.enrichment import apply_sanctions, parse_sanctions
 from app.ingestion.openwaters import ingest, subscription
 from app.ingestion.replay import positions, replay_store, run_file
 from app.main import create_app
@@ -112,6 +111,7 @@ def test_completed_hours_and_contract_exports(local):
             "departure_ts": "TIMESTAMP",
             "arrival_ts": "TIMESTAMP",
             "mrv_reporting_year": "INTEGER",
+            "commercial_safe": "BOOLEAN",
         }
     )
     assert {row["column_name"]: row["column_type"] for row in schema} == expected
@@ -191,6 +191,7 @@ def test_r2_configuration_requires_all_keys(tmp_path):
         r2_account_id="test-account",
         r2_access_key_id="test-id",
         r2_secret_access_key="test-key",
+        r2_endpoint_url="https://r2.example.com:8443",
     )
     writer = BatchWriter.open(full)
     try:
@@ -199,6 +200,11 @@ def test_r2_configuration_requires_all_keys(tmp_path):
         )
         assert secret == {"type": "r2", "persistent": False}
         assert full.lake_base_uri == "r2://test"
+        [endpoint] = read_rows(
+            writer.db, "SELECT contains(secret_string, 'endpoint=r2.example.com:8443') AS matched "
+            "FROM duckdb_secrets() WHERE name = 'r2_lake'"
+        )
+        assert endpoint["matched"] is True
     finally:
         writer.db.close()
 
@@ -271,76 +277,6 @@ def test_dma_replay_persists_track_and_closed_port_call(local, tmp_path):
     ) == [{"port_id": "TEST"}]
 
 
-def test_gfw_v3_import_uses_exact_identity_and_local_port(local):
-    _, writer, _, _ = local
-    writer.write_ports(
-        [
-            Port(
-                port_id="TEST",
-                name="Test port",
-                country_code="FI",
-                latitude=60,
-                longitude=24,
-                source="TEST",
-            ),
-        ]
-    )
-    store = LiveStore(writer)
-    store.hydrate()
-    store.position(point(NOW))
-
-    def respond(request):
-        if request.url.path.endswith("/search"):
-            assert request.url.params["query"] == str(MMSI)
-            return httpx.Response(
-                200,
-                json={
-                    "entries": [
-                        {
-                            "selfReportedInfo": [
-                                {"ssvid": "123456789", "id": "wrong"},
-                                {
-                                    "ssvid": str(MMSI),
-                                    "id": "exact",
-                                    "imo": "8518780",
-                                    "aisShipType": 70,
-                                },
-                            ]
-                        }
-                    ]
-                },
-            )
-        assert request.url.params["vessels[0]"] == "exact"
-        return httpx.Response(
-            200,
-            json={
-                "entries": [
-                    {
-                        "id": "visit",
-                        "type": "port_visit",
-                        "vessel": {"ssvid": str(MMSI)},
-                        "start": "2026-12-09T12:00:00Z",
-                        "end": "2026-12-09T18:00:00Z",
-                        "port_visit": {"confidence": 3, "startAnchorage": {"lat": 60, "lon": 24}},
-                    }
-                ]
-            },
-        )
-
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            await _gfw_vessel(client, store, MMSI)
-        await writer._flush()
-
-    asyncio.run(run())
-    assert read_rows(writer.db, "SELECT imo, vessel_category FROM vessels") == [
-        {"imo": 8518780, "vessel_category": "Cargo"}
-    ]
-    assert read_rows(
-        writer.db, "SELECT port_id, dwell_hours, detection_source FROM port_calls"
-    ) == [{"port_id": "TEST", "dwell_hours": 6, "detection_source": "GFW_V3"}]
-
-
 def test_noaa_geoparquet_point_geometry(local, tmp_path):
     _, writer, _, _ = local
     path = tmp_path / "noaa.parquet"
@@ -359,8 +295,10 @@ def test_noaa_geoparquet_point_geometry(local, tmp_path):
     assert (fix.longitude, fix.latitude, fix.ts, fix.sog_knots) == (24.5, 60.2, OLD, 2.5)
 
 
-def test_openwaters_position_and_static_normalization(local):
+@pytest.mark.parametrize("tier", ["personal", "commercial"])
+def test_openwaters_position_and_static_normalization(local, tier):
     settings, writer, _, _ = local
+    settings = settings.model_copy(update={"openwaters_tier": tier})
     store = LiveStore(writer)
     assert subscription(settings)["bbox"] == [[35, -12, 66, 32]]
     settings.openwaters_watchlist = [MMSI]
@@ -380,10 +318,16 @@ def test_openwaters_position_and_static_normalization(local):
             }
         },
         store,
+        settings,
     )
     assert store.latest[MMSI].heading_deg is None
+    assert store.latest[MMSI].source == f"openwaters_{tier}"
     with pytest.raises(ValueError):
-        ingest(frame | {"message": {"MessageID": 19, "Latitude": 91, "Longitude": 181}}, store)
+        ingest(
+            frame | {"message": {"MessageID": 19, "Latitude": 91, "Longitude": 181}},
+            store,
+            settings,
+        )
     assert ingest(
         frame
         | {
@@ -396,6 +340,7 @@ def test_openwaters_position_and_static_normalization(local):
             }
         },
         store,
+        settings,
     )
     assert store.vessels[MMSI].imo == 8518780
     assert store.vessels[MMSI].length_m == 60
@@ -410,8 +355,10 @@ def test_openwaters_position_and_static_normalization(local):
             },
         },
         store,
+        settings,
     )
     assert store.vessels[MMSI].callsign == "TEST"
+    assert f"openwaters_{tier}" in store.vessels[MMSI].data_sources.split(",")
 
 
 def test_api_track_unions_overlap_and_pruned_lake(tmp_path):
@@ -440,3 +387,87 @@ def test_api_track_unions_overlap_and_pruned_lake(tmp_path):
         assert health["lake_mode"] == "local"
         assert health["lake_base_uri"] == settings.lake_base_uri
         assert health["last_lake_flush_ts"].endswith("Z")
+
+
+def test_legacy_voyage_migration_defaults_false_on_each_open(tmp_path):
+    settings = Settings(duckdb_path=tmp_path / "test.duckdb")
+    with duckdb.connect(str(settings.database)) as legacy:
+        migrations = Path(__file__).parents[1] / "app/db/migrations.sql"
+        legacy.execute("\n".join(
+            line for line in migrations.read_text().splitlines() if "commercial_safe" not in line
+        ))
+        legacy.execute(
+            """
+            INSERT INTO voyages (voyage_id, mmsi, origin_port_id, dest_port_id, departure_ts,
+                arrival_ts, actual_sailed_km, actual_sailed_nm, intensity_source)
+            VALUES ('legacy', 514569000, 'a', 'b', timestamp '2026-12-09',
+                timestamp '2026-12-10', 1, 0.54, 'AIS_PHYSICS')
+            """
+        )
+    for _ in range(2):
+        writer = BatchWriter.open(settings)
+        try:
+            assert read_rows(writer.db, "SELECT commercial_safe FROM voyages") == [
+                {"commercial_safe": False},
+            ]
+        finally:
+            writer.db.close()
+
+
+def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
+    from pydantic import ValidationError
+
+    template = Path(__file__).parents[2] / ".env.example"
+    settings = Settings(_env_file=template, duckdb_path=tmp_path / "test.duckdb",
+                        enable_digitraffic=False)
+    assert settings.r2_bucket == "openseawatch-data"
+    assert not settings.r2_enabled
+    assert settings.openwaters_tier == "personal"
+    assert {
+        name for name in Settings.model_fields if name.endswith(("_api_token", "_api_key"))
+    } == {"openwaters_api_key"}
+    monkeypatch.setenv("OPENWATERS_TIER", "invalid")
+    with pytest.raises(ValidationError, match="openwaters_tier"):
+        Settings()
+    headers = ("CF-Access-Client-Id", "CF-Access-Client-Secret", "CF-Access-Jwt-Assertion")
+    with TestClient(create_app(settings)) as client:
+        for origin in (
+            "http://localhost:5173",
+            "https://openseawatch.pages.dev",
+            "https://preview.openseawatch.pages.dev",
+        ):
+            preflight = client.options("/api/voyages/context", headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": ", ".join(headers),
+            })
+            assert preflight.status_code == 200
+            assert preflight.headers["access-control-allow-origin"] == origin
+            assert preflight.headers["access-control-allow-credentials"] == "true"
+            assert all(
+                name.lower() in preflight.headers["access-control-allow-headers"].lower()
+                for name in headers
+            )
+            response = client.get("/api/health", headers={
+                "Origin": origin, "Cookie": "CF_Authorization=test-fixture",
+                **dict.fromkeys(headers, "test-fixture"),
+            })
+            assert response.headers["access-control-allow-origin"] == origin
+            assert response.headers["access-control-allow-credentials"] == "true"
+            assert "Origin" in response.headers["vary"]
+            assert "test-fixture" not in response.text
+            assert response.json()["lake_mode"] == "local"
+        denied = "https://openseawatch.pages.dev.example.org"
+        assert client.options("/api/health", headers={
+            "Origin": denied, "Access-Control-Request-Method": "GET",
+        }).status_code == 400
+        assert "access-control-allow-origin" not in client.get(
+            "/api/health", headers={"Origin": denied}
+        ).headers
+        assert set(client.get("/openapi.json").json()["paths"]) >= {
+            "/api/health", "/api/vessels", "/api/vessels/{mmsi}",
+            "/api/vessels/{mmsi}/track", "/api/ports", "/api/ports/{port_id}/calls",
+            "/api/anomalies", "/api/recognize/image", "/api/replay",
+            "/api/voyages", "/api/voyages/context",
+        }
+        assert client.get("/api/replay").json()["configured"] is False

@@ -34,7 +34,8 @@ async def list_ports(
         """
         SELECT p.*,
             (SELECT count(DISTINCT mmsi) FROM port_calls c
-             WHERE c.port_id = p.port_id AND c.departure_ts IS NULL) AS berthed_vessel_count
+             WHERE c.port_id = p.port_id AND c.departure_ts IS NULL
+               AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')) AS berthed_vessel_count
         FROM ports p
         WHERE latitude BETWEEN ? AND ?
           AND CASE WHEN ? THEN longitude BETWEEN ? AND ? ELSE longitude >= ? OR longitude <= ?
@@ -62,6 +63,7 @@ async def list_port_calls(
         db,
         """
         SELECT * FROM port_calls WHERE port_id = ?
+          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
         ORDER BY (departure_ts IS NULL) DESC, arrival_ts DESC, call_id
         LIMIT ?
         """,

@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS vessels (
     owner_name         VARCHAR,
     sanctioned         BOOLEAN DEFAULT FALSE,
     sanction_datasets  VARCHAR,              -- Comma-separated OpenSanctions dataset IDs
-    data_sources       VARCHAR,              -- e.g. 'AIS,GFW,OPENSANCTIONS,THETIS_MRV'
+    data_sources       VARCHAR,              -- e.g. 'AIS,OPENSANCTIONS,THETIS_MRV'
     first_seen_at      TIMESTAMP,
     last_updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS ais_positions (
     nav_status         INTEGER,              -- 0=Underway, 1=At anchor, 5=Moored, etc.
     destination        VARCHAR,
     eta_raw            VARCHAR,
-    source             VARCHAR NOT NULL      -- 'digitraffic', 'openwaters', 'dma_replay', 'noaa_replay'
+    source             VARCHAR NOT NULL      -- 'digitraffic', 'openwaters_personal', 'openwaters_commercial', etc.
 );
 
 -- 4. Latest Snapshot per Vessel (Fast startup hydration)
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS port_calls (
     arrival_ts         TIMESTAMP NOT NULL,
     departure_ts       TIMESTAMP,            -- NULL if currently berthed
     dwell_hours        DOUBLE,
-    detection_source   VARCHAR NOT NULL,     -- 'LOCAL_GEOFENCE', 'GFW_V3', 'DIGITRAFFIC'
+    detection_source   VARCHAR NOT NULL,     -- 'LOCAL_GEOFENCE', 'DIGITRAFFIC'
     confidence         DOUBLE DEFAULT 1.0
 );
 
@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS voyages (
     intensity_source               VARCHAR NOT NULL, -- 'EU_THETIS_MRV' | 'AIS_PHYSICS'
     mrv_reporting_year             INTEGER,      -- NULL if pure AIS_PHYSICS
     boundary                       VARCHAR DEFAULT 'TTW',
+    commercial_safe                BOOLEAN DEFAULT FALSE,
     created_at                     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
