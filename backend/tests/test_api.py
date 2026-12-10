@@ -1,0 +1,138 @@
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+
+import httpx
+
+from app.config import Settings
+from app.db.connection import read_rows
+from app.db.writer import BatchWriter
+from app.main import create_app
+from app.schemas import AISPosition, VesselStatic
+
+MMSI = 230031000
+
+
+@asynccontextmanager
+async def api(settings):
+    app = create_app(settings)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        yield client, app.state.store
+
+
+def position(ts):
+    return AISPosition(
+        mmsi=MMSI,
+        ts=ts,
+        latitude=59.9,
+        longitude=25.55,
+        sog_knots=5,
+        source="digitraffic",
+    )
+
+
+def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    ts = datetime.now(UTC)
+
+    async def run():
+        async with api(settings) as (client, store):
+            store.vessel(
+                VesselStatic(
+                    mmsi=MMSI,
+                    name="Test Vessel",
+                    imo=9811000,
+                    vessel_category="Cargo",
+                    first_seen_at=ts,
+                    last_updated_at=ts,
+                ),
+                "HANKO",
+                None,
+            )
+            store.position(position(ts))
+            store.position(position(ts - timedelta(minutes=5)))
+            store.position(position(ts))
+            store.position(position(ts - timedelta(hours=25)))
+
+            health = await client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+            assert health.headers["access-control-allow-origin"] == "http://localhost:5173"
+            assert health.json() == {
+                "status": "ok",
+                "lake_mode": "local",
+                "lake_base_uri": settings.lake_base_uri,
+                "live_vessel_count": 1,
+                "active_feeds": [],
+                "port_count": 0,
+                "mrv_vessel_count": 0,
+                "last_lake_flush_ts": None,
+            }
+            result = (
+                await client.get(
+                    "/api/vessels",
+                    params={
+                        "bbox": "25,59,26,60",
+                        "category": "Cargo",
+                        "search": "test vessel",
+                    },
+                )
+            ).json()
+            assert len(result) == 1
+            assert (result[0]["mmsi"], result[0]["lon"], result[0]["lat"]) == (MMSI, 25.55, 59.9)
+            assert (
+                await client.get("/api/vessels", params={"bbox": "170,-90,-170,90"})
+            ).json() == []
+            assert (
+                await client.get("/api/vessels", params={"bbox": "25,60,26,59"})
+            ).status_code == 422
+            assert (await client.get("/api/vessels/999999999")).status_code == 404
+
+            detail = (await client.get(f"/api/vessels/{MMSI}")).json()
+            assert detail["latest_position"]["destination"] == "HANKO"
+            assert detail["latest_position"]["ts"] == ts.isoformat().replace("+00:00", "Z")
+            assert detail["latest_position"]["longitude"] == 25.55
+            assert len(detail["track"]) == 2
+            assert detail["track"][0][2] < detail["track"][1][2]
+            assert detail["track"][0][:2] == [25.55, 59.9]
+            assert detail["port_calls"] == detail["anomalies"] == []
+            assert detail["emissions"] == {"live_estimate": None, "verified_mrv": []}
+
+        async with api(settings) as (client, store):
+            assert (await client.get("/api/vessels", params={"search": "9811000"})).json()[0][
+                "mmsi"
+            ] == MMSI
+            assert (await client.get(f"/api/vessels/{MMSI}")).json()["track"] == detail["track"]
+            assert read_rows(store.writer.db, "SELECT count(*) AS n FROM ais_positions") == [
+                {"n": 3}
+            ]
+
+    asyncio.run(run())
+
+
+def test_batch_deduplication_and_monotonic_latest(tmp_path):
+    ts = datetime.now(UTC)
+    older = ts - timedelta(hours=1)
+    writer = BatchWriter.open(Settings(duckdb_path=tmp_path / "test.duckdb", r2_account_id=""))
+    try:
+
+        async def run():
+            writer.position(position(ts))
+            await writer._flush()
+            writer.position(position(ts))
+            writer.position(position(older))
+            await writer._flush()
+
+        asyncio.run(run())
+        assert read_rows(writer.db, "SELECT ts FROM ais_positions ORDER BY ts") == [
+            {"ts": older.replace(tzinfo=None)},
+            {"ts": ts.replace(tzinfo=None)},
+        ]
+        assert read_rows(writer.db, "SELECT ts FROM vessel_latest_state") == [
+            {"ts": ts.replace(tzinfo=None)}
+        ]
+    finally:
+        writer.db.close()

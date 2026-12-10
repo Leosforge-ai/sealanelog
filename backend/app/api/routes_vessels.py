@@ -1,0 +1,155 @@
+from asyncio import to_thread
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path, Query, Request
+from pydantic import TypeAdapter, ValidationError
+
+from app.db.connection import read_rows
+from app.schemas import (
+    Latitude,
+    Longitude,
+    PortCall,
+    VesselAnomaly,
+    VesselEmissionsMRV,
+    VesselStatic,
+)
+
+router = APIRouter(prefix="/api/vessels")
+bbox_adapter = TypeAdapter(tuple[Longitude, Latitude, Longitude, Latitude])
+
+
+def _bbox(raw: str) -> tuple[float, float, float, float]:
+    try:
+        west, south, east, north = bbox_adapter.validate_python(raw.split(","))
+    except ValidationError:
+        raise HTTPException(422, "bbox must be minLon,minLat,maxLon,maxLat") from None
+    if south > north:
+        raise HTTPException(422, "bbox minLat must be less than or equal to maxLat")
+    return west, south, east, north
+
+
+@router.get("")
+async def list_vessels(
+    request: Request,
+    bbox: str | None = None,
+    category: str | None = None,
+    search: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+) -> list[dict]:
+    store = request.app.state.store
+    west, south, east, north = _bbox(bbox) if bbox is not None else (-180, -90, 180, 90)
+    term = search.strip().casefold() if search else ""
+    results = []
+    for mmsi, point in store.latest.items():
+        in_longitude = (
+            west <= point.longitude <= east
+            if west <= east
+            else point.longitude >= west or point.longitude <= east
+        )
+        if not (south <= point.latitude <= north and in_longitude):
+            continue
+        vessel = store.vessels.get(mmsi)
+        if category and (vessel is None or vessel.vessel_category != category):
+            continue
+        name = vessel.name if vessel else None
+        imo = vessel.imo if vessel else None
+        if term and not any(
+            term in text for text in (str(mmsi), str(imo or ""), (name or "").casefold())
+        ):
+            continue
+        results.append(
+            {
+                "mmsi": mmsi,
+                "imo": imo,
+                "name": name,
+                "lat": point.latitude,
+                "lon": point.longitude,
+                "sog": point.sog_knots,
+                "cog": point.cog_deg,
+                "heading": point.heading_deg,
+                "category": vessel.vessel_category if vessel else None,
+                "glec_vessel_class": vessel.glec_vessel_class if vessel else None,
+                "flag_iso2": vessel.flag_iso2 if vessel else None,
+                "sanctioned": vessel.sanctioned if vessel else False,
+                "port_state": point.port_state,
+                "live_ttw_kg_co2_hr": point.live_ttw_kg_co2_hr,
+                "emissions_basis": point.emissions_basis,
+            }
+        )
+        if len(results) == limit:
+            break
+    return results
+
+
+def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
+    calls = read_rows(
+        db,
+        """
+        SELECT * FROM port_calls WHERE mmsi = ? ORDER BY arrival_ts DESC LIMIT 20
+    """,
+        [mmsi],
+    )
+    anomalies = read_rows(
+        db,
+        """
+        SELECT * FROM vessel_anomalies WHERE mmsi = ? ORDER BY detected_ts DESC
+    """,
+        [mmsi],
+    )
+    mrv = (
+        read_rows(
+            db,
+            """
+        SELECT * FROM vessel_emissions_mrv WHERE imo = ? ORDER BY reporting_year DESC
+    """,
+            [imo],
+        )
+        if imo
+        else []
+    )
+    return (
+        [PortCall(**row).model_dump(mode="json") for row in calls],
+        [VesselAnomaly(**row).model_dump(mode="json") for row in anomalies],
+        [VesselEmissionsMRV(**row).model_dump(mode="json") for row in mrv],
+    )
+
+
+@router.get("/{mmsi}")
+async def vessel_detail(
+    request: Request, mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)]
+) -> dict:
+    store = request.app.state.store
+    vessel = store.vessels.get(mmsi)
+    latest = store.latest.get(mmsi)
+    if vessel is None and latest is None:
+        raise HTTPException(404, "Vessel not found")
+    if vessel is None:
+        vessel = VesselStatic(mmsi=mmsi, first_seen_at=latest.ts)
+    if latest and mmsi in store.navigation:
+        latest = latest.model_copy(update={"destination": store.navigation[mmsi][0]})
+    track = [
+        [
+            point.longitude,
+            point.latitude,
+            point.model_dump(mode="json", include={"ts"})["ts"],
+            point.sog_knots,
+        ]
+        for point in store.track(mmsi)
+    ]
+    calls, anomalies, mrv = await to_thread(_history, store.writer.db, mmsi, vessel.imo)
+    live_fields = {"live_ttw_kg_co2_hr", "live_ttw_kg_co2_nm", "emissions_basis"}
+    return {
+        **vessel.model_dump(mode="json"),
+        "latest_position": latest.model_dump(mode="json") if latest else None,
+        "track": track,
+        "port_calls": calls,
+        "anomalies": anomalies,
+        "emissions": {
+            "live_estimate": (
+                latest.model_dump(mode="json", include=live_fields)
+                if latest and latest.emissions_basis
+                else None
+            ),
+            "verified_mrv": mrv,
+        },
+    }
