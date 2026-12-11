@@ -1,1 +1,54 @@
-# openseawatch
+# OpenSeaWatch
+
+OpenSeaWatch maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
+
+## Local quickstart
+
+Install Python 3.12+, `uv`, and Node.js 22.12+. From the repository root:
+
+```sh
+cp .env.example .env
+cd frontend && npm ci && cd ..
+make test
+make dev
+```
+
+Open `http://localhost:5173`. The API listens on port 8000 by default. Override the ports with `API_PORT` and `VITE_PORT`, update `CORS_ORIGINS` for the frontend origin, and point `VITE_API_BASE_URL` and `VITE_WS_URL` at the chosen API address. Stop the dev stack with Ctrl+C. The first run may download DuckDB's `spatial` and `httpfs` extensions.
+
+## Live AIS coverage and terms
+
+| Feed | Coverage and access | License and provenance |
+| --- | --- | --- |
+| Digitraffic | Finland and surrounding Baltic waters. REST and MQTT, no account required. | CC BY 4.0. Credit Fintraffic / digitraffic.fi. [Terms](https://www.digitraffic.fi/en/terms-of-service/) |
+| BarentsWatch | Norwegian economic zone and the protection zones near Svalbard and Jan Mayen. Create a BarentsWatch API client, then set `BARENTSWATCH_CLIENT_ID` and `BARENTSWATCH_SECRET`. `BARENTSWATCH_SECRET_ID` is optional metadata. | Norwegian Licence for Open Government Data (NLOD) allows commercial use with attribution to BarentsWatch and data owner Norwegian Coastal Administration. The open service omits fishing vessels under 15 m and leisure/sailing vessels under 45 m. [Live API](https://developer.barentswatch.no/docs/AIS/live-ais-api/) · [Terms](https://www.barentswatch.no/en/articles/api-terms-and-conditions/) |
+| Open Waters | Global receiver network with uneven terrestrial coverage. Set `OPENWATERS_API_KEY` to connect. | Personal use by default. Set `OPENWATERS_TIER=commercial` only with commercial entitlement. Voyage provenance tracks the configured tier. [API and limits](https://openwaters.io/api/ais/) |
+
+Leave `OPENWATERS_BBOX` empty to use `OPENWATERS_PRESET=global_ports_non_nordic`. Its 60 two-by-two-degree boxes use 240 square degrees and cover selected port approaches across seven regions, outside Finland and Norway. See the [complete preset](backend/app/ingestion/presets.py). Dover, Felixstowe and London share a box, as do Gibraltar and Tangier Med. Port Said shares a box with the southern Suez Canal. Jeddah and Bab el-Mandeb have their own boxes. Jebel Ali and Buenos Aires take precedence over Hormuz and Montevideo. Cartagena and Callao are each covered.
+
+A single explicit box uses `[[south,west],[north,east]]`. Multiple boxes use `[[south,west,north,east], ...]` and match if a report falls within any box. The app caps summed personal box area at 390 square degrees, below the provider's published 400. A nonempty `OPENWATERS_WATCHLIST` subscribes by MMSI instead. Set `BARENTSWATCH_ENABLE=false` to turn off BarentsWatch.
+
+Open Waters box and MMSI quotas depend on the token, and some commercial plans support MMSI watchlists only. BarentsWatch's open API limits history to 14 days. Its terms ask operators to contact BarentsWatch before high-traffic use, which can incur handling fees. [Open Waters limits](https://openwaters.io/api/ais/#limits) · [BarentsWatch live API](https://developer.barentswatch.no/docs/AIS/live-ais-api/) · [BarentsWatch terms](https://www.barentswatch.no/en/articles/api-terms-and-conditions/)
+
+## Reference data and maintenance
+
+- Download **UpdatedPub150.csv** from the NGA World Port Index Pub. 150 download options and save it under `data/`. Download the UNECE UN/LOCODE production release and extract its CSV. [NGA World Port Index](https://msi.nga.mil/Publications/WPI) · [UNECE UN/LOCODE releases](https://unlocode.unece.org/publications/)
+- Seed the registry with `make seed-ports WPI_FILE=data/UpdatedPub150.csv UNLOCODE_FILE=data/locode.csv`. For UNECE archives split into parts, pass the extracted CSVs together to `uv run python -m app.ingestion.ports_seeder --write --wpi-file ../data/UpdatedPub150.csv --locode ../data/part1.csv ../data/part2.csv ../data/part3.csv` from `backend/`.
+- In the THETIS-MRV public emissions report, select a reporting year and download the annual public XLSX workbook. Run `make import-mrv MRV_FILE=data/mrv-report.xlsx MRV_YEAR=2025` with that workbook's reporting year. [EMSA THETIS-MRV](https://www.emsa.europa.eu/thetis-mrv.html) · [Public emissions report](https://mrv.emsa.europa.eu/#public/emission-report)
+- Run `make flush-lake` once to export completed AIS hours, reference and event tables, and the latest snapshot. Run it while the backend is stopped so it can acquire the local DuckDB writer lock.
+- Run `make replay REPLAY_FILE=data/sample.csv SPEED=60` for a DMA CSV or NOAA GeoParquet extract.
+- Run `make smoke-live` to check configured credentials. It validates the Open Waters subscription and WebSocket acknowledgement, requests a BarentsWatch OAuth token, and writes, reads, and deletes a unique `_healthcheck/<run>/_healthcheck.parquet` object on R2. If cleanup fails, check that prefix in R2. Output is limited to configuration and check statuses.
+
+## Cloudflare R2
+
+1. Create a Standard storage bucket. Issue an Object Read & Write token scoped to that bucket, and configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET` on the backend. For an EU-jurisdiction bucket, set `R2_ENDPOINT_URL=https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com`. Leaving credentials unset selects local storage under `data/lake/`. [R2 authentication and endpoints](https://developers.cloudflare.com/r2/api/tokens/)
+2. Under **R2 → bucket → Settings → Object Lifecycle Rules**, add an Infrequent Access transition after **30 days** for object keys with prefix **`ais/`**. Keep the bucket's default storage class Standard so `reference/`, `events/`, and `live/` stay there. [R2 lifecycle rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+3. For browser fallback, serve only `live/latest_snapshot.json` through a read-only HTTPS origin, for example a Worker with an R2 binding and a single allowed path. Return CORS headers allowing the Pages origin. Use `VITE_R2_PUBLIC_URL` for that origin. Keep the lake private and enable browser access only when the snapshot's source licenses permit it. The snapshot can contain personal-tier observations, and access to a public R2 bucket exposes all its objects. [R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/) · [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/)
+
+## Cloudflare Pages and Access
+
+1. Run FastAPI on a separate host behind HTTPS and WSS. Configure `CORS_ORIGINS` with the Pages domain and use `CORS_ORIGIN_REGEX` for any allowed preview origins.
+2. In Pages, use `frontend` as the root, `npm run build` as the build command, and `dist` as the output directory. Set `VITE_API_BASE_URL`, `VITE_WS_URL` and optionally `VITE_R2_PUBLIC_URL` at build time. For a Direct Upload project, authenticate Wrangler for the intended Cloudflare account and run `make deploy-pages`. Treat every `VITE_*` value as public. [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+3. For private access, put the app's custom domain behind Cloudflare Access with an interactive login policy. Route `/api/*` and `/ws/live` through the same authenticated origin to FastAPI using a reverse proxy that supports upgrades. Serve the Pages assets on the remaining routes, and use that origin in both frontend endpoint settings so browser requests use the same session. Configure separate preview access as needed. [Pages and Access](https://developers.cloudflare.com/pages/platform/known-issues/)
+4. For a future Carbon-Agents client, add an Access **Service Auth** policy on the API covering the required voyage routes. Store the service token in Carbon-Agents server-side. Send it in `CF-Access-Client-Id` and `CF-Access-Client-Secret` to `/api/voyages/context`. Direct R2 reads use separate object credentials and must apply `WHERE commercial_safe IS TRUE`, per the [v1.1 contract](CONTRACT_CARBON_AGENTS.md). [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+
+When the live API or WebSocket is unavailable, the map can show the last exported vessel positions as **Snapshot Mode (R2)**. Vessel details, port data, and replay still depend on the API. **Retry Live** reconnects immediately.

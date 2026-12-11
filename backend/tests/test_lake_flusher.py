@@ -300,7 +300,7 @@ def test_openwaters_position_and_static_normalization(local, tier):
     settings, writer, _, _ = local
     settings = settings.model_copy(update={"openwaters_tier": tier})
     store = LiveStore(writer)
-    assert subscription(settings)["bbox"] == [[35, -12, 66, 32]]
+    assert len(subscription(settings)["bbox"]) == 60
     settings.openwaters_watchlist = [MMSI]
     assert subscription(settings)["mmsi"] == [MMSI]
     frame = {"type": "event", "mmsi": MMSI, "time": NOW.isoformat(), "lat": 60, "lon": 24}

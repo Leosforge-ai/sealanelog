@@ -27,7 +27,7 @@ export default function App() {
     data: VesselDetail | null
     status: string
   }>()
-  const { vessels: liveVessels, status } = useLiveVessels(bbox, categories)
+  const { vessels: liveVessels, status, retryLive } = useLiveVessels(bbox, categories)
   const [replayVessels, setReplayVessels] = useState<LiveVessel[] | null>(null)
   const replayActive = replayVessels !== null
   const vessels = replayVessels?.filter((vessel) => !categories.length
@@ -147,7 +147,14 @@ export default function App() {
       <footer className="feed-status panel" aria-label="AIS feed status">
         <span className={`dot ${!replayActive && status === 'Live' ? 'live' : 'offline'}`} />
         <span role="status">{replayActive ? 'Replay' : status}</span>
-        <span className="count">{vessels.length.toLocaleString()} vessels{replayActive ? ' in replay' : ' in view'}</span>
+        <span className="count">{vessels.length.toLocaleString()} vessels{
+          replayActive ? ' in replay' : status === 'Snapshot Mode (R2)' ? ' in snapshot' : ' in view'
+        }</span>
+        {!replayActive && status === 'Snapshot Mode (R2)'
+          && <button type="button" className="pill" onClick={retryLive}>Retry Live</button>}
+        <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/">
+          Data delivered by BarentsWatch · Norwegian Coastal Administration
+        </a>
         <ReplayBar onVessels={displayReplay} />
         <button type="button" className="pill" onClick={() => setRecognitionOpen(true)}>
           Recognize vessel

@@ -140,7 +140,7 @@ class LakeFlusher:
             db.rollback()
             raise
 
-    def flush(self, now: datetime | None = None) -> None:
+    def flush(self, now: datetime | None = None, *, strict: bool = False) -> None:
         now = as_utc(now or datetime.now(UTC)).replace(tzinfo=None)
         completed = now.replace(minute=0, second=0, microsecond=0)
         cutoff = now - self.retention
@@ -158,6 +158,8 @@ class LakeFlusher:
             try:
                 self.writer.serialized(lambda db: self._hour(db, start, cutoff))
             except (duckdb.Error, OSError):
+                if strict:
+                    raise
                 logger.exception("AIS lake flush failed for UTC hour %s", start)
 
         for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
@@ -165,6 +167,8 @@ class LakeFlusher:
                 try:
                     self.export(name, f"{folder}/{name}.parquet", query)
                 except (duckdb.Error, OSError):
+                    if strict:
+                        raise
                     logger.exception("Lake export failed for %s", name)
 
     def export(
@@ -240,3 +244,22 @@ async def run_periodic(operation, stop: asyncio.Event, interval_min: float) -> N
             await asyncio.wait_for(stop.wait(), timeout=interval_min * 60)
         except TimeoutError:
             pass
+
+
+def main() -> None:
+    try:
+        settings = Settings()
+        writer = BatchWriter.open(settings)
+        try:
+            lake = LakeFlusher(writer, settings)
+            lake.flush(strict=True)
+            lake.snapshot()
+        finally:
+            writer.db.close()
+    except Exception:
+        raise SystemExit("Lake flush failed.") from None
+    print("Lake flush and snapshot complete.")
+
+
+if __name__ == "__main__":
+    main()

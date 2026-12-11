@@ -1,49 +1,35 @@
 # OpenSeaWatch progress
 
-## Phase 1 — Foundation and Digitraffic
+## Phases 1–6
 
-Phase 1 passed on 2026-12-10 UTC. The live gate used a fresh temporary DuckDB database and the locally installed DuckDB extension cache.
+| Phase | Delivered and verified | Source report |
+| --- | --- | --- |
+| 1 · Foundation | Nine DuckDB tables, single writer, live store, Digitraffic and core API. Pytest and Ruff passed with 10 tests. The live probe accepted 912 vessels. | [Phase 1](docs/progress/phase-1.md) |
+| 2 · Ports | WPI/UN/LOCODE imports, geofences, berth and departure detection, and port routes. Pytest and Ruff passed with 22 tests. The fixture import emitted nine ports. | [Phase 2](docs/progress/phase-2.md) |
+| 3 · Map | MapLibre/Deck.gl, live WebSocket, filters and drawers. Pytest and Ruff passed with 12 tests. Typecheck and the 973-module build passed. | [Phase 3](docs/progress/phase-3.md) |
+| 4 · Lake and replay | Parquet partitions, retention safety, archive queries, Open Waters, OpenSanctions and replay. Pytest and Ruff passed with 85 tests. Typecheck and build passed. The local replay smoke verified three stored fixes. | [Phase 4](docs/progress/phase-4.md) |
+| 5 · Recognition | AIS classification, anomalies and the optional ONNX adapter. Pytest and Ruff passed with 59 tests. | [Phase 5](docs/progress/phase-5.md) |
+| 6 · TTW and voyages | THETIS-MRV, vessel TTW estimates, voyages and the Carbon-Agents endpoints. Pytest and Ruff passed with 82 tests. Typecheck and build passed. | [Phase 6](docs/progress/phase-6.md) |
 
-### Files
+The two integration runs passed with 75 and 101 tests respectively. The later run built 975 frontend modules and verified TTW contract v1.1 and commercial AIS provenance. [Wave 2](docs/progress/wave-2-integration.md) · [Wave 3](docs/progress/wave-3-integration.md)
 
-- `.env.example` provides the root environment template. `.gitignore` excludes root runtime data.
-- `backend/pyproject.toml` and `backend/uv.lock` define the backend and test dependencies.
-- `backend/app/config.py` loads root `.env` settings, CORS, the API bind address and port, the hot-buffer path, and optional R2 credentials.
-- `backend/app/schemas.py` and `backend/app/db/migrations.sql` define shared models and freeze the nine tables from the spec.
-- `backend/app/db/connection.py` loads `spatial` and `httpfs`, configures a temporary R2 secret when all four settings are present, and provides read cursors. `backend/app/db/writer.py` writes transactional five-second batches and drains pending records on shutdown.
-- `backend/app/state/live_store.py` hydrates latest positions and the rolling 24-hour track from DuckDB. `backend/app/ingestion/digitraffic.py` bootstraps REST locations and metadata, consumes both MQTT topics, and logs invalid feed records.
-- `backend/app/main.py` manages application lifespan, CORS, and `/api/health`. `backend/app/api/routes_vessels.py` serves the vessel list and vessel detail.
-- `backend/tests/test_schema.py`, `backend/tests/test_digitraffic.py`, and `backend/tests/test_api.py` cover the schema and extensions, normalization, dead letters, endpoints, batching, and restart hydration. This file records the phase gate.
+## Phase 7 · Feed and operational hardening
+
+- `backend/app/ingestion/{barentswatch,openwaters,presets}.py`, `backend/app/config.py` and `backend/app/main.py` cover OAuth, stream and snapshot ingestion, health, and boxed Open Waters subscriptions. The 60-box preset spends 240 square degrees. Jebel Ali and Buenos Aires take precedence over Hormuz and Montevideo. The Gibraltar box includes Tangier Med and the Port Said box includes the southern Suez Canal. Jeddah, Cartagena and Callao have separate boxes.
+- `frontend/src/hooks/useLiveVessels.ts`, `frontend/src/App.tsx` and `frontend/src/styles.css` provide R2 snapshot mode, Retry Live and the BarentsWatch attribution.
+- `Makefile`, `scripts/smoke_live.py` and `backend/app/db/lake_flusher.py` provide local development, reference imports, replay and flush commands, Pages build/upload command, and sanitized provider checks.
+- `backend/tests/{conftest,test_lake_flusher,test_wave4_feeds}.py` cover configuration, native AIS mapping, token refresh, 401 handling, subscriptions, provider provenance, and mock smoke checks.
+- `.env.example`, `.gitignore`, `AGENTS.md` and `README.md` document runtime inputs, secret handling, setup, and Cloudflare. The Phase 1 source report moved from this file to `docs/progress/phase-1.md`. Carbon-Agents contract v1.1 is byte-identical.
 
 ### Verification
 
-| Command | Exit | Output |
+Verification used an isolated copy of the source with no dotenv files, an allowlisted environment, and temporary DuckDB and lake paths. The final pytest run used a separate temporary filesystem after the host's temporary-directory quota interrupted an earlier run.
+
+| Check | Exit | Result |
 | --- | ---: | --- |
-| `cd backend && uv run pytest -q` | 0 | `10 passed in 1.04s` |
-| `cd backend && uv run ruff check .` | 0 | `All checks passed!` |
-| `cd frontend && npm run typecheck && npm run build` | 1 | `/bin/bash: line 1: cd: frontend: No such file or directory`. The npm commands are deferred to Phase 3. |
-| `cd backend && uv run python /tmp/openseawatch-phase1-gate.py` | 0 | Live Digitraffic results below. The probe launched `python -m app.main` with a temporary `DUCKDB_PATH`, loopback bind and an available `API_PORT`. It polled the local HTTP API, observed an in-process periodic commit, then opened the temporary database read-only after graceful shutdown. |
+| `make test` | 0 | All four commands exited 0. Pytest passed 115 tests in 19.33 s, with one Starlette TestClient deprecation warning. Ruff and TypeScript passed. Vite transformed 975 modules in 3.92 s and reported its existing 500 kB chunk-size warning. |
+| `make flush-lake` | 0 | A fresh database exported six files. After fixture import and replay, the lake contained seven files including the hourly AIS partition, and the snapshot decoded as a live-format frame. |
+| `make seed-ports`, `make import-mrv`, `make replay` | 0 each | Temporary fixtures yielded nine ports, one verified MRV row and three AIS fixes. Paths containing spaces worked for all three commands. |
+| `make dev` and Chromium | 0 for browser probe | Both HTTP services responded on overridden ports. Mock API and WebSocket failures separately triggered the R2 snapshot, a sentinel point was discarded, and Retry Live restored the local WebSocket in both cases. The process-group interrupt produced the expected SIGINT exit and both listeners closed. |
 
-The probe started at `2026-12-10T14:22:55.622001Z`. Times below are wall-clock elapsed from just before launching the server process.
-
-- At **0.589 s**, `GET /api/vessels` returned HTTP 200 with **912 unique vessels**. The probe validated nine-digit integer MMSIs and coordinate bounds for every row.
-- At **0.763 s**, `GET /api/health` returned HTTP 200 with `live_vessel_count=912`, `active_feeds=["digitraffic_mqtt","digitraffic_rest"]`, and `lake_mode="local"`.
-- `GET /api/vessels/230126940` returned HTTP 200 for `EMMA ILMARINEN`, latitude `60.416875`, longitude `26.766438`, with one track point.
-- Digitraffic REST returned HTTP 200 on `/api/ais/v1/locations` with `912/912` records accepted and on `/api/ais/v1/vessels` with `793/793` accepted.
-- The MQTT broker at `wss://meri.digitraffic.fi:443/mqtt` granted QoS 0 to both `vessels-v2/+/location` and `vessels-v2/+/metadata`. The application logged a valid location for `273343170` at `2026-12-10T14:22:56Z` and valid metadata for `273342810` at `2026-12-10T14:22:56.334Z`. The run logged zero dead letters.
-- The probe observed the first periodic DuckDB commit at **6.953 s**. After shutdown the isolated database contained 1,151 position rows, 912 latest-state rows, and 793 static vessel rows. The exact logged MQTT location MMSI and timestamp matched one stored position.
-
-### Runtime and limits
-
-- Start locally with `cd backend && uv run python -m app.main`. Digitraffic requires no credentials. `API_HOST`, `API_PORT`, and `DUCKDB_PATH` can be set in the environment or root `.env`.
-- First startup needs network access to install the DuckDB extensions if they are missing. Live ingestion depends on outbound HTTPS and WebSocket access to Digitraffic and covers the feed's Finnish and Baltic waters. The snapshot can include older last-known positions. The detail track is restricted to the last 24 hours.
-- Setting `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET` selects R2 and registers an in-memory DuckDB secret. Tests verified registration with dummy values. Actual R2 access, Parquet export, and hot-buffer pruning are Phase 4 work. The hot buffer grows with incoming data in Phase 1.
-- Port detection, the frontend, recognition and classification, emissions processing, and the carbon-agent endpoints are scheduled for later phases. The three Phase 1 endpoints read existing stored data and use empty collections or null for unavailable enrichment.
-
-## Wave 2 — Ports, live frontend, and recognition
-
-The local integration combines Phase 2, Phase 5, and Phase 3 in that merge order. The [Wave 2 integration report](docs/progress/wave-2-integration.md) lists the changed paths, verification results, live smoke evidence, and registry setup and limits.
-
-## Wave 3 — AIS lake, TTW voyages, and commercial licensing
-
-The [Wave 3 integration report](docs/progress/wave-3-integration.md) records the local Phase 4 and Phase 6 merges, Carbon-Agents contract v1.1, the AIS source licensing rules, and the verification results.
+The smoke checks used dummy credentials and mocked transports only. Authenticated BarentsWatch and Open Waters delivery, remote R2 writes and deletes, and Cloudflare Access/Pages setup still need configured services to verify. No remote deployment ran. The README documents Open Waters tier restrictions, BarentsWatch attribution and coverage limits, and the optional credentials.

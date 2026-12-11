@@ -1,24 +1,42 @@
 import asyncio
 import json
 import logging
+import math
 
 import websockets
 
 from app.config import Settings
+from app.ingestion.presets import PRESETS
 from app.schemas import AISPosition, VesselStatic
 from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
 POSITION_TYPES = {1, 2, 3, 18, 19}
+USER_AGENT = "OpenSeaWatch/1.0 (https://github.com/Leosforge-ai/openseawatch)"
 
 
 def subscription(settings: Settings) -> dict:
     if settings.openwaters_watchlist:
         return {"type": "subscribe", "mmsi": list(dict.fromkeys(settings.openwaters_watchlist))}
-    (south, west), (north, east) = settings.openwaters_bbox
-    if south >= north or west >= east:
-        raise ValueError("OPENWATERS_BBOX must be [[south, west], [north, east]]")
-    return {"type": "subscribe", "bbox": [[south, west, north, east]]}
+    configured = settings.openwaters_bbox
+    if not configured:
+        boxes = [list(box) for box in PRESETS[settings.openwaters_preset]]
+    else:
+        if isinstance(configured, tuple):
+            configured = [configured]
+        boxes = [list(box) if len(box) == 4 else [*box[0], *box[1]] for box in configured]
+    area = []
+    for south, west, north, east in boxes:
+        if south >= north or west >= east:
+            raise ValueError("OPENWATERS_BBOX needs south < north and west < east in each box")
+        area.append((north - south) * (east - west))
+    if settings.openwaters_tier == "personal" and math.fsum(area) > 390:
+        raise ValueError(
+            "OPENWATERS_BBOX exceeds the 390 square degree personal limit. "
+            "Shrink the boxes, clear OPENWATERS_BBOX for the 240 square degree preset, "
+            "or set OPENWATERS_WATCHLIST."
+        )
+    return {"type": "subscribe", "bbox": boxes}
 
 
 def _text(value: str | None) -> str | None:
@@ -107,6 +125,7 @@ async def run(store: LiveStore, settings: Settings) -> None:
             async with websockets.connect(
                 settings.openwaters_ws_url,
                 additional_headers={"Authorization": f"Bearer {key}"},
+                user_agent_header=USER_AGENT,
                 open_timeout=10,
                 close_timeout=5,
                 ping_interval=20,
@@ -120,10 +139,7 @@ async def run(store: LiveStore, settings: Settings) -> None:
                         if not isinstance(frame, dict):
                             raise ValueError("Expected an object")
                         if frame.get("type") == "error":
-                            logger.warning(
-                                "Open Waters rejected subscription or authentication (%s)",
-                                frame.get("code", "unknown code"),
-                            )
+                            logger.warning("Open Waters rejected subscription or authentication")
                             break
                         if ingest(frame, store, settings):
                             store.active_feeds.add("openwaters")

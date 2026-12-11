@@ -127,7 +127,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 
 .replay-controls input { width: min(130px, 30vw); }
 .feed-status { max-width: calc(100vw - 28px); flex-wrap: wrap; }
-.feed-status .pill { pointer-events: auto; }
+.feed-status :is(.pill, a) { pointer-events: auto; }
 .recognition { position: fixed; inset: 0; margin: auto; width: min(390px, calc(100% - 24px)); }
 .recognition::backdrop { background: #070e17ad; }
 .recognition h2 { font-size: 18px; font-weight: 700; }

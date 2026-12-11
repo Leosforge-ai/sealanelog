@@ -42,3 +42,6 @@ Maintain `PROGRESS.md` at the repo root. After each phase, record:
 - Files created/modified
 - Verification command outputs
 - Known limitations or required user `.env` keys
+
+## Agent Secret Prohibition
+Agents must never open, read indirectly, search, diff, print, or stage real dotenv files, keys, certificates, or private credential files. Never dump the shell environment. Inspect only .env.example and .gitignore for credential configuration, stage explicit paths, and verify in an isolated source copy with an allowlisted environment and dummy credentials only.

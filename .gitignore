@@ -152,6 +152,7 @@ activemq-data/
 # Environments
 .env
 .env.*
+!.env.example
 .envrc
 .venv
 env/
@@ -224,4 +225,10 @@ __marimo__/
 .streamlit/secrets.toml
 
 # OpenSeaWatch runtime data
-/data/
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.xlsx
+*.pem
+*.key

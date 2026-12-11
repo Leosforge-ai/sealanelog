@@ -18,7 +18,7 @@ from app.config import Settings
 from app.db.connection import read_rows
 from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
-from app.ingestion import digitraffic, enrichment, openwaters
+from app.ingestion import barentswatch, digitraffic, enrichment, openwaters
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.ingestion.replay import Replay
 from app.schemas import UtcTimestamp
@@ -52,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
             feeds = [
                 asyncio.create_task(openwaters.run(store, settings)),
+                asyncio.create_task(barentswatch.run(store, settings)),
                 asyncio.create_task(enrichment.run_sanctions(store, settings)),
                 asyncio.create_task(replay.run()),
             ]

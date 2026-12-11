@@ -1,12 +1,15 @@
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.schemas import MMSI, Latitude, Longitude
 
 ROOT = Path(__file__).resolve().parents[2]
+OpenWatersCorners = tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]]
+OpenWatersBox = tuple[Latitude, Longitude, Latitude, Longitude]
 
 
 class Settings(BaseSettings):
@@ -28,13 +31,19 @@ class Settings(BaseSettings):
     r2_bucket: str = "openseawatch-data"
     r2_endpoint_url: AnyHttpUrl | None = None
     enable_digitraffic: bool = True
+    barentswatch_enable: bool = True
+    barentswatch_client_id: str = ""
+    barentswatch_secret: SecretStr = SecretStr("")
+    barentswatch_secret_id: str | None = None
+    barentswatch_token_url: str = "https://id.barentswatch.no/connect/token"
+    barentswatch_api_base: str = "https://live.ais.barentswatch.no"
     openwaters_api_key: SecretStr = SecretStr("")
     openwaters_tier: Literal["personal", "commercial"] = "personal"
-    openwaters_ws_url: str = "wss://api.openwaters.io/v1/stream"
-    openwaters_bbox: tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]] = (
-        (35, -12),
-        (66, 32),
-    )
+    openwaters_ws_url: str = "wss://ais.openwaters.io/v1/stream"
+    openwaters_preset: Literal["global_ports_non_nordic"] = "global_ports_non_nordic"
+    openwaters_bbox: Annotated[
+        OpenWatersCorners | list[OpenWatersCorners | OpenWatersBox] | None, NoDecode
+    ] = None
     openwaters_watchlist: list[MMSI] = Field(default_factory=list)
     opensanctions_csv_url: str = (
         "https://data.opensanctions.org/datasets/latest/maritime/maritime.csv"
@@ -44,6 +53,18 @@ class Settings(BaseSettings):
     @field_validator("r2_endpoint_url", mode="before")
     @classmethod
     def empty_endpoint(cls, value):
+        return value or None
+
+    @field_validator("openwaters_bbox", mode="before")
+    @classmethod
+    def decode_openwaters_bbox(cls, value):
+        if isinstance(value, str):
+            return json.loads(value) if value.strip() else None
+        return value
+
+    @field_validator("barentswatch_secret_id", mode="before")
+    @classmethod
+    def empty_secret_id(cls, value):
         return value or None
 
     @property
