@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import worker from '../dist/_worker.js'
+
+const request = (path, options) => new Request('https://map.example' + path, options)
+const env = {
+  API_ORIGIN: 'https://api.example',
+  CF_ACCESS_CLIENT_ID: 'test-id',
+  CF_ACCESS_CLIENT_SECRET: 'test-secret',
+}
+
+test('the production build copies the tracked worker exactly', async () => {
+  const read = path => readFile(new URL(path, import.meta.url))
+  assert.deepEqual(await read('../dist/_worker.js'), await read('../public/_worker.js'))
+})
+
+test('the proxy gates API reads and preserves the upstream WebSocket response', async t => {
+  const upgraded = { status: 101, webSocket: {} }
+  const upstream = t.mock.method(globalThis, 'fetch', async (_url, options) =>
+    options.headers.has('upgrade') ? upgraded : new Response(null, { status: 204 }))
+
+  for (const path of ['/api/health', '/api/vessels', '/api/vessels/123',
+    '/api/vessels/123/track?hours=24', '/api/ports', '/api/ports/1/calls',
+    '/api/anomalies', '/api/voyages']) {
+    assert.equal((await worker.fetch(request(path), env)).status, 204)
+    assert.equal(String(upstream.mock.calls.at(-1).arguments[0]), env.API_ORIGIN + path)
+  }
+
+  for (const [path, method] of [['/api', 'GET'], ['/api/replay', 'GET'],
+    ['/api/voyages/context', 'GET'], ['/api/voyages/context/', 'GET'],
+    ['/api/vessels/%2e%2e%2fvoyages/context', 'GET'],
+    ['/api/ports', 'POST'], ['/api/health', 'HEAD'], ['/ws/live', 'GET']]) {
+    const response = await worker.fetch(request(path, { method }), env)
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), { error: 'Forbidden' })
+  }
+  assert.equal(upstream.mock.callCount(), 8)
+  const context = request('/api/voyages/context')
+  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: true })).status, 403)
+  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 204)
+  assert.equal((await worker.fetch(request('/api/health'), {})).status, 503)
+
+  const response = await worker.fetch(request('/ws/live?bbox=1,2,3,4', {
+    headers: {
+      Upgrade: 'websocket', Origin: 'https://map.example',
+      'CF-Access-Client-Id': 'caller-id', 'CF-Access-Client-Secret': 'caller-secret',
+    },
+  }), env)
+  const [url, options] = upstream.mock.calls.at(-1).arguments
+  assert.equal(String(url), 'https://api.example/ws/live?bbox=1,2,3,4')
+  assert.equal(options.headers.get('upgrade'), 'websocket')
+  assert.equal(options.headers.get('origin'), 'https://map.example')
+  assert.equal(options.headers.get('cf-access-client-id'), 'test-id')
+  assert.equal(options.headers.get('cf-access-client-secret'), 'test-secret')
+  assert.equal(options.redirect, 'manual')
+  assert.equal(response, upgraded)
+})
+
+test('missing HTML routes use the SPA while assets retain their status', async () => {
+  const ASSETS = {
+    async fetch(input) {
+      const path = new URL(input.url).pathname
+      return path === '/index.html' ? new Response('SPA') : new Response(null, { status: 404 })
+    },
+  }
+  const page = await worker.fetch(request('/map/fleet', { headers: { Accept: 'text/html' } }), { ASSETS })
+  assert.equal(await page.text(), 'SPA')
+  assert.equal((await worker.fetch(request('/missing.js'), { ASSETS })).status, 404)
+})
