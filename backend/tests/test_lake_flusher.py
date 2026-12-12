@@ -27,6 +27,7 @@ OLD = NOW - timedelta(hours=5)
 @pytest.fixture
 def local(tmp_path):
     settings = Settings(
+        _env_file=None,
         duckdb_path=tmp_path / "test.duckdb",
         hot_buffer_retention_hours=2,
         enable_digitraffic=False,
