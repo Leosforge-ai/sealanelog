@@ -42,6 +42,14 @@ def settings():
     )
 
 
+@pytest.mark.parametrize("name", ["BARENTSWATCH_CLIENT_SECRET", "BARENTSWATCH_SECRET"])
+def test_barentswatch_secret_env_names(monkeypatch, name):
+    monkeypatch.setenv(name, "fixture-secret")
+    settings = Settings(_env_file=None, barentswatch_client_id="fixture-client")
+    assert settings.barentswatch_secret.get_secret_value() == "fixture-secret"
+    assert barentswatch.configured(settings)
+
+
 def test_barentswatch_settings_and_token_cache(settings, monkeypatch):
     assert settings.barentswatch_secret_id is None
     monkeypatch.setenv("BARENTSWATCH_SECRET_ID", "fixture-metadata")

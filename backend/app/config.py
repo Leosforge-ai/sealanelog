@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
+from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.schemas import MMSI, Latitude, Longitude
@@ -33,7 +33,10 @@ class Settings(BaseSettings):
     enable_digitraffic: bool = True
     barentswatch_enable: bool = True
     barentswatch_client_id: str = ""
-    barentswatch_secret: SecretStr = SecretStr("")
+    barentswatch_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("barentswatch_client_secret", "barentswatch_secret"),
+    )
     barentswatch_secret_id: str | None = None
     barentswatch_token_url: str = "https://id.barentswatch.no/connect/token"
     barentswatch_api_base: str = "https://live.ais.barentswatch.no"
