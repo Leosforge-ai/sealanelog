@@ -45,7 +45,15 @@ export default {
         if (response.status >= 300 && response.status < 400 && response.status !== 304) {
           return Response.json({ error: 'Unexpected backend redirect' }, { status: 502 })
         }
-        return response
+        // WebSocket upgrades must be returned untouched to keep the live stream working.
+        if (response.status === 101 || response.webSocket) return response
+        // Never leak upstream cookies or Access tokens to browsers.
+        const clean = new Headers(response.headers)
+        clean.delete('set-cookie')
+        clean.delete('cf-access-jwt-assertion')
+        return new Response(response.body, {
+          status: response.status, statusText: response.statusText, headers: clean,
+        })
       } catch {
         return Response.json({ error: 'Backend unavailable' }, { status: 502 })
       }

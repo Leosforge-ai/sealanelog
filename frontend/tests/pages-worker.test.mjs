@@ -57,6 +57,26 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
   assert.equal(response, upgraded)
 })
 
+test('the proxy strips upstream cookies and Access tokens from every HTTP response', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    const status = new URL(url).pathname === '/api/ports' ? 500 : 200
+    const headers = new Headers({ 'content-type': 'application/json', 'cf-access-jwt-assertion': 'jwt' })
+    headers.append('set-cookie', 'CF_Authorization=test; Path=/')
+    headers.append('set-cookie', 'other=1')
+    return new Response('{"ok":true}', { status, headers })
+  })
+
+  for (const [path, status] of [['/api/health', 200], ['/api/ports', 500]]) {
+    const response = await worker.fetch(request(path), env)
+    assert.equal(response.status, status)
+    assert.equal(response.headers.has('set-cookie'), false)
+    assert.equal(response.headers.get('set-cookie'), null)
+    assert.equal(response.headers.has('cf-access-jwt-assertion'), false)
+    assert.equal(response.headers.get('content-type'), 'application/json')
+    assert.equal(await response.text(), '{"ok":true}')
+  }
+})
+
 test('missing HTML routes use the SPA while assets retain their status', async () => {
   const ASSETS = {
     async fetch(input) {
