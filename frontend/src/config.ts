@@ -5,7 +5,7 @@ const env = import.meta.env
 const isLocalUrl = (url: string) => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)
 const configured = (value: string | undefined) => (env.PROD && value && isLocalUrl(value) ? '' : value || '')
 
-export const API_BASE_URL = (configured(env.VITE_API_BASE_URL) || (env.DEV ? 'http://localhost:8000' : '')).replace(/\/$/, '')
+export const API_BASE_URL = (configured(env.VITE_API_BASE_URL) || (env.DEV ? 'http://localhost:8007' : '')).replace(/\/$/, '')
 
 function defaultWsUrl(): string {
   if (API_BASE_URL) return API_BASE_URL.replace(/^http/, 'ws') + '/ws/live'

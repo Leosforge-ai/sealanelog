@@ -13,7 +13,7 @@ make test
 make dev
 ```
 
-Open `http://localhost:5173`. The API listens on port 8000 by default. Override the ports with `API_PORT` and `VITE_PORT`, update `CORS_ORIGINS` for the frontend origin, and point `VITE_API_BASE_URL` and `VITE_WS_URL` at the chosen API address. Stop the dev stack with Ctrl+C. The first run may download DuckDB's `spatial` and `httpfs` extensions.
+Open `http://localhost:5173`. The API listens on port 8007 by default. Override the ports with `API_PORT` and `VITE_PORT`, update `CORS_ORIGINS` for the frontend origin, and point `VITE_API_BASE_URL` and `VITE_WS_URL` at the chosen API address. Stop the dev stack with Ctrl+C. The first run may download DuckDB's `spatial` and `httpfs` extensions.
 
 ## Live AIS coverage and terms
 

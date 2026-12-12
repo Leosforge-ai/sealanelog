@@ -425,8 +425,8 @@ Dark maritime operations aesthetic, built as a pure static SPA for **Cloudflare 
   - `frontend/public/_redirects`: `/* /index.html 200` for SPA routing.
   - `frontend/wrangler.toml`: `name = "openseawatch"`, `pages_build_output_dir = "dist"`.
   - Environment config (`frontend/src/config.ts`):
-    - `VITE_API_BASE_URL` (defaults to `http://localhost:8000` in dev)
-    - `VITE_WS_URL` (defaults to `ws://localhost:8000/ws/live` in dev)
+    - `VITE_API_BASE_URL` (defaults to `http://localhost:8007` in dev)
+    - `VITE_WS_URL` (defaults to `ws://localhost:8007/ws/live` in dev)
     - `VITE_R2_PUBLIC_URL` (optional; if live API/WS is unreachable and this URL is set, fetch `\${VITE_R2_PUBLIC_URL}/live/latest_snapshot.json` and display a clear `Snapshot Mode (R2)` banner).
   - Backend FastAPI `CORSMiddleware` reads comma-separated `CORS_ORIGINS` (defaults to localhost and the production Pages origin) and supports regex `CORS_ORIGIN_REGEX` (e.g., `https://.*\.pages\.dev`) for Cloudflare Pages preview deploys.
 - **Full-Viewport Map (`MaritimeMap.tsx`):**

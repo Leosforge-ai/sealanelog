@@ -25,7 +25,7 @@ Build **OpenSeaWatch**, a free, open-data maritime visualization, port-call trac
 1. **Phase 1 Schema Freeze:** Phase 1 MUST create all 9 tables in `backend/app/db/migrations.sql` and shared base models in `backend/app/schemas.py` upfront. Later worktrees must not alter existing table columns without explicit user approval.
 2. **Test & Runtime Isolation:**
    - All `pytest` suites MUST use isolated temporary DuckDB databases (`tmp_path / "test.duckdb"` or `:memory:`) and never touch `data/hot_buffer.duckdb`.
-   - Backend and frontend ports must read from env vars (`API_PORT`, default `8000`; `VITE_PORT`, default `5173`) so multiple Orca worktrees can run dev servers simultaneously.
+   - Backend and frontend ports must read from env vars (`API_PORT`, default `8007`; `VITE_PORT`, default `5173`) so multiple Orca worktrees can run dev servers simultaneously.
 3. **Strict File Ownership (Merge-Conflict Prevention):**
    - Each worktree may only create/edit files scoped to its assigned phase.
    - When registering new FastAPI routers in `backend/app/main.py` or UI tabs in `VesselDrawer.tsx`, keep edits to minimal self-contained imports/blocks to make rebasing trivial.

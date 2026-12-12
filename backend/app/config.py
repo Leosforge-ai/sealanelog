@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
     api_host: str = "0.0.0.0"
-    api_port: int = Field(default=8000, ge=1, le=65535)
+    api_port: int = Field(default=8007, ge=1, le=65535)
     cors_origins: str = "http://localhost:5173,https://openseawatch.pages.dev"
     cors_origin_regex: str | None = r"https://.*\.pages\.dev"
 

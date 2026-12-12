@@ -42,7 +42,7 @@ npm exec vite preview -- --host localhost --port 5173 --strictPort
 
 ## Runtime configuration and integration
 
-- Set `VITE_API_BASE_URL` and `VITE_WS_URL` at build time for Cloudflare Pages. The defaults target the local API on port 8000, and the WebSocket URL derives from the API URL when omitted. Set `VITE_PORT` when running the Vite development server. The frontend reads Vite variables from the repository root or process environment.
+- Set `VITE_API_BASE_URL` and `VITE_WS_URL` at build time for Cloudflare Pages. The defaults target the local API on port 8007, and the WebSocket URL derives from the API URL when omitted. Set `VITE_PORT` when running the Vite development server. The frontend reads Vite variables from the repository root or process environment.
 - Set backend `CORS_ORIGINS` to the comma-separated allowed frontend origins. For allowed Cloudflare Pages previews, a shell setting such as `CORS_ORIGIN_REGEX='https://.*\.pages\.dev'` works for both HTTP and WebSocket requests.
 - CARTO Dark Matter and OpenSeaMap require network access. Set the public build variable `VITE_CARTO_API_KEY` for CARTO's keyed tile service. WebGL is required for map rendering.
 - On the parallel Phase 3 base, the frontend treats missing `/api/ports` as unavailable and uses the inline track and port calls from `/api/vessels/{mmsi}`. The Anomalies tab is a placeholder. The optional `VITE_R2_PUBLIC_URL` is read by configuration, with snapshot fallback scheduled for Phase 7.
