@@ -38,7 +38,7 @@ test:
 	cd backend && uv run pytest -q
 	cd backend && uv run ruff check .
 	cd frontend && npm run typecheck
-	cd frontend && npm run build && node --test tests/pages-worker.test.mjs
+	cd frontend && npm run build && node --test "tests/*.test.mjs"
 
 deploy-pages:
 	cd frontend && npm run build && test -s dist/_worker.js && npx wrangler pages deploy dist --no-bundle

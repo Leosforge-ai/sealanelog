@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from '../config'
+import { createReplayPoller } from '../utils/replayPoller'
 import type { LiveVessel } from '../types/maritime'
 
 interface Playback {
@@ -32,28 +33,29 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
     onStatus({ available, active })
   }, [available, active, onStatus])
 
+  const poller = useRef<ReturnType<typeof createReplayPoller<Playback>>>(undefined)
+  const keepPolling = open || Boolean(state?.playing) || active
+
   useEffect(() => {
-    let disposed = false
-    async function update() {
-      try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(3000) })
-        if (!response.ok) return
-        const result: Playback = await response.json()
-        if (!disposed) {
-          setState(result)
-          onVessels(result.active ? result.vessels : null)
-        }
-      } catch {
-        // Live and snapshot modes can run without the replay API.
-      }
-    }
-    void update()
-    const timer = window.setInterval(update, 1000)
+    const instance = createReplayPoller<Playback>({
+      url,
+      onState: (result) => {
+        setState(result)
+        onVessels(result.active ? result.vessels : null)
+      },
+      onUnavailable: () => setState(undefined),
+    })
+    poller.current = instance
+    void instance.probe()
     return () => {
-      disposed = true
-      window.clearInterval(timer)
+      instance.stop()
+      poller.current = undefined
     }
   }, [url, onVessels])
+
+  useEffect(() => {
+    poller.current?.setPolling(available && keepPolling)
+  }, [available, keepPolling, url, onVessels])
 
   async function send(action: string, timestamp?: number, rate = speed) {
     setPending(true)
