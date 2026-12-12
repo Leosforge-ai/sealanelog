@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import LayerControls from './components/LayerControls'
+import type { Map as MapLibreMap } from 'maplibre-gl'
+import LayerControls, { CategoryLegend } from './components/LayerControls'
 import MaritimeMap from './components/MaritimeMap'
 import ReplayBar from './components/ReplayBar'
 import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
+import { basemaps, loadBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
 import { API_BASE_URL } from './config'
 import { useLiveVessels } from './hooks/useLiveVessels'
 import {
@@ -14,7 +16,13 @@ import {
 export default function App() {
   const [bbox, setBbox] = useState<Bbox>([10, 52, 33, 66])
   const [categories, setCategories] = useState<string[]>([])
-  const [seamarks, setSeamarks] = useState(false)
+  const [basemap, setBasemap] = useState<BasemapId>(loadBasemap)
+  const [seamarks, setSeamarks] = useState(() => loadBasemap() === 'chart')
+  const [vectors, setVectors] = useState(true)
+  const [grid, setGrid] = useState(false)
+  const [map, setMap] = useState<MapLibreMap | null>(null)
+  const [replayOpen, setReplayOpen] = useState(false)
+  const [replayUi, setReplayUi] = useState({ available: false, active: false })
   const [showPorts, setShowPorts] = useState(true)
   const [ports, setPorts] = useState<Port[]>([])
   const [portStatus, setPortStatus] = useState('')
@@ -114,25 +122,57 @@ export default function App() {
     }
   }, [selectedMmsi, replayActive])
 
+  const snapshot = !replayActive && status === 'Snapshot Mode (R2)'
+  const live = !replayActive && status === 'Live'
+  const attribution = [...basemaps[basemap].attribution, ...(seamarks ? [seamarkAttribution] : [])]
+
   return (
-    <main className="workspace">
+    <main className="fixed inset-0 overflow-hidden">
       <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
         track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
-        seamarks={seamarks} target={target} onViewport={setBbox} onVessel={select} onPort={select} />
-      <section className="map-tools panel" aria-label="Map controls">
-        <h1><span className="brand-mark" aria-hidden="true">⌁</span> OpenSeaWatch</h1>
+        basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors}
+        target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
+      <header className="glass fixed left-3 top-3 z-20 flex w-[min(28rem,calc(100vw-1.5rem))] flex-wrap items-center gap-2 rounded-2xl p-2">
+        <h1 className="flex flex-none items-center gap-1.5 pl-1 text-sm font-bold tracking-tight text-white">
+          <span aria-hidden="true" className="text-cyan-300">⌁</span> OpenSeaWatch
+        </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {
           select(hit)
           setTarget({ latitude: hit.latitude, longitude: hit.longitude })
         }} />
-        <LayerControls categories={categories} onCategories={setCategories}
-          seamarks={seamarks} onSeamarks={setSeamarks}
-          ports={showPorts} onPorts={setShowPorts} portStatus={portStatus} />
-      </section>
+        <div className="flex flex-none items-center gap-1.5 text-[11px]" aria-label="AIS feed status">
+          {snapshot ? (
+            <>
+              <span role="status" className="rounded-full bg-amber-400/15 px-2 py-0.5 font-medium text-amber-300">
+                Snapshot Mode (R2)
+              </span>
+              <button type="button" className="rounded-full border border-white/15 px-2 py-0.5 text-slate-100 hover:bg-white/10"
+                onClick={retryLive}>Retry Live</button>
+            </>
+          ) : (
+            <span role="status" className="flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-0.5 text-slate-200">
+              <span className={`size-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-amber-400'}`} />
+              {replayActive ? 'Replay' : status}
+            </span>
+          )}
+          <span className="font-mono tabular-nums text-slate-300">{vessels.length.toLocaleString()}</span>
+        </div>
+      </header>
+      <CategoryLegend categories={categories} onCategories={setCategories}
+        onRecognize={() => setRecognitionOpen(true)}
+        replay={{ ...replayUi, open: replayOpen, toggle: () => setReplayOpen(!replayOpen) }} />
+      <LayerControls map={map} basemap={basemap}
+        onBasemap={(id) => {
+          setBasemap(id)
+          if (id === 'chart') setSeamarks(true)
+        }}
+        seamarks={seamarks} onSeamarks={setSeamarks} ports={showPorts} onPorts={setShowPorts}
+        vectors={vectors} onVectors={setVectors} grid={grid} onGrid={setGrid} portStatus={portStatus} />
       {selectedVessel && <VesselDrawer key={selectedMmsi} vessel={selectedVessel}
         detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />}
       {selectedPort && (
-        <aside className="inspector panel" aria-label="Port details">
+        <aside className="glass fixed right-3 top-3 z-20 w-full max-w-sm rounded-2xl" aria-label="Port details"
+          style={{ width: 'min(24rem, calc(100vw - 1.5rem))' }}>
           <div className="inspector-heading">
             <h2>{selectedPort.name}</h2>
             <button type="button" className="close" aria-label="Close port details"
@@ -144,22 +184,15 @@ export default function App() {
           </div>
         </aside>
       )}
-      <footer className="feed-status panel" aria-label="AIS feed status">
-        <span className={`dot ${!replayActive && status === 'Live' ? 'live' : 'offline'}`} />
-        <span role="status">{replayActive ? 'Replay' : status}</span>
-        <span className="count">{vessels.length.toLocaleString()} vessels{
-          replayActive ? ' in replay' : status === 'Snapshot Mode (R2)' ? ' in snapshot' : ' in view'
-        }</span>
-        {!replayActive && status === 'Snapshot Mode (R2)'
-          && <button type="button" className="pill" onClick={retryLive}>Retry Live</button>}
-        <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/">
+      <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
+      <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 truncate px-2 text-center text-[10px] leading-3 text-slate-200/90 [text-shadow:0_1px_2px_#000]">
+        {attribution.map(({ text, href }) => (
+          <a key={href} href={href} className="pointer-events-auto mr-2 hover:underline">{text}</a>
+        ))}
+        <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="pointer-events-auto hover:underline">
           Data delivered by BarentsWatch · Norwegian Coastal Administration
         </a>
-        <ReplayBar onVessels={displayReplay} />
-        <button type="button" className="pill" onClick={() => setRecognitionOpen(true)}>
-          Recognize vessel
-        </button>
-      </footer>
+      </p>
       {recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
     </main>
   )

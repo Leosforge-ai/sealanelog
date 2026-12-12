@@ -14,8 +14,10 @@ interface Playback {
   vessels: LiveVessel[]
 }
 
-export default function ReplayBar({ onVessels }: {
+export default function ReplayBar({ open, onVessels, onStatus }: {
+  open: boolean
   onVessels: (vessels: LiveVessel[] | null) => void
+  onStatus: (status: { available: boolean; active: boolean }) => void
 }) {
   const [state, setState] = useState<Playback>()
   const [speed, setSpeed] = useState(60)
@@ -23,6 +25,12 @@ export default function ReplayBar({ onVessels }: {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const url = `${API_BASE_URL}/api/replay`
+  const available = Boolean(state?.configured)
+  const active = Boolean(state?.active)
+
+  useEffect(() => {
+    onStatus({ available, active })
+  }, [available, active, onStatus])
 
   useEffect(() => {
     let disposed = false
@@ -69,9 +77,11 @@ export default function ReplayBar({ onVessels }: {
     }
   }
 
-  if (!state?.configured) return null
+  const pill = 'glass fixed bottom-24 left-1/2 z-20 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-xs'
+  const control = 'rounded-full border border-white/10 px-2.5 py-1 text-[11px] font-medium hover:bg-white/10 disabled:opacity-50'
+  if (!open || !state?.configured) return null
   if (state.error || !state.start || !state.end || !state.timestamp) {
-    return <span role="status">{state.error ?? 'Loading replay…'}</span>
+    return <span role="status" className={pill}>{state.error ?? 'Loading replay…'}</span>
   }
 
   const start = Date.parse(state.start)
@@ -83,14 +93,14 @@ export default function ReplayBar({ onVessels }: {
     setSeek(undefined)
   }
   return (
-    <div className="replay-controls" role="group" aria-label="Historical replay">
-      <button type="button" disabled={pending}
+    <div className={`${pill} flex-wrap justify-center sm:flex-nowrap`} role="group" aria-label="Historical replay">
+      <button type="button" className={control} disabled={pending}
         onClick={() => void send(state.playing ? 'pause' : 'play')}>
         {state.playing ? 'Pause' : 'Play replay'}
       </button>
-      {state.active && <button type="button" disabled={pending}
+      {state.active && <button type="button" className={control} disabled={pending}
         onClick={() => void send('live')}>Return to live</button>}
-      <select aria-label="Replay speed" value={speed} disabled={pending}
+      <select aria-label="Replay speed" className="rounded-md border border-white/10 bg-slate-900 px-1 py-0.5" value={speed} disabled={pending}
         onChange={(event) => {
           const rate = Number(event.currentTarget.value)
           setSpeed(rate)
@@ -98,15 +108,15 @@ export default function ReplayBar({ onVessels }: {
         }}>
         {[1, 10, 60, 300].map((rate) => <option key={rate} value={rate}>{rate}×</option>)}
       </select>
-      <input type="range" aria-label="Replay time" min={start} max={end} step={Math.max(1, Math.floor((end - start) / 1000))}
+      <input type="range" aria-label="Replay time" className="w-28 accent-cyan-400" min={start} max={end} step={Math.max(1, Math.floor((end - start) / 1000))}
         disabled={pending || start === end} value={position}
         aria-valuetext={new Date(position).toISOString()}
         onChange={(event) => setSeek(Number(event.currentTarget.value))}
         onPointerUp={commitSeek} onKeyUp={commitSeek} />
-      <time dateTime={new Date(position).toISOString()}>
+      <time className="font-mono tabular-nums text-slate-300" dateTime={new Date(position).toISOString()}>
         {new Date(position).toISOString().slice(0, 19).replace('T', ' ')} UTC
       </time>
-      {error && <span role="status">{error}</span>}
+      {error && <span role="status" className="text-amber-300">{error}</span>}
     </div>
   )
 }

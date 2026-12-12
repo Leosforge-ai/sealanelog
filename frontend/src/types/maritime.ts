@@ -28,6 +28,7 @@ export interface LiveVessel extends Coordinates, Partial<LiveEmissions> {
   sog: number | null
   cog: number | null
   heading: number | null
+  destination?: string | null
   sanctioned: boolean
 }
 

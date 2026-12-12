@@ -33,3 +33,11 @@ Verification used an isolated copy of the source with no dotenv files, an allowl
 | `make dev` and Chromium | 0 for browser probe | Both HTTP services responded on overridden ports. Mock API and WebSocket failures separately triggered the R2 snapshot, a sentinel point was discarded, and Retry Live restored the local WebSocket in both cases. The process-group interrupt produced the expected SIGINT exit and both listeners closed. |
 
 The smoke checks used dummy credentials and mocked transports only. Authenticated BarentsWatch and Open Waters delivery, remote R2 writes and deletes, and Cloudflare Access/Pages setup still need configured services to verify. No remote deployment ran. The README documents Open Waters tier restrictions, BarentsWatch attribution and coverage limits, and the optional credentials.
+
+## Frontend redesign · Full-bleed maritime HUD
+
+- `frontend/src/utils/basemaps.ts` adds the Navy (OpenFreeMap Fiord with maritime overrides), Chart (Positron + GEBCO + OpenSeaMap) and Satellite (EOX Sentinel-2 cloudless) basemaps, persisted as `osw_basemap`. Seamarks and the graticule are re-attached on every `style.load`; the deck.gl overlay and selected track live outside the style and survive switches.
+- `MaritimeMap.tsx` renders dots below zoom 6 and hull/ring icons from zoom 6, plus 10-minute course vectors from zoom 8, a pulsing selection ring and a glass hover tooltip. `shipColors.ts` holds the new palette.
+- `App.tsx`, `SearchBar.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `ReplayBar.tsx` and `styles.css` form the floating glass HUD. Track Stats moved into the Specs tab. The `VITE_CARTO_API_KEY` option is gone.
+- Verification: `make test` exited 0 (117 pytest tests, Ruff clean, typecheck, Vite build of 976 modules, 4 Pages worker tests, `dist/_worker.js` emitted). A headless Chromium run with mocked API, WebSocket and R2 snapshot saw zero console errors, cycled navy, chart, satellite and navy, opened the hover tooltip and drawer, and confirmed the Snapshot Mode fallback.
+- Limitation: EOX Sentinel-2 cloudless tiles are CC BY-NC-SA 4.0 (non-commercial), unlike the commercial-safe data elsewhere. The live frame carries no destination, so the tooltip shows it only when the field is present.

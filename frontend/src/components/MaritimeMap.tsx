@@ -1,37 +1,59 @@
-import { IconLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers'
+import type { Layer } from '@deck.gl/core'
+import { IconLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
-import { Map, NavigationControl } from 'maplibre-gl'
-import { useEffect, useRef, useState } from 'react'
-import { CARTO_STYLE_URL } from '../config'
+import { Map } from 'maplibre-gl'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bbox, Coordinates, LiveVessel, Port, TrackPoint } from '../types/maritime'
-import { shipColor } from '../utils/shipColors'
+import { basemaps, graticule, installOverlays, saveBasemap, type BasemapId } from '../utils/basemaps'
+import { categoryLabel, mooredColor, shipColor } from '../utils/shipColors'
 
 const iconMapping = {
-  chevron: { x: 0, y: 0, width: 32, height: 32, mask: true },
-  dot: { x: 32, y: 0, width: 32, height: 32, mask: true },
+  hull: { x: 0, y: 0, width: 32, height: 32, mask: true },
+  ring: { x: 32, y: 0, width: 32, height: 32, mask: true },
+  diamond: { x: 64, y: 0, width: 32, height: 32, mask: true },
 }
 
 function markerAtlas() {
   const canvas = document.createElement('canvas')
-  canvas.width = 64
+  canvas.width = 96
   canvas.height = 32
   const context = canvas.getContext('2d')!
   context.fillStyle = '#fff'
+  context.strokeStyle = '#fff'
+  // Sharp directional hull, bow at the top.
   context.beginPath()
-  context.moveTo(16, 2)
-  context.lineTo(27, 28)
-  context.lineTo(16, 22)
-  context.lineTo(5, 28)
+  context.moveTo(16, 1)
+  context.lineTo(23, 11)
+  context.lineTo(23, 27)
+  context.lineTo(16, 31)
+  context.lineTo(9, 27)
+  context.lineTo(9, 11)
   context.closePath()
   context.fill()
+  // Hollow ring for moored and anchored vessels.
+  context.lineWidth = 5
   context.beginPath()
-  context.arc(48, 16, 10, 0, 2 * Math.PI)
-  context.fill()
+  context.arc(48, 16, 9, 0, 2 * Math.PI)
+  context.stroke()
+  // Diamond reserved for hovered markers.
+  context.lineWidth = 4
+  context.beginPath()
+  context.moveTo(80, 4)
+  context.lineTo(92, 16)
+  context.lineTo(80, 28)
+  context.lineTo(68, 16)
+  context.closePath()
+  context.stroke()
   return canvas.toDataURL()
 }
 
 const iconAtlas = markerAtlas()
+const alpha = (color: ArrayLike<number>, a: number): [number, number, number, number] => [color[0], color[1], color[2], a]
 const position = ({ longitude, latitude }: Coordinates): [number, number] => [longitude, latitude]
+const isMoored = (vessel: LiveVessel) => vessel.sog != null
+  ? vessel.sog <= 0.5 : vessel.port_state === 'BERTHED'
+const course = (vessel: LiveVessel) => vessel.heading != null && vessel.heading <= 360
+  ? vessel.heading : vessel.cog ?? 0
 
 function viewport(map: Map): Bbox {
   const bounds = map.getBounds()
@@ -42,37 +64,69 @@ function viewport(map: Map): Bbox {
   return [left, Math.max(-90, bounds.getSouth()), right, Math.min(90, bounds.getNorth())]
 }
 
+// Level-of-detail bucket: 0 dots, 1 hull icons, 2 icons + vectors, 3 large icons.
+const lodFor = (zoom: number) => zoom < 6 ? 0 : zoom < 8 ? 1 : zoom < 11 ? 2 : 3
+const VECTOR_MINUTES = 10
+
+interface Vector { from: [number, number]; to: [number, number]; color: [number, number, number] }
+
+function courseVector(vessel: LiveVessel): Vector {
+  const distanceDeg = (vessel.sog ?? 0) * (VECTOR_MINUTES / 60) / 60
+  const radians = course(vessel) * Math.PI / 180
+  const { latitude, longitude } = vessel
+  const cosLat = Math.max(0.05, Math.cos(latitude * Math.PI / 180))
+  return {
+    from: [longitude, latitude],
+    to: [longitude + distanceDeg * Math.sin(radians) / cosLat, latitude + distanceDeg * Math.cos(radians)],
+    color: shipColor(vessel.category).slice(0, 3) as [number, number, number],
+  }
+}
+
+interface Hover { x: number; y: number; vessel?: LiveVessel; port?: Port }
+
 interface Props {
   vessels: LiveVessel[]
   ports: Port[]
   track: TrackPoint[]
   selectedMmsi: number | undefined
+  basemap: BasemapId
   seamarks: boolean
+  grid: boolean
+  vectors: boolean
   target: Coordinates | null
   onViewport: (bbox: Bbox) => void
   onVessel: (vessel: LiveVessel) => void
   onPort: (port: Port) => void
+  onMap: (map: Map | null) => void
 }
 
 export default function MaritimeMap({
-  vessels, ports, track, selectedMmsi, seamarks, target, onViewport, onVessel, onPort,
+  vessels, ports, track, selectedMmsi, basemap, seamarks, grid, vectors, target,
+  onViewport, onVessel, onPort, onMap,
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<Map | null>(null)
   const overlay = useRef<MapboxOverlay | null>(null)
-  const [styleReady, setStyleReady] = useState(false)
+  const syncRef = useRef<() => void>(() => {})
+  const options = useRef({ basemap, seamarks, grid })
+  const shownBasemap = useRef(basemap)
   const [mapError, setMapError] = useState('')
+  const [lod, setLod] = useState(0)
+  const [hover, setHover] = useState<Hover | null>(null)
+  const callbacks = useRef({ onViewport, onVessel, onPort, onMap })
+  callbacks.current = { onViewport, onVessel, onPort, onMap }
+  options.current = { basemap, seamarks, grid }
 
   useEffect(() => {
     let map: Map
     try {
       map = new Map({
         container: container.current!,
-        style: CARTO_STYLE_URL,
+        style: basemaps[options.current.basemap].style,
         center: [22.8, 59.8],
         zoom: 5.2,
         maxPitch: 0,
-        dragRotate: false,
+        attributionControl: false,
       })
     } catch {
       setMapError('WebGL is unavailable. Use search to look up vessels and ports.')
@@ -81,47 +135,70 @@ export default function MaritimeMap({
 
     mapRef.current = map
     map.touchZoomRotate.disableRotation()
-    const sendViewport = () => onViewport(viewport(map))
+    const refreshGrid = () => {
+      const source = map.getSource('graticule') as { setData?: (data: GeoJSON.GeoJSON) => void } | undefined
+      if (!options.current.grid || !source?.setData) return
+      const bounds = map.getBounds()
+      source.setData(graticule(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(), map.getZoom()))
+    }
+    const syncOverlays = () => {
+      const visibility = (id: string, visible: boolean) => {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
+      }
+      visibility('seamarks', options.current.seamarks)
+      visibility('graticule', options.current.grid)
+      refreshGrid()
+    }
+    syncRef.current = syncOverlays
+    const sendViewport = () => callbacks.current.onViewport(viewport(map))
     sendViewport()
-    map.on('moveend', sendViewport)
+    setLod(lodFor(map.getZoom()))
+    map.on('moveend', () => {
+      sendViewport()
+      refreshGrid()
+    })
+    map.on('zoom', () => setLod((previous) => {
+      const next = lodFor(map.getZoom())
+      return next === previous ? previous : next
+    }))
     map.on('style.load', () => {
-      map.addSource('seamarks', {
-        type: 'raster',
-        tiles: ['https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        maxzoom: 18,
-        attribution: '© <a href="https://www.openseamap.org/">OpenSeaMap</a>',
-      })
-      map.addLayer({
-        id: 'seamarks', type: 'raster', source: 'seamarks', layout: { visibility: 'none' },
-      })
-      setStyleReady(true)
-      setMapError('')
+      try {
+        installOverlays(map, options.current.basemap)
+        syncOverlays()
+        setMapError('')
+      } catch (error) {
+        console.warn('Basemap overlays', error instanceof Error ? error.message : error)
+      }
     })
     map.on('error', ({ error }) => {
-      if (!map.getStyle()?.layers?.length) setMapError('The CARTO basemap could not be loaded.')
+      if (!map.getStyle()?.layers?.length) setMapError('The basemap could not be loaded.')
       console.warn('MapLibre', error.message)
     })
-    map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
-    const deck = new MapboxOverlay({
-      getTooltip: ({ object }) => {
-        if (!object) return null
-        return 'mmsi' in object ? object.name || String(object.mmsi) : object.name
-      },
-    })
+    const deck = new MapboxOverlay({ layers: [] })
     map.addControl(deck)
     overlay.current = deck
+    callbacks.current.onMap(map)
 
     return () => {
+      callbacks.current.onMap(null)
       map.remove()
       overlay.current = null
       mapRef.current = null
     }
-  }, [onViewport])
+  }, [])
+
+  // Re-installs seamarks, graticule and bathymetry on the fresh style; deck.gl lives outside it.
+  useEffect(() => {
+    saveBasemap(basemap)
+    const map = mapRef.current
+    if (!map || shownBasemap.current === basemap) return
+    shownBasemap.current = basemap
+    map.setStyle(basemaps[basemap].style, { diff: false })
+  }, [basemap])
 
   useEffect(() => {
-    if (styleReady) mapRef.current?.setLayoutProperty('seamarks', 'visibility', seamarks ? 'visible' : 'none')
-  }, [seamarks, styleReady])
+    syncRef.current()
+  }, [seamarks, grid])
 
   useEffect(() => {
     if (target) {
@@ -130,66 +207,171 @@ export default function MaritimeMap({
     }
   }, [target])
 
-  useEffect(() => {
-    const halos = vessels.filter((vessel) => vessel.sanctioned || vessel.mmsi === selectedMmsi)
+  const heavy = useMemo<Layer[]>(() => {
+    const pick = (info: { object?: LiveVessel | Port | null; x: number; y: number }) =>
+      setHover(info.object ? { x: info.x, y: info.y, vessel: 'mmsi' in info.object ? info.object : undefined,
+        port: 'mmsi' in info.object ? undefined : info.object } : null)
+    const layers: Layer[] = [
+      new ScatterplotLayer<Port>({
+        id: 'ports',
+        data: ports,
+        getPosition: position,
+        getRadius: 4,
+        radiusUnits: 'pixels',
+        getFillColor: [127, 176, 236, 160],
+        getLineColor: [161, 206, 253],
+        stroked: true,
+        lineWidthUnits: 'pixels',
+        getLineWidth: 1,
+        pickable: true,
+        onHover: pick,
+        onClick: ({ object }) => object && callbacks.current.onPort(object),
+      }),
+    ]
+    if (lod >= 2 && vectors) {
+      layers.push(new LineLayer<Vector>({
+        id: 'vessel-vectors',
+        data: vessels.filter((vessel) => !isMoored(vessel) && (vessel.sog ?? 0) > 0.5).map(courseVector),
+        getSourcePosition: (vector) => vector.from,
+        getTargetPosition: (vector) => vector.to,
+        getColor: (vector) => alpha(vector.color, 120),
+        getWidth: 1.5,
+        widthUnits: 'pixels',
+      }))
+    }
+    if (lod === 0) {
+      layers.push(new ScatterplotLayer<LiveVessel>({
+        id: 'vessel-dots',
+        data: vessels,
+        getPosition: position,
+        getRadius: 2.6,
+        radiusUnits: 'pixels',
+        radiusMinPixels: 2,
+        getFillColor: (vessel) => shipColor(vessel.category),
+        stroked: true,
+        getLineColor: [3, 9, 20, 200],
+        getLineWidth: 0.7,
+        lineWidthUnits: 'pixels',
+        pickable: true,
+        onHover: pick,
+        onClick: ({ object }) => object && callbacks.current.onVessel(object),
+      }))
+    } else {
+      layers.push(new IconLayer<LiveVessel>({
+        id: 'vessel-icons',
+        data: vessels,
+        iconAtlas,
+        iconMapping,
+        getPosition: position,
+        getIcon: (vessel) => isMoored(vessel) ? 'ring' : 'hull',
+        getAngle: (vessel) => -course(vessel),
+        getColor: (vessel) => isMoored(vessel) ? alpha(mooredColor, 230) : alpha(shipColor(vessel.category), 255),
+        getSize: lod === 3 ? 26 : lod === 2 ? 20 : 16,
+        sizeUnits: 'pixels',
+        pickable: true,
+        onHover: pick,
+        onClick: ({ object }) => object && callbacks.current.onVessel(object),
+      }))
+    }
+    return layers
+  }, [vessels, ports, lod, vectors])
+
+  const hoverMmsi = hover?.vessel?.mmsi
+  const rings = useMemo(() => vessels.filter((vessel) =>
+    vessel.sanctioned || vessel.mmsi === selectedMmsi || vessel.mmsi === hoverMmsi),
+  [vessels, selectedMmsi, hoverMmsi])
+
+  const compose = useRef<(phase: number) => void>(() => {})
+  compose.current = (phase) => {
+    const pulse = 0.5 + 0.5 * Math.sin(phase / 380)
     overlay.current?.setProps({
       layers: [
+        new PathLayer<TrackPoint[]>({
+          id: 'vessel-track-glow',
+          data: track.length > 1 ? [track] : [],
+          getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
+          getColor: [56, 189, 248, 70],
+          getWidth: 7,
+          widthUnits: 'pixels',
+          capRounded: true,
+          jointRounded: true,
+        }),
         new PathLayer<TrackPoint[]>({
           id: 'vessel-track',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: [100, 222, 243, 220],
-          getWidth: 2,
+          getColor: [186, 240, 255, 245],
+          getWidth: 2.4,
           widthUnits: 'pixels',
-          wrapLongitude: true,
+          capRounded: true,
+          jointRounded: true,
         }),
-        new ScatterplotLayer<Port>({
-          id: 'ports',
-          data: ports,
-          getPosition: position,
-          getRadius: 4,
-          radiusUnits: 'pixels',
-          getFillColor: [127, 176, 236, 160],
-          getLineColor: [161, 206, 253],
-          stroked: true,
-          lineWidthUnits: 'pixels',
-          getLineWidth: 1,
-          pickable: true,
-          onClick: ({ object }) => object && onPort(object),
-        }),
+        ...heavy,
         new ScatterplotLayer<LiveVessel>({
-          id: 'vessel-halos',
-          data: halos,
+          id: 'vessel-rings',
+          data: rings,
           getPosition: position,
-          getRadius: 12,
+          getRadius: (vessel) => vessel.mmsi === selectedMmsi ? 15 + pulse * 4 : 13,
           radiusUnits: 'pixels',
           filled: false,
           stroked: true,
-          getLineColor: (vessel) => vessel.sanctioned ? [250, 81, 217] : [218, 246, 255],
+          getLineColor: (vessel) => vessel.sanctioned && vessel.mmsi !== selectedMmsi
+            ? [250, 81, 217, 240] : [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
           lineWidthUnits: 'pixels',
-          getLineWidth: 1.5,
-        }),
-        new IconLayer<LiveVessel>({
-          id: 'vessels',
-          data: vessels,
-          iconAtlas,
-          iconMapping,
-          getPosition: position,
-          getIcon: (vessel) => vessel.sog !== null && vessel.sog <= 0.5 ? 'dot' : 'chevron',
-          getAngle: (vessel) => -(vessel.heading ?? vessel.cog ?? 0),
-          getColor: (vessel) => shipColor(vessel.category),
-          getSize: 17,
-          pickable: true,
-          onClick: ({ object }) => object && onVessel(object),
+          getLineWidth: 2,
+          updateTriggers: { getRadius: [phase], getLineColor: [phase] },
         }),
       ],
     })
-  }, [vessels, ports, track, selectedMmsi, onVessel, onPort])
+  }
 
+  useEffect(() => {
+    compose.current(0)
+  }, [heavy, rings, track, selectedMmsi])
+
+  useEffect(() => {
+    if (!selectedMmsi || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let frame = 0
+    let last = 0
+    const tick = (now: number) => {
+      if (now - last > 50) {
+        last = now
+        compose.current(now)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [selectedMmsi])
+
+  const { vessel, port } = hover ?? {}
   return (
     <>
-      <div ref={container} className="maritime-map" aria-label="Maritime map" />
-      {mapError && <p role="status" className="map-error panel">{mapError}</p>}
+      <div className="fixed inset-0" data-testid="map">
+        <div ref={container} className="size-full" aria-label="Maritime map" />
+      </div>
+      {hover && (vessel || port) && (
+        <div role="tooltip" data-testid="hover-tooltip"
+          className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs"
+          style={{ left: Math.min(hover.x + 14, window.innerWidth - 270), top: Math.max(8, hover.y - 10) }}>
+          {vessel ? (
+            <>
+              <p className="truncate text-sm font-semibold text-white">{vessel.name || `MMSI ${vessel.mmsi}`}</p>
+              <p className="text-slate-300">{categoryLabel(vessel.category ?? 'Other')} · {vessel.flag_iso2 ?? '—'}</p>
+              <p className="mt-1 tabular-nums font-mono text-slate-200">
+                SOG {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · COG {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
+              </p>
+              <p className="truncate text-slate-400">Dest. {vessel.destination || '—'}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-white">{port!.name}</p>
+              <p className="text-slate-300">{[port!.unlocode, port!.country_code].filter(Boolean).join(' · ')}</p>
+            </>
+          )}
+        </div>
+      )}
+      {mapError && <p role="status" className="glass fixed bottom-16 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-xl px-3 py-2">{mapError}</p>}
     </>
   )
 }

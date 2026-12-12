@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
 
-const tabs = ['Specs', 'Port Calls', 'Emissions', 'Anomalies', 'Track Stats'] as const
+const tabs = ['Specs', 'Emissions', 'Port Calls', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
   value === null || value === undefined || value === '' ? '—' : `${value}${unit}`
 
-const metric = (value: number | null | undefined) =>
-  value == null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+const metric = (value: number | null | undefined, digits = 1) =>
+  value == null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: digits })
 
 function trackDistance(track: TrackPoint[]) {
   const radians = (degrees: number) => degrees * Math.PI / 180
@@ -29,7 +29,7 @@ function Specs({ entries }: { entries: [string, string][] }) {
   return (
     <dl className="specs">
       {entries.map(([key, value]) => (
-        <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
+        <div key={key}><dt>{key}</dt><dd className="tabular-nums">{value}</dd></div>
       ))}
     </dl>
   )
@@ -53,25 +53,53 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
   const flag = vessel.flag_iso2 ?? detail?.flag_iso2
   const glecClass = vessel.glec_vessel_class ?? detail?.glec_vessel_class
 
+  const berthed = vessel.port_state === 'BERTHED' || (vessel.sog != null && vessel.sog <= 0.5)
+  const sog = vessel.sog ?? latest?.sog_knots
+  const cog = vessel.cog ?? latest?.cog_deg
+  const dimensions = detail?.length_m && detail?.beam_m
+    ? `${metric(detail.length_m)}×${metric(detail.beam_m)} m` : '—'
+  const tiles: [string, string][] = [
+    ['SOG', sog == null ? '—' : `${metric(sog)} kn`],
+    ['COG', cog == null ? '—' : `${Math.round(cog)}°`],
+    ['Draught', detail?.draught_m == null ? '—' : `${metric(detail.draught_m)} m`],
+    ['Dimensions', dimensions],
+  ]
   return (
-    <aside className="inspector panel" aria-label="Vessel details">
+    <aside aria-label="Vessel details"
+      className="glass fixed inset-x-3 bottom-44 top-auto z-20 flex max-h-[60dvh] flex-col overflow-hidden rounded-2xl sm:inset-x-auto sm:right-3 sm:top-3 sm:max-h-none sm:w-full sm:max-w-md">
       <div className="inspector-heading">
-        <h2>{name}</h2>
+        <div className="min-w-0">
+          <h2 className="truncate">{flag && <span className="mr-1.5 rounded bg-white/10 px-1 text-xs font-medium">{flag}</span>}{name}</h2>
+          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
+            MMSI {vessel.mmsi}{(detail?.imo ?? vessel.imo) ? ` · IMO ${detail?.imo ?? vessel.imo}` : ''}
+          </p>
+        </div>
+        <span className={`mt-1 flex-none rounded-full px-2 py-0.5 text-[11px] font-medium ${
+          berthed ? 'bg-slate-400/20 text-slate-200' : 'bg-emerald-400/15 text-emerald-300'}`}>
+          {berthed ? 'Berthed' : 'Underway'}
+        </span>
         <button type="button" className="close" aria-label="Close vessel details" onClick={onClose}>×</button>
       </div>
       <div className="vessel-tags">
-        {flag && <span>{flag}</span>}
         <span>{category}</span>
         {glecClass && <span>{glecClass.replaceAll('_', ' ')}</span>}
         {(vessel.sanctioned || detail?.sanctioned) && <span className="sanctioned">Sanctioned</span>}
         {annualReports.length > 0 && <span>Verified EU MRV</span>}
       </div>
+      <dl className="mx-4 mb-3 grid grid-cols-4 gap-1.5" aria-label="Telemetry">
+        {tiles.map(([key, value]) => (
+          <div key={key} className="min-w-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5">
+            <dt className="text-[10px] uppercase tracking-wide text-slate-400">{key}</dt>
+            <dd className="truncate font-mono text-xs font-semibold tabular-nums text-slate-100">{value}</dd>
+          </div>
+        ))}
+      </dl>
       <nav className="drawer-tabs" aria-label="Vessel sections">
         {tabs.map((name) => (
           <button type="button" key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>
         ))}
       </nav>
-      <div className="inspector-body">
+      <div className="inspector-body min-h-0 flex-1 overflow-y-auto">
         {detailStatus && <p role="status" className="muted">{detailStatus}</p>}
         {tab === 'Specs' && <Specs entries={[
           ['MMSI', String(vessel.mmsi)], ['IMO', format(detail?.imo ?? vessel.imo)],
@@ -83,6 +111,15 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
           ['Port state', format(vessel.port_state)],
           ['Current port', format(vessel.current_port_id)],
         ]} />}
+        {tab === 'Specs' && detail && track.length > 0 && (
+          <Specs entries={[
+            ['Track window', 'Last 24 hours'],
+            ['AIS positions', String(track.length)],
+            ['Observed distance', track.length > 1 ? `${trackDistance(track).toFixed(1)} km` : '—'],
+            ['First position', formatTime(track[0][2])],
+            ['Latest position', formatTime(track[track.length - 1][2])],
+          ]} />
+        )}
         {tab === 'Port Calls' && detail && (
           detail.port_calls.length ? (
             <ul className="port-calls">
@@ -98,12 +135,19 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
         )}
         {tab === 'Emissions' && (
           <>
-            {estimate?.emissions_basis ? <Specs entries={[
-              ['Live TTW CO₂ (kg/h)', metric(estimate.live_ttw_kg_co2_hr)],
-              ['Live TTW CO₂ (g/nm)', metric(estimate.live_ttw_kg_co2_nm == null
-                ? null : estimate.live_ttw_kg_co2_nm * 1000)],
-              ['Basis', estimate.emissions_basis === 'MRV_CALIBRATED' ? 'MRV calibrated' : 'AIS physics'],
-            ]} /> : <p className="muted">No live TTW estimate available.</p>}
+            {estimate?.emissions_basis ? (
+              <>
+                <span className={`inline-block rounded-full px-2 py-0.5 font-mono text-[11px] ${
+                  estimate.emissions_basis === 'MRV_CALIBRATED'
+                    ? 'bg-emerald-400/15 text-emerald-300' : 'bg-sky-400/15 text-sky-300'}`}>
+                  {estimate.emissions_basis}
+                </span>
+                <Specs entries={[
+                  ['Live TTW CO₂ (kg CO₂/hr)', metric(estimate.live_ttw_kg_co2_hr)],
+                  ['Live TTW CO₂ (kg CO₂/nm)', metric(estimate.live_ttw_kg_co2_nm, 3)],
+                ]} />
+              </>
+            ) : <p className="muted">No live TTW estimate available.</p>}
             {annualReports.length > 0 && (
               <div className="emissions-history">
                 <table>
@@ -138,15 +182,6 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
               ))}
             </ul>
           ) : <p className="muted">No anomalies recorded.</p>
-        )}
-        {tab === 'Track Stats' && detail && (
-          track.length ? <Specs entries={[
-            ['Window', 'Last 24 hours'],
-            ['AIS positions', String(track.length)],
-            ['Observed distance', track.length > 1 ? `${trackDistance(track).toFixed(1)} km` : '—'],
-            ['First position', formatTime(track[0][2])],
-            ['Latest position', formatTime(track[track.length - 1][2])],
-          ]} /> : <p className="muted">No AIS track recorded in the last 24 hours.</p>
         )}
       </div>
     </aside>

@@ -15,5 +15,3 @@ function defaultWsUrl(): string {
 
 export const WS_URL = configured(env.VITE_WS_URL) || defaultWsUrl()
 export const R2_PUBLIC_URL = env.VITE_R2_PUBLIC_URL || ''
-export const CARTO_STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-  + (env.VITE_CARTO_API_KEY ? '?key=' + encodeURIComponent(env.VITE_CARTO_API_KEY) : '')
