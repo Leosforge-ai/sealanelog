@@ -141,7 +141,7 @@ async def vessel_detail(
         [
             point.longitude,
             point.latitude,
-            point.model_dump(mode="json", include={"ts"})["ts"],
+            point.ts.isoformat().replace("+00:00", "Z"),
             point.sog_knots,
         ]
         for point in store.track(mmsi)

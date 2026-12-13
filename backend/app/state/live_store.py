@@ -1,4 +1,8 @@
+from array import array
+from bisect import bisect_left
 from datetime import UTC, datetime, timedelta
+from math import isnan, nan
+from typing import NamedTuple
 
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
@@ -22,6 +26,68 @@ from app.schemas import (
 )
 
 TRACK_WINDOW = timedelta(hours=24)
+# A 24h track of every fix from every feed as pydantic objects (~2 KB each) reached 14 GB
+# RSS. Tracks keep one 32-byte point per vessel per interval, capped per vessel.
+TRACK_MIN_INTERVAL_US = 30_000_000
+TRACK_MAX_POINTS = 2880
+HYDRATE_CHUNK = 50_000
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_US = timedelta(microseconds=1)
+
+
+class TrackPoint(NamedTuple):
+    ts: datetime
+    longitude: float
+    latitude: float
+    sog_knots: float | None
+
+
+def _micros(ts: datetime) -> int:
+    return ((ts if ts.tzinfo else ts.replace(tzinfo=UTC)) - _EPOCH) // _US
+
+
+class _Track:
+    """Time-ordered, thinned fixes for one vessel, stored as packed machine arrays."""
+
+    __slots__ = ("ts", "lon", "lat", "sog")
+
+    def __init__(self) -> None:
+        self.ts = array("q")
+        self.lon = array("d")
+        self.lat = array("d")
+        self.sog = array("d")
+
+    def add(self, ts: int, lon: float, lat: float, sog: float | None) -> None:
+        times = self.ts
+        index = len(times) if not times or ts > times[-1] else bisect_left(times, ts)
+        if index and ts - times[index - 1] < TRACK_MIN_INTERVAL_US:
+            return
+        if index < len(times) and times[index] - ts < TRACK_MIN_INTERVAL_US:
+            return
+        for column, value in zip(
+            (times, self.lon, self.lat, self.sog), (ts, lon, lat, nan if sog is None else sog),
+            strict=True,
+        ):
+            column.insert(index, value)
+        if len(times) > TRACK_MAX_POINTS:
+            self.trim(len(times) - TRACK_MAX_POINTS)
+
+    def trim(self, count: int) -> None:
+        if count:
+            for column in (self.ts, self.lon, self.lat, self.sog):
+                del column[:count]
+
+    def points(self, cutoff: int) -> list[TrackPoint]:
+        start = bisect_left(self.ts, cutoff)
+        return [
+            TrackPoint(
+                _EPOCH + self.ts[i] * _US,
+                self.lon[i],
+                self.lat[i],
+                None if isnan(self.sog[i]) else self.sog[i],
+            )
+            for i in range(start, len(self.ts))
+        ]
 
 
 class LiveStore:
@@ -35,7 +101,7 @@ class LiveStore:
         self.vessels: dict[int, VesselStatic] = {}
         self.mrv_types: dict[int, str] = {}
         self.mrv_intensities: dict[int, VesselEmissionsMRV] = {}
-        self.tracks: dict[int, dict[tuple[datetime, str], AISPosition]] = {}
+        self.tracks: dict[int, _Track] = {}
         self.navigation: dict[int, tuple[str | None, str | None]] = {}
         self.active_feeds: set[str] = set()
         self._next_prune = datetime.min.replace(tzinfo=UTC)
@@ -56,9 +122,7 @@ class LiveStore:
             static = VesselStatic.model_validate(row)
             self.vessels[static.mmsi] = static
         cutoff = datetime.now(UTC) - TRACK_WINDOW
-        for row in read_rows(db, "SELECT * FROM ais_positions WHERE ts >= ?", [cutoff]):
-            position = AISPosition.model_validate(row)
-            self.tracks.setdefault(position.mmsi, {})[(position.ts, position.source)] = position
+        last_eta = self._hydrate_tracks(cutoff)
         self.port_calls = PortCallDetector(
             (Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")),
             latest=self.latest.values(),
@@ -75,10 +139,9 @@ class LiveStore:
             self.latest[mmsi] = track.latest
             if track.latest != saved:
                 self.writer.snapshot(track.latest)
-            last_fix = self.tracks.get(mmsi, {}).get((saved.ts, saved.source))
-            eta = (
-                last_fix.eta_raw if last_fix and last_fix.destination == saved.destination else None
-            )
+            fix = last_eta.get((mmsi, saved.source))
+            matches = fix and fix[0] == _micros(saved.ts) and fix[1] == saved.destination
+            eta = fix[2] if matches else None
             if saved.destination is not None or eta is not None:
                 self.navigation[mmsi] = (saved.destination, eta)
             if mmsi not in self.vessels:
@@ -101,6 +164,31 @@ class LiveStore:
                 if snapshot != track.latest:
                     track.latest = self.latest[mmsi] = snapshot
                     self.writer.snapshot(snapshot)
+
+    def _hydrate_tracks(
+        self, cutoff: datetime,
+    ) -> dict[tuple[int, str], tuple[int, str | None, str]]:
+        """Stream the last 24h of fixes into thinned tracks without materializing them.
+
+        Returns the newest fix carrying an ETA per (mmsi, source) for navigation hydration.
+        """
+        last_eta: dict[tuple[int, str], tuple[int, str | None, str]] = {}
+        cutoff_us = _micros(cutoff)
+        with self.writer.db.cursor() as reader:
+            reader.execute(
+                """SELECT mmsi, ts, longitude, latitude, sog_knots, source, destination, eta_raw
+                   FROM ais_positions WHERE ts >= ? ORDER BY mmsi, ts""",
+                [cutoff],
+            )
+            while rows := reader.fetchmany(HYDRATE_CHUNK):
+                for mmsi, ts, lon, lat, sog, source, destination, eta in rows:
+                    ts_us = _micros(ts)
+                    if ts_us < cutoff_us:
+                        continue
+                    self.tracks.setdefault(mmsi, _Track()).add(ts_us, lon, lat, sog)
+                    if eta is not None:
+                        last_eta[(mmsi, source)] = (ts_us, destination, eta)
+        return last_eta
 
     def _recognize(self, vessel: VesselStatic, *, reclassify: bool = False) -> VesselStatic:
         mrv_type = self.mrv_types.get(vessel.imo)
@@ -191,16 +279,16 @@ class LiveStore:
         self._track_time = now
         cutoff = now - TRACK_WINDOW
         if now >= self._next_prune:
+            cutoff_us = _micros(cutoff)
             for mmsi, track in list(self.tracks.items()):
-                recent = {key: point for key, point in track.items() if point.ts >= cutoff}
-                if recent:
-                    self.tracks[mmsi] = recent
-                else:
+                track.trim(bisect_left(track.ts, cutoff_us))
+                if not track.ts:
                     del self.tracks[mmsi]
             self._next_prune = now + timedelta(minutes=1)
         if position.ts >= cutoff:
-            track = self.tracks.setdefault(position.mmsi, {})
-            track.setdefault((position.ts, position.source), position)
+            self.tracks.setdefault(position.mmsi, _Track()).add(
+                _micros(position.ts), position.longitude, position.latitude, position.sog_knots,
+            )
         self.writer.position(position)
 
     def vessel(self, info: VesselStatic, destination: str | None, eta: str | None) -> None:
@@ -248,8 +336,7 @@ class LiveStore:
                 track.open_call = track.open_call.model_copy(update={"imo": vessel.imo})
                 self.writer.call(track.open_call)
 
-    def track(self, mmsi: int) -> list[AISPosition]:
+    def track(self, mmsi: int) -> list[TrackPoint]:
         now = self._track_time if self.historical else datetime.now(UTC)
-        cutoff = now - TRACK_WINDOW
-        points = self.tracks.get(mmsi, {}).values()
-        return sorted((point for point in points if point.ts >= cutoff), key=lambda point: point.ts)
+        track = self.tracks.get(mmsi)
+        return track.points(_micros(now - TRACK_WINDOW)) if track else []

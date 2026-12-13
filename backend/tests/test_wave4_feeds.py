@@ -537,3 +537,140 @@ def test_configure_logging_reenables_warnings_and_mutes_noisy_loggers(tmp_path):
                 handler.close()
         root.handlers[:] = saved[0]
         root.setLevel(saved[1])
+
+
+class _NullWriter:
+    """Discards writes so only LiveStore's own retained state is measured."""
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+def test_barentswatch_stream_keeps_bounded_memory(settings, monkeypatch):
+    import tracemalloc
+    from datetime import UTC, datetime, timedelta
+
+    from app.state import live_store
+    from app.state.live_store import LiveStore
+
+    vessels, fixes = 100, 150
+    now = datetime.now(UTC)
+    step = timedelta(seconds=10)
+    done = None
+
+    def line(vessel, fix):
+        ts = now - (fixes - fix) * step
+        row = ROW | {
+            "mmsi": 257_000_000 + vessel,
+            "msgtime": ts.isoformat().replace("+00:00", "Z"),
+            "latitude": 60 + vessel / 1000,
+            "longitude": 5 + fix / 1000,
+            "navigationalStatus": 0,
+        }
+        return json.dumps(row).encode() + b"\n"
+
+    class Feed(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for fix in range(fixes):
+                yield b"".join(line(vessel, fix) for vessel in range(vessels))
+                await asyncio.sleep(0)
+            done.set()
+            await asyncio.Event().wait()
+
+    def respond(request):
+        if request.url.path == "/connect/token":
+            return httpx.Response(200, json={"access_token": "fixture-token", "expires_in": 300})
+        if request.url.path == "/v1/latest/combined":
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, stream=Feed())
+
+    store = LiveStore(_NullWriter())
+
+    async def main():
+        nonlocal done
+        done = asyncio.Event()
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
+        task = asyncio.create_task(barentswatch.run(store, settings))
+        try:
+            await asyncio.wait_for(done.wait(), 120)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        asyncio.run(main())
+        peak = tracemalloc.get_traced_memory()[1] - before
+    finally:
+        tracemalloc.stop()
+
+    assert len(store.latest) == vessels
+    kept = -(-fixes * 10_000_000 // live_store.TRACK_MIN_INTERVAL_US)
+    assert all(len(track.ts) == kept for track in store.tracks.values())
+    assert all(len(store.track(mmsi)) == kept for mmsi in store.tracks)
+    # 15k fixes kept as pydantic objects cost ~30 MB; thinned packed tracks stay far below.
+    assert peak < 5_000_000, peak
+
+
+def test_hydrate_streams_positions_into_thinned_tracks(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.writer import BatchWriter
+    from app.schemas import AISPosition, VesselLatestState
+    from app.state import live_store
+    from app.state.live_store import LiveStore
+
+    monkeypatch.setattr(live_store, "HYDRATE_CHUNK", 7)
+    now = datetime.now(UTC).replace(microsecond=0)
+    writer = BatchWriter.open(Settings(_env_file=None, duckdb_path=tmp_path / "test.duckdb"))
+    try:
+        for vessel in range(3):
+            for fix in range(60):
+                last = fix == 59
+                position = AISPosition(
+                    mmsi=257_000_001 + vessel, ts=now - timedelta(seconds=10 * (59 - fix)),
+                    latitude=60, longitude=5 + fix / 100, sog_knots=None if fix == 0 else 5,
+                    destination="BERGEN" if last else None,
+                    eta_raw="12-14 08:00" if last else None, source="barentswatch",
+                )
+                writer.position(position)
+                if last:
+                    writer.snapshot(VesselLatestState.model_validate(
+                        position.model_dump(exclude={"eta_raw"})
+                    ))
+        asyncio.run(writer._flush())
+        store = LiveStore(writer)
+        store.hydrate()
+        assert len(store.tracks) == 3
+        for mmsi in (257_000_001, 257_000_002, 257_000_003):
+            points = store.track(mmsi)
+            assert len(points) == 20
+            assert points[0].sog_knots is None and points[1].sog_knots == 5
+            assert [p.ts for p in points] == sorted(p.ts for p in points)
+            assert points[0].ts == now - timedelta(seconds=590)
+            assert store.navigation[mmsi] == ("BERGEN", "12-14 08:00")
+    finally:
+        writer.db.close()
+
+
+def test_track_caps_points_per_vessel(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.schemas import AISPosition
+    from app.state import live_store
+    from app.state.live_store import LiveStore
+
+    monkeypatch.setattr(live_store, "TRACK_MAX_POINTS", 10)
+    store = LiveStore(_NullWriter())
+    now = datetime.now(UTC)
+    for minute in range(40, 0, -1):
+        store.position(AISPosition(
+            mmsi=257_000_001, ts=now - timedelta(minutes=minute),
+            latitude=60, longitude=5, source="barentswatch",
+        ))
+    points = store.track(257_000_001)
+    assert len(points) == 10
+    assert [p.ts for p in points] == sorted(p.ts for p in points)
