@@ -1,0 +1,324 @@
+import math
+import random
+from datetime import datetime, timedelta
+
+import duckdb
+import pytest
+
+from app.db.connection import migrate
+from app.db.drift_pipeline import DriftPipeline, report
+from app.db.writer import BatchWriter
+from app.engines.drift import DriftConfig
+
+T0 = datetime(2026, 12, 10, 18, 0)
+LAT, LON = 60.0, 24.0
+M_PER_DEG = 111_195.0
+MMSI = 230000001
+
+
+def offset(north_m: float, east_m: float, lat=LAT, lon=LON) -> tuple[float, float]:
+    return lat + north_m / M_PER_DEG, lon + east_m / (M_PER_DEG * math.cos(math.radians(lat)))
+
+
+def ping(t, north=0.0, east=0.0, sog=0.1, **extra):
+    latitude, longitude = offset(north, east)
+    return {"ts": T0 + timedelta(seconds=t), "latitude": latitude, "longitude": longitude,
+            "sog_knots": sog, **extra}  # fmt: skip
+
+
+def jitter(rng, radius):
+    angle = rng.uniform(0, 2 * math.pi)
+    distance = radius * math.sqrt(rng.random())
+    return distance * math.cos(angle), distance * math.sin(angle)
+
+
+def still(rng, start_s, end_s, step=60, radius=15.0, sog=0.1, centre=(0.0, 0.0)):
+    return [
+        ping(t, centre[0] + (j := jitter(rng, radius))[0], centre[1] + j[1], sog)
+        for t in range(start_s, end_s, step)
+    ]
+
+
+def sail(start_s, end_s, step=30, knots=8.0, north0=0.0):
+    speed = knots * 0.514444
+    return [
+        ping(t, north0 + (t - start_s) * speed, 0.0, knots) for t in range(start_s, end_s, step)
+    ]
+
+
+@pytest.fixture
+def writer():
+    db = duckdb.connect(":memory:")
+    migrate(db)
+    yield BatchWriter(db)
+    db.close()
+
+
+def load(writer, pings, mmsi=MMSI, *, length=None, ship_type=None):
+    writer.db.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, cog_deg, "
+        "heading_deg, nav_status, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (mmsi, p["ts"], p["latitude"], p["longitude"], p["sog_knots"], p.get("cog"),
+             None, p.get("nav"), p.get("source", "digitraffic"))
+            for p in pings
+        ],
+    )  # fmt: skip
+    if length or ship_type:
+        writer.db.execute(
+            "INSERT OR REPLACE INTO vessels (mmsi, length_m, ais_ship_type) VALUES (?, ?, ?)",
+            [mmsi, length, ship_type],
+        )
+
+
+def pipeline(writer, **config):
+    return DriftPipeline(writer, DriftConfig(heartbeat_s=0, **config))
+
+
+def run(writer, hours, *, window=24, rewind=False, start=T0, **config):
+    return pipeline(writer, **config).run(
+        start, start + timedelta(hours=hours), window=timedelta(hours=window), rewind=rewind
+    )
+
+
+def silver(writer, mmsi=MMSI):
+    return writer.db.execute(
+        "SELECT * FROM silver_ais_positions WHERE mmsi = ? ORDER BY ts", [mmsi]
+    ).fetchall()
+
+
+def gold(writer, mmsi=MMSI):
+    return writer.db.execute(
+        "SELECT * FROM gold_stationary_stays WHERE mmsi = ? ORDER BY entered_at", [mmsi]
+    ).fetchall()
+
+
+def kinds(writer, mmsi=MMSI):
+    return [row[9] for row in silver(writer, mmsi) if row[9] != "underway"]
+
+
+def leave(start_s, n=4):
+    """Sail away so the preceding stay is closed by data rather than left open."""
+    return sail(start_s, start_s + n * 30, north0=400.0)
+
+
+def test_berth_jitter_collapses_to_arrival_departure(writer):
+    pings = still(random.Random(1), 0, 6 * 3600, radius=25.0)
+    load(writer, pings + leave(6 * 3600), length=180, ship_type=70)
+    run(writer, 7)
+    assert kinds(writer) == ["arrival", "departure"]
+    first, last = (row for row in silver(writer) if row[9] != "underway")
+    assert first[1] == pings[0]["ts"] and last[1] == pings[-1]["ts"]
+    assert first[11] == last[11] == len(pings)
+    assert first[15] == "berth" and first[14] <= 50
+    assert abs(first[12] - LAT) < 1e-3
+    (stay,) = gold(writer)
+    assert stay[0:3] == (MMSI, pings[0]["ts"], pings[-1]["ts"])
+    assert stay[3] == (len(pings) - 1) * 60
+    assert stay[7] == len(pings) and stay[8] == "berth" and stay[9] is False
+    assert stay[10:] == (None, None, None)
+
+
+def test_anchor_swing_is_anchorage(writer):
+    pings = [
+        ping(t, 220 * math.cos(t / 5400), 220 * math.sin(t / 5400), sog=0.3)
+        for t in range(0, 8 * 3600, 60)
+    ]
+    load(writer, pings + leave(8 * 3600, 4), length=150, ship_type=70)
+    run(writer, 9)
+    assert kinds(writer) == ["arrival", "departure"]
+    (stay,) = gold(writer)
+    assert stay[8] == "anchorage" and 150 < stay[6] <= 450
+
+
+def test_anchor_dragging_breaks_the_stop(writer):
+    # 0.4 kn steady drift: each ping moves ~12 m, yet the vessel leaves its radius.
+    pings = [ping(t, t * 0.4 * 0.514444, 0.0, sog=0.3) for t in range(0, 8 * 3600, 60)]
+    load(writer, pings)
+    run(writer, 9)
+    stays = gold(writer)
+    assert len(stays) > 1
+    assert all(stay[6] <= 350 for stay in stays)
+    assert all(stay[3] < 3 * 3600 for stay in stays)
+    rows = silver(writer)
+    assert rows[0][1] == pings[0]["ts"]
+    path = sum(abs(b[2] - a[2]) for a, b in zip(rows, rows[1:], strict=False)) * M_PER_DEG
+    assert path > 0.9 * (pings[-1]["latitude"] - LAT) * M_PER_DEG
+
+
+def test_single_ping_teleport_does_not_split_stay(writer):
+    pings = still(random.Random(2), 0, 4 * 3600)
+    bad = ping(7200, 25_000.0, 0.0)
+    pings[120] = bad
+    load(writer, pings + leave(4 * 3600))
+    stats = run(writer, 5)
+    assert stats.glitches == 1
+    assert len(gold(writer)) == 1
+    assert all(row[1] != bad["ts"] for row in silver(writer))
+    assert kinds(writer) == ["arrival", "departure"]
+
+
+def test_stuck_zero_sog_while_moving_is_not_collapsed(writer):
+    fast = [ping(t, t * 3.0, 0.0, sog=0.0) for t in range(0, 3600, 30)]  # ~5.8 kn
+    slow = [ping(t, t * 0.8, 0.0, sog=0.0) for t in range(0, 3600, 30)]  # ~1.6 kn
+    fast.append(ping(3600, 20_000.0, 0.0, sog=8.0))  # a candidate stay stays pending until
+    slow.append(ping(3600, 20_000.0, 0.0, sog=8.0))  # a later ping resolves it
+    load(writer, fast)
+    load(writer, slow, mmsi=MMSI + 1)
+    run(writer, 2)
+    for mmsi, pings in ((MMSI, fast), (MMSI + 1, slow)):
+        assert gold(writer, mmsi) == []
+        assert len(silver(writer, mmsi)) == len(pings)
+
+
+def test_unavailable_sog_stationary_collapses_and_moving_does_not(writer):
+    load(writer, still(random.Random(3), 0, 3 * 3600, sog=102.3) + leave(3 * 3600))
+    load(writer, [ping(t, t * 3.0, 0.0, sog=102.3) for t in range(0, 3600, 30)], mmsi=MMSI + 1)
+    run(writer, 4)
+    assert kinds(writer) == ["arrival", "departure"]
+    assert gold(writer, MMSI + 1) == []
+
+
+def test_brief_slow_pass_is_not_collapsed(writer):
+    pings = sail(0, 1800, north0=-14_000) + still(random.Random(4), 1800, 1800 + 8 * 60, step=30)
+    pings += sail(1800 + 8 * 60, 3600, north0=0.0)
+    load(writer, pings)
+    run(writer, 2)
+    assert gold(writer) == []
+    assert len(silver(writer)) == len(pings)
+
+
+def test_service_vessels_use_tight_radius(writer):
+    swing = [ping(t, 100 * math.cos(t / 1800), 100 * math.sin(t / 1800), sog=0.2)
+             for t in range(0, 3 * 3600, 60)]  # fmt: skip
+    load(writer, swing, mmsi=MMSI, ship_type=52, length=30)  # tug
+    load(writer, swing + leave(3 * 3600), mmsi=MMSI + 1, ship_type=70, length=30)  # cargo
+    load(writer, still(random.Random(5), 0, 3 * 3600, radius=10.0) + leave(3 * 3600),
+         mmsi=MMSI + 2, ship_type=31)  # fmt: skip
+    run(writer, 4)
+    tug_stays = gold(writer, MMSI)
+    assert all(stay[8] == "berth" and stay[6] <= 25 for stay in tug_stays)
+    assert all(stay[3] < 1800 for stay in tug_stays)  # never one long collapsed stay
+    (cargo_stay,) = gold(writer, MMSI + 1)
+    assert cargo_stay[8] == "anchorage" and cargo_stay[3] == 3 * 3600 - 60
+    assert len(silver(writer, MMSI)) > 3 * len(silver(writer, MMSI + 1))
+    # a tug holding station within 25 m is a berth stay
+    (tug_stay,) = gold(writer, MMSI + 2)
+    assert tug_stay[8] == "berth"
+
+
+def test_midnight_batch_carry_over_gives_one_stay(writer):
+    start = datetime(2026, 12, 10, 21, 0)
+    rng = random.Random(6)
+    pings = [dict(p, ts=p["ts"] - T0 + start) for p in still(rng, 0, 6 * 3600)]
+    tail = [dict(p, ts=p["ts"] - T0 + start) for p in leave(6 * 3600)]
+    load(writer, pings + tail, length=200, ship_type=70)
+    stats = run(writer, 7, window=3, start=start)
+    assert stats.windows == 3  # 21-00, 00-03 and 03-04 UTC: the stay spans midnight
+    (stay,) = gold(writer)
+    assert stay[1] == pings[0]["ts"] and stay[2] == pings[-1]["ts"] and stay[9] is False
+    assert kinds(writer) == ["arrival", "departure"]
+    assert all(row[11] == len(pings) for row in silver(writer) if row[9] != "underway")
+    # identical to a single-window run
+    split_silver, split_gold = silver(writer), gold(writer)
+    other = duckdb.connect(":memory:")
+    migrate(other)
+    fresh = BatchWriter(other)
+    load(fresh, pings + tail, length=200, ship_type=70)
+    run(fresh, 7, window=24, start=start)
+    assert silver(fresh) == split_silver and gold(fresh) == split_gold
+    other.close()
+
+
+def test_open_stay_is_carried_then_closed_without_duplicates(writer):
+    pings = still(random.Random(7), 0, 5 * 3600) + sail(5 * 3600, 6 * 3600)
+    load(writer, pings, length=100, ship_type=70)
+    first = run(writer, 3)
+    (open_stay,) = gold(writer)
+    assert open_stay[9] is True and open_stay[2] <= T0 + timedelta(hours=3)
+    assert kinds(writer) == ["arrival"]
+    assert first.windows == 1
+    pipeline(writer).run(window=timedelta(hours=24), end=T0 + timedelta(hours=7))
+    (closed,) = gold(writer)
+    assert closed[9] is False and closed[1] == open_stay[1]
+    assert kinds(writer).count("arrival") == 1 and kinds(writer).count("departure") == 1
+
+
+def test_rerun_is_idempotent(writer):
+    rng = random.Random(8)
+    pings = (
+        still(rng, 0, 4 * 3600) + sail(4 * 3600, 5 * 3600 + 600, north0=0.0)
+        + still(rng, 5 * 3600 + 700, 9 * 3600, centre=(20_000.0, 0.0), radius=30.0)
+        + sail(9 * 3600, 9 * 3600 + 120, north0=20_500.0)
+    )  # fmt: skip
+    load(writer, pings, length=120, ship_type=70)
+    run(writer, 10, window=3)
+    before = (silver(writer), gold(writer))
+    marks = writer.db.execute("SELECT * FROM silver_checkpoints ORDER BY as_of").fetchall()
+    run(writer, 10, window=3)
+    assert (silver(writer), gold(writer)) == before
+    assert writer.db.execute("SELECT * FROM silver_checkpoints ORDER BY as_of").fetchall() == marks
+    # recomputing from the middle gives the same output too
+    pipeline(writer).run(
+        T0 + timedelta(hours=3), T0 + timedelta(hours=10), window=timedelta(hours=3)
+    )
+    assert (silver(writer), gold(writer)) == before
+    keys = writer.db.execute(
+        "SELECT count(*) - count(DISTINCT (mmsi, ts)) FROM silver_ais_positions"
+    ).fetchone()
+    assert keys == (0,)
+    assert len(gold(writer)) == 2
+
+
+def test_earlier_window_rerun_requires_rewind(writer):
+    load(writer, still(random.Random(9), 0, 4 * 3600))
+    run(writer, 8, window=4)
+    with pytest.raises(ValueError, match="rewind"):
+        run(writer, 4, window=4)
+    run(writer, 4, window=4, rewind=True)
+    assert writer.db.execute("SELECT max(as_of) FROM silver_checkpoints").fetchone()[0] == (
+        T0 + timedelta(hours=4)
+    )
+
+
+def test_heartbeat_keeps_presence_pings(writer):
+    load(writer, still(random.Random(10), 0, 8 * 3600) + leave(8 * 3600))
+    DriftPipeline(writer, DriftConfig(heartbeat_s=3600)).run(
+        T0, T0 + timedelta(hours=9), window=timedelta(hours=24)
+    )
+    assert kinds(writer) == ["arrival"] + ["heartbeat"] * 7 + ["departure"]
+    assert {row[11] for row in silver(writer) if row[9] != "underway"} == {480}
+
+
+def test_long_gap_ends_stay_at_last_ping(writer):
+    rng = random.Random(11)
+    load(writer, still(rng, 0, 3600) + still(rng, 20 * 3600, 21 * 3600))
+    run(writer, 22, window=6)
+    stays = gold(writer)
+    assert [stay[9] for stay in stays] == [False, True]  # the second is still at its berth
+
+
+def test_sentinel_and_duplicate_source_rows_are_cleaned(writer):
+    pings = still(random.Random(12), 0, 3600)
+    load(writer, pings + [dict(pings[5], source="barentswatch"), dict(ping(90), latitude=91.0)])
+    stats = run(writer, 2)
+    assert stats.bronze_rows == len(pings)
+    assert len(gold(writer)) == 1
+
+
+def test_report_counts_reduction(writer):
+    load(writer, still(random.Random(13), 0, 3 * 3600) + leave(3 * 3600))
+    stats = run(writer, 4)
+    summary = report(writer.db, stats.start, stats.end, "ais_positions")
+    assert summary["bronze_rows"] == 184 and summary["silver_rows"] == 6
+    assert summary["reduction_pct"] == 96.74
+    assert summary["stays"][0][0] == "berth"
+
+
+def test_radius_rules():
+    config = DriftConfig()
+    assert config.radius_m(None, 70) == (350.0, False)
+    assert config.radius_m(30, 70) == (150.0, False)
+    assert config.radius_m(200, 70) == (600.0, False)
+    assert config.radius_m(900, 70) == (1500.0, False)
+    assert config.radius_m(200, 52) == (25.0, True)

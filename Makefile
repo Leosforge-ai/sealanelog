@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: dev seed-ports import-mrv flush-lake replay smoke-live test deploy-pages
+.PHONY: dev seed-ports import-mrv flush-lake clean-drift replay smoke-live test deploy-pages
 
 SPEED ?= 60
 export SPEED
@@ -25,6 +25,10 @@ import-mrv:
 
 flush-lake:
 	cd backend && uv run python -m app.db.lake_flusher
+
+# Silver/Gold stationary-drift tables; pass DRIFT_ARGS='--database copy.duckdb --start ...'.
+clean-drift:
+	cd backend && uv run python -m app.db.drift_pipeline $(DRIFT_ARGS)
 
 replay:
 	@test -n "$$REPLAY_FILE" || { echo "Set REPLAY_FILE to a DMA CSV or NOAA GeoParquet."; exit 2; }; \
