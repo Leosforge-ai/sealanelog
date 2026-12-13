@@ -6,7 +6,7 @@ import logging
 from time import monotonic
 
 import httpx
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from app.config import Settings
 from app.schemas import AISPosition, VesselStatic
@@ -46,7 +46,11 @@ class TokenCache:
                 },
             )
             response.raise_for_status()
-            token = TokenResponse.model_validate_json(response.content)
+            try:
+                token = TokenResponse.model_validate_json(response.content)
+            except ValidationError:
+                # Pydantic errors echo the input, which here may contain the access token.
+                raise ValueError("Invalid BarentsWatch token response") from None
             self.token = token.access_token.get_secret_value()
             self.refresh_at = now + token.expires_in - min(60, token.expires_in / 5)
         return {"Authorization": f"Bearer {self.token}"}
@@ -106,51 +110,59 @@ async def run(store: LiveStore, settings: Settings) -> None:
     base = settings.barentswatch_api_base.rstrip("/")
     bootstrap = True
     backoff = 1
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=90), trust_env=False) as client:
-        auth = TokenCache(client, settings)
-        while True:
-            try:
-                if bootstrap:
-                    response = await client.get(
-                        f"{base}/v1/latest/combined", params=MODEL, headers=await auth.headers()
-                    )
-                    response.raise_for_status()
-                    rows = response.json()
-                    if not isinstance(rows, list):
-                        raise ValueError("Expected a snapshot array")
-                    for row in rows:
-                        _accept(store, row)
-                    bootstrap = False
-
-                headers = await auth.headers()
-                refresh = asyncio.timeout(max(0, auth.refresh_at - monotonic()))
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=90), trust_env=False) as client:
+            auth = TokenCache(client, settings)
+            while True:
                 try:
-                    async with refresh, client.stream(
-                        "GET", f"{base}/v1/combined", params=MODEL, headers=headers
-                    ) as stream:
-                        stream.raise_for_status()
-                        async for line in stream.aiter_lines():
-                            if not line.strip():
-                                continue
-                            try:
-                                row = json.loads(line)
-                            except ValueError:
-                                logger.warning("BarentsWatch dead letter: invalid JSON")
-                                continue
-                            if _accept(store, row):
-                                backoff = 1
-                except TimeoutError:
-                    if refresh.expired():
-                        continue
-                    raise
-                logger.warning("BarentsWatch stream ended, retrying")
-            except httpx.HTTPStatusError as exc:
-                if exc.response.status_code == 401:
-                    auth.refresh_at = 0
-                logger.warning("BarentsWatch HTTP %d, retrying", exc.response.status_code)
-            except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as exc:
-                logger.warning("BarentsWatch disconnected (%s), retrying", type(exc).__name__)
-            finally:
+                    if bootstrap:
+                        response = await client.get(
+                            f"{base}/v1/latest/combined", params=MODEL, headers=await auth.headers()
+                        )
+                        response.raise_for_status()
+                        rows = response.json()
+                        if not isinstance(rows, list):
+                            raise ValueError("Expected a snapshot array")
+                        for row in rows:
+                            _accept(store, row)
+                        bootstrap = False
+
+                    headers = await auth.headers()
+                    refresh = asyncio.timeout(max(0, auth.refresh_at - monotonic()))
+                    try:
+                        async with refresh, client.stream(
+                            "GET", f"{base}/v1/combined", params=MODEL, headers=headers
+                        ) as stream:
+                            stream.raise_for_status()
+                            async for line in stream.aiter_lines():
+                                if not line.strip():
+                                    continue
+                                try:
+                                    row = json.loads(line)
+                                except ValueError:
+                                    logger.warning("BarentsWatch dead letter: invalid JSON")
+                                    continue
+                                if _accept(store, row):
+                                    backoff = 1
+                    except TimeoutError:
+                        if refresh.expired():
+                            continue
+                        raise
+                    logger.warning("BarentsWatch stream ended, retrying")
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code == 401:
+                        auth.refresh_at = 0
+                    logger.warning(
+                        "BarentsWatch HTTP %d, retrying in %ds",
+                        exc.response.status_code, backoff, exc_info=True,
+                    )
+                except Exception as exc:  # noqa: BLE001 - CancelledError is a BaseException
+                    logger.warning(
+                        "BarentsWatch failed (%s), retrying in %ds",
+                        type(exc).__name__, backoff, exc_info=True,
+                    )
                 store.active_feeds.discard(SOURCE)
-            await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 60)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)
+    finally:
+        store.active_feeds.discard(SOURCE)

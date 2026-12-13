@@ -13,6 +13,7 @@ from pydantic import SecretStr, ValidationError
 from app.config import Settings
 from app.ingestion import barentswatch, openwaters
 from app.ingestion.source_licenses import COMMERCIAL_SAFE_SOURCES
+from app.ingestion.supervisor import supervise
 
 ROW = {
     "mmsi": 257011940,
@@ -288,3 +289,251 @@ def test_r2_probe_cleanup_after_success_or_partial_write(smoke_module, monkeypat
     if not fail_copy:
         writer.db.execute.assert_called_with("SELECT probe FROM read_parquet(?)", [uri])
     writer.db.close.assert_called_once()
+
+
+def _barentswatch_transport(stream_started=None):
+    class Idle(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            if stream_started:
+                stream_started.set()
+            await asyncio.Event().wait()
+            yield b""
+
+    def respond(request):
+        if request.url.path == "/connect/token":
+            return httpx.Response(200, json={"access_token": "fixture-token", "expires_in": 300})
+        if request.url.path == "/v1/latest/combined":
+            return httpx.Response(200, json=[ROW])
+        return httpx.Response(200, stream=Idle())
+
+    return httpx.MockTransport(respond)
+
+
+@pytest.mark.parametrize("error", [RuntimeError, OSError, AttributeError, MemoryError])
+def test_barentswatch_logs_backs_off_and_recovers_from_any_exception(
+    settings, monkeypatch, caplog, error,
+):
+    delays = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        delays.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr(barentswatch.asyncio, "sleep", sleep)
+    active = set()
+    store = Mock(active_feeds=active)
+    store.vessel.side_effect = [error("fixture-boom"), None]
+
+    async def probe():
+        up = asyncio.Event()
+        client = httpx.AsyncClient(transport=_barentswatch_transport(up))
+        monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
+        task = asyncio.create_task(barentswatch.run(store, settings))
+        try:
+            async with asyncio.timeout(4):
+                await up.wait()
+            assert not task.done()
+            assert active == {"barentswatch"}
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert not active
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(probe())
+    assert delays == [1]
+    (record,) = [r for r in caplog.records if "BarentsWatch failed" in r.getMessage()]
+    assert error.__name__ in record.getMessage()
+    assert record.exc_info and record.exc_info[0] is error
+    assert "fixture-token" not in caplog.text
+    assert store.position.call_count == 1
+
+
+def test_barentswatch_backoff_grows_and_is_capped(settings, monkeypatch):
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(delays) == 9:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(barentswatch.asyncio, "sleep", sleep)
+    store = Mock(active_feeds=set())
+    store.vessel.side_effect = RuntimeError("fixture-boom")
+    client = httpx.AsyncClient(transport=_barentswatch_transport())
+    monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(barentswatch.run(store, settings))
+    assert delays == [1, 2, 4, 8, 16, 32, 60, 60, 60]
+
+
+def test_barentswatch_cancellation_is_not_swallowed(settings, monkeypatch):
+    async def probe():
+        up = asyncio.Event()
+        client = httpx.AsyncClient(transport=_barentswatch_transport(up))
+        monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
+        active = set()
+        task = asyncio.create_task(barentswatch.run(Mock(active_feeds=active), settings))
+        await asyncio.wait_for(up.wait(), 4)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+        assert not active
+
+    asyncio.run(probe())
+
+
+@pytest.mark.parametrize("signal", [SystemExit, KeyboardInterrupt])
+def test_barentswatch_lets_process_exit_signals_through(settings, monkeypatch, signal):
+    store = Mock(active_feeds=set())
+    store.vessel.side_effect = signal
+    client = httpx.AsyncClient(transport=_barentswatch_transport())
+    monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
+    with pytest.raises(signal):
+        asyncio.run(barentswatch.run(store, settings))
+
+
+def test_barentswatch_token_validation_errors_do_not_echo_the_token(settings, caplog):
+    def respond(request):
+        return httpx.Response(200, json={"access_token": "fixture-leaky-token"})
+
+    async def probe():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with pytest.raises(ValueError) as caught:
+                await barentswatch.TokenCache(client, settings).headers()
+        return caught.value
+
+    error = asyncio.run(probe())
+    assert "fixture-leaky-token" not in repr(error)
+    assert error.__cause__ is None and error.__suppress_context__
+
+
+def test_supervisor_restarts_crashed_feed_with_exponential_backoff(caplog):
+    delays = []
+    runs = []
+
+    async def sleep(delay):
+        delays.append(delay)
+
+    async def feed():
+        runs.append(1)
+        if len(runs) <= 4:
+            raise [RuntimeError, OSError, AttributeError, MemoryError][len(runs) - 1]("boom")
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(supervise("fixture", feed, sleep=sleep))
+    assert len(runs) == 5
+    assert delays == [1, 2, 4, 8]
+    assert caplog.text.count("Feed fixture crashed") == 4
+    assert all(r.exc_info for r in caplog.records)
+
+
+def test_supervisor_caps_backoff_and_resets_after_stable_run():
+    delays = []
+    outcomes = iter([("crash", 0)] * 6 + [("crash", 100)] + [("crash", 0)] * 2 + [("done", 0)])
+    now = 0
+
+    async def sleep(delay):
+        delays.append(delay)
+
+    def clock():
+        return now
+
+    async def feed():
+        nonlocal now
+        kind, lifetime = next(outcomes)
+        now += lifetime
+        if kind == "crash":
+            raise RuntimeError("boom")
+
+    asyncio.run(
+        supervise("fixture", feed, max_backoff=20, stable_after=60, sleep=sleep, clock=clock)
+    )
+    assert delays == [1, 2, 4, 8, 16, 20, 1, 2, 4]
+
+
+def test_supervisor_returns_on_clean_exit_and_propagates_cancellation():
+    calls = []
+
+    async def finished():
+        calls.append(1)
+
+    asyncio.run(supervise("fixture", finished))
+    assert calls == [1]
+
+    async def probe():
+        up = asyncio.Event()
+
+        async def forever():
+            up.set()
+            await asyncio.Event().wait()
+
+        task = asyncio.create_task(supervise("fixture", forever))
+        await up.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(probe())
+
+
+def test_app_restarts_a_crashed_feed(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    attempts = []
+
+    async def flaky(store, settings):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("fixture crash")
+        store.active_feeds.add("barentswatch")
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("app.main.barentswatch.run", flaky)
+    app = create_app(Settings(
+        _env_file=None, duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False,
+    ))
+    with TestClient(app) as client:
+        async def restarted():
+            async with asyncio.timeout(10):
+                while "barentswatch" not in app.state.store.active_feeds:
+                    await asyncio.sleep(0.05)
+
+        client.portal.call(restarted)
+    assert len(attempts) == 2
+
+
+def test_configure_logging_reenables_warnings_and_mutes_noisy_loggers(tmp_path):
+    from app.logging_config import configure_logging
+
+    log = tmp_path / "logs" / "app.log"
+    settings = Settings(_env_file=None, log_file=log)
+    root = logging.getLogger()
+    saved = (root.handlers[:], root.level)
+    logging.disable(logging.CRITICAL)
+    try:
+        configure_logging(settings)
+        configure_logging(settings)
+        assert logging.root.manager.disable == 0
+        assert root.level == logging.WARNING
+        assert sum(getattr(h, "_openseawatch", False) for h in root.handlers) == 2
+        logging.getLogger("app.fixture").warning("fixture warning")
+        logging.getLogger("app.fixture").info("fixture info")
+        logging.getLogger("httpx").warning("fixture httpx")
+        for handler in root.handlers:
+            handler.flush()
+        text = log.read_text()
+        assert "fixture warning" in text
+        assert "fixture info" not in text and "fixture httpx" not in text
+    finally:
+        for handler in root.handlers[:]:
+            if getattr(handler, "_openseawatch", False):
+                root.removeHandler(handler)
+                handler.close()
+        root.handlers[:] = saved[0]
+        root.setLevel(saved[1])

@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from contextlib import asynccontextmanager, suppress
 
 import uvicorn
@@ -21,6 +20,8 @@ from app.db.writer import BatchWriter
 from app.ingestion import barentswatch, digitraffic, enrichment, openwaters
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.ingestion.replay import Replay
+from app.ingestion.supervisor import supervise
+from app.logging_config import configure_logging
 from app.schemas import UtcTimestamp
 from app.state.live_store import LiveStore
 
@@ -29,6 +30,7 @@ utc_timestamp = TypeAdapter(UtcTimestamp)
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure_logging(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -51,13 +53,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             ]
             feeds = [
-                asyncio.create_task(openwaters.run(store, settings)),
-                asyncio.create_task(barentswatch.run(store, settings)),
-                asyncio.create_task(enrichment.run_sanctions(store, settings)),
-                asyncio.create_task(replay.run()),
+                asyncio.create_task(
+                    supervise("openwaters", lambda: openwaters.run(store, settings))
+                ),
+                asyncio.create_task(
+                    supervise("barentswatch", lambda: barentswatch.run(store, settings))
+                ),
+                asyncio.create_task(
+                    supervise("sanctions", lambda: enrichment.run_sanctions(store, settings))
+                ),
+                asyncio.create_task(supervise("replay", replay.run)),
             ]
             if settings.enable_digitraffic:
-                feeds.append(asyncio.create_task(digitraffic.run(store)))
+                feeds.append(
+                    asyncio.create_task(supervise("digitraffic", lambda: digitraffic.run(store)))
+                )
             try:
                 yield
             finally:
@@ -134,5 +144,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
     uvicorn.run(app, host=app.state.settings.api_host, port=app.state.settings.api_port)

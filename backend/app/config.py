@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     cors_origin_regex: str | None = r"https://.*\.pages\.dev"
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
+    log_file: Path | None = Path("data/logs/openseawatch.log")
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
@@ -65,10 +66,19 @@ class Settings(BaseSettings):
             return json.loads(value) if value.strip() else None
         return value
 
+    @field_validator("log_file", mode="before")
+    @classmethod
+    def empty_log_file(cls, value):
+        return value or None
+
     @field_validator("barentswatch_secret_id", mode="before")
     @classmethod
     def empty_secret_id(cls, value):
         return value or None
+
+    @property
+    def log_path(self) -> Path | None:
+        return ROOT / self.log_file if self.log_file else None
 
     @property
     def database(self) -> Path:
