@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS silver_checkpoints (
     bronze_rows         BIGINT NOT NULL,
     silver_rows         BIGINT NOT NULL,
     glitches            BIGINT NOT NULL,
+    strays              BIGINT NOT NULL,
     stays_closed        BIGINT NOT NULL
 );
 
@@ -73,5 +74,7 @@ CREATE TABLE IF NOT EXISTS silver_stay_state (
     last_emit_ts        TIMESTAMP,
     last_ping           VARCHAR,
     pending             VARCHAR,
+    suspect             VARCHAR,             -- held out-of-gate ping awaiting the next ping
+    suspect_ts          TIMESTAMP,
     PRIMARY KEY (as_of, mmsi)
 );

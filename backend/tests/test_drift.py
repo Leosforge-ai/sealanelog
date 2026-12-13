@@ -161,8 +161,8 @@ def test_single_ping_teleport_does_not_split_stay(writer):
 def test_stuck_zero_sog_while_moving_is_not_collapsed(writer):
     fast = [ping(t, t * 3.0, 0.0, sog=0.0) for t in range(0, 3600, 30)]  # ~5.8 kn
     slow = [ping(t, t * 0.8, 0.0, sog=0.0) for t in range(0, 3600, 30)]  # ~1.6 kn
-    fast.append(ping(3600, 20_000.0, 0.0, sog=8.0))  # a candidate stay stays pending until
-    slow.append(ping(3600, 20_000.0, 0.0, sog=8.0))  # a later ping resolves it
+    for track in (fast, slow):  # a candidate stay stays pending until later pings resolve it
+        track += [ping(3600, 20_000.0, 0.0, sog=8.0), ping(3630, 20_100.0, 0.0, sog=8.0)]
     load(writer, fast)
     load(writer, slow, mmsi=MMSI + 1)
     run(writer, 2)
@@ -322,3 +322,80 @@ def test_radius_rules():
     assert config.radius_m(200, 70) == (600.0, False)
     assert config.radius_m(900, 70) == (1500.0, False)
     assert config.radius_m(200, 52) == (25.0, True)
+
+
+def stray_at(pings, index, north=700.0, sog=0.1):
+    stray = ping(0, north, 0.0, sog)
+    return [*pings[:index], dict(stray, ts=pings[index]["ts"]), *pings[index + 1 :]]
+
+
+@pytest.mark.parametrize("sog", [0.1, 4.0])
+def test_one_stray_ping_does_not_split_the_stay(writer, sog):  # A-B-A
+    pings = still(random.Random(20), 0, 3 * 3600)
+    bad = stray_at(pings, 100, sog=sog)
+    load(writer, bad + leave(3 * 3600), length=100, ship_type=70)
+    stats = run(writer, 4)
+    assert stats.strays == 1 and stats.glitches == 0
+    (stay,) = gold(writer)
+    assert stay[1] == pings[0]["ts"] and stay[2] == pings[-1]["ts"]
+    assert stay[7] == len(pings) - 1 and stay[6] <= 50  # the stray adds neither pings nor swing
+    assert all(row[1] != bad[100]["ts"] for row in silver(writer))
+    assert kinds(writer) == ["arrival", "departure"]
+
+
+def test_two_outside_pings_confirm_departure_at_first_moving_ping(writer):  # A-B-B
+    pings = still(random.Random(21), 0, 3 * 3600)
+    leaving = [ping(3 * 3600, 300.0, 0.0, 5.0), ping(3 * 3600 + 30, 400.0, 0.0, 5.0)]
+    load(writer, pings + leaving + sail(3 * 3600 + 60, 3 * 3600 + 600, north0=500.0))
+    stats = run(writer, 4)
+    assert stats.strays == 0
+    (stay,) = gold(writer)
+    assert stay[2] == pings[-1]["ts"] and stay[9] is False
+    after = [row for row in silver(writer) if row[1] > stay[2]]
+    assert after[0][1] == leaving[0]["ts"] and after[0][9] == "underway"
+    assert len(after) == 2 + 18  # nothing after the stay is dropped
+
+
+@pytest.mark.parametrize("stray_index", [179, 180])  # last ping of window one, first of two
+def test_stray_at_a_window_edge_carries_over(writer, stray_index):
+    pings = still(random.Random(22), 0, 6 * 3600)
+    bad = stray_at(pings, stray_index) + leave(6 * 3600)
+    load(writer, bad, length=100, ship_type=70)
+    stats = run(writer, 7, window=3)
+    assert stats.strays == 1
+    (stay,) = gold(writer)
+    assert stay[7] == len(pings) - 1 and stay[9] is False
+    split = silver(writer), gold(writer)
+    fresh_db = duckdb.connect(":memory:")
+    migrate(fresh_db)
+    fresh = BatchWriter(fresh_db)
+    load(fresh, bad, length=100, ship_type=70)
+    run(fresh, 7, window=24)
+    assert split == (silver(fresh), gold(fresh))
+    fresh_db.close()
+
+
+def test_departure_straddling_a_window_edge_keeps_first_moving_ping(writer):  # A-B | B
+    pings = still(random.Random(23), 0, 3 * 3600 - 60)
+    moving = [ping(3 * 3600 - 60, 300.0, 0.0, 5.0), ping(3 * 3600, 400.0, 0.0, 5.0)]
+    load(writer, pings + moving + sail(3 * 3600 + 30, 3 * 3600 + 400, north0=500.0))
+    run(writer, 4, window=3)
+    (stay,) = gold(writer)
+    assert stay[2] == pings[-1]["ts"] and stay[9] is False
+    assert moving[0]["ts"] in {row[1] for row in silver(writer) if row[9] == "underway"}
+
+
+def test_tolerance_can_be_disabled(writer):
+    pings = still(random.Random(24), 0, 3 * 3600)
+    load(writer, stray_at(pings, 100) + leave(3 * 3600), length=100, ship_type=70)
+    run(writer, 4, stray_tolerance=False)
+    assert len(gold(writer)) == 2
+
+
+def test_ping_outside_an_unconfirmed_candidate_is_kept_not_dropped(writer):
+    pings = still(random.Random(25), 0, 3 * 3600)
+    bad = stray_at(pings, 3, sog=4.0)  # still pending (3 min in), so nothing is a stay yet
+    load(writer, bad + leave(3 * 3600), length=100, ship_type=70)
+    stats = run(writer, 4)
+    assert stats.strays == 0
+    assert bad[3]["ts"] in {row[1] for row in silver(writer) if row[9] == "underway"}

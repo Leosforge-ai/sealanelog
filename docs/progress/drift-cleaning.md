@@ -17,3 +17,15 @@ created by the job (`app/db/silver_gold.sql`), not by `migrations.sql`. Threshol
   midnight or batch cutoffs never split a stay. Rerunning a window rewinds to its start and
   recomputes; rerunning earlier than the watermark needs `--rewind`.
 - Changing thresholds requires rebuilding from an early checkpoint (`--rewind`).
+
+## One-stray-ping tolerance (A-B-A / A-B-B)
+
+Inside a confirmed stay, a single ping outside the gates is held. If the next ping is back
+inside, the held ping is dropped from Silver and counted in `silver_checkpoints.strays`; the
+stay continues and its swing and ping count ignore the stray. If the next ping is also outside,
+the stay closes at the last in-gate ping and the held ping is emitted as the first underway
+ping, so departure time and distance are unchanged. A held ping at a window end is carried in
+`silver_stay_state.suspect`. Unconfirmed candidates are not tolerant. `DRIFT_STRAY_TOLERANCE=false`
+restores the previous behaviour. Known cost: a stay still open at the end of data keeps its
+newest out-of-gate ping unresolved until the next ping arrives (381 vessels in the 24 h
+benchmark), so `departed_at` of an open stay can lag by one report.

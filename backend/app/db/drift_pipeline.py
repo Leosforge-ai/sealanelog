@@ -27,7 +27,7 @@ SCHEMA = Path(__file__).with_name("silver_gold.sql")
 STATE_COLUMNS = (
     "mmsi", "last_ts", "last_lat", "last_lon", "phase", "first_ts", "origin_lat", "origin_lon",
     "ping_count", "sum_east_m", "sum_north_m", "max_drift_m", "radius_m", "service", "ref_ts",
-    "ref_east_m", "ref_north_m", "last_emit_ts", "last_ping", "pending",
+    "ref_east_m", "ref_north_m", "last_emit_ts", "last_ping", "pending", "suspect", "suspect_ts",
 )  # fmt: skip
 STREAM_CHUNK = 20_000
 WRITE_BATCH = 20_000
@@ -93,6 +93,7 @@ class RunStats:
     bronze_rows: int = 0
     silver_rows: int = 0
     glitches: int = 0
+    strays: int = 0
     stays_closed: int = 0
     seconds: float = 0.0
     peak_rss_mb: float = 0.0
@@ -217,9 +218,13 @@ class DriftPipeline:
         """Drop everything derived at or after `start`, including late-resolved pending pings."""
 
         def operation(db):
+            # Pings carried unwritten (pending candidates, a held suspect) may predate `start`.
             (pending,) = db.execute(
-                "SELECT min(first_ts) FROM silver_stay_state WHERE as_of = ? AND phase = 'pending'",
-                [start],
+                """SELECT min(ts) FROM (
+                       SELECT first_ts AS ts FROM silver_stay_state
+                       WHERE as_of = $s AND phase = 'pending'
+                       UNION ALL SELECT suspect_ts FROM silver_stay_state WHERE as_of = $s)""",
+                {"s": start},
             ).fetchone()
             low = min(start, pending) if pending else start
             db.execute("DELETE FROM silver_ais_positions WHERE ts >= ?", [low])
@@ -255,9 +260,10 @@ class DriftPipeline:
             _insert(
                 db,
                 "silver_checkpoints",
-                ("as_of", "window_start", "bronze_rows", "silver_rows", "glitches", "stays_closed"),
+                ("as_of", "window_start", "bronze_rows", "silver_rows", "glitches", "strays",
+                 "stays_closed"),
                 [(end, start, window_stats.bronze_rows, window_stats.silver_rows,
-                  window_stats.glitches, window_stats.stays_closed)],
+                  window_stats.glitches, window_stats.strays, window_stats.stays_closed)],
             )  # fmt: skip
             keep = db.execute(
                 "SELECT as_of FROM silver_checkpoints ORDER BY as_of DESC LIMIT 1 OFFSET ?",
@@ -268,7 +274,7 @@ class DriftPipeline:
 
         self.writer.serialized(finish)
         stats.windows += 1
-        for name in ("bronze_rows", "silver_rows", "glitches", "stays_closed"):
+        for name in ("bronze_rows", "silver_rows", "glitches", "strays", "stays_closed"):
             setattr(stats, name, getattr(stats, name) + getattr(window_stats, name))
 
     def _batch(self, batch, start, end, stats, pending_meta, pending_kinds) -> None:
@@ -302,6 +308,7 @@ class DriftPipeline:
             pending_meta.update(machine.meta)
             pending_kinds.extend(machine.kinds)
             stats.stays_closed += machine.stays_closed
+            stats.strays += machine.strays
             stats.silver_rows += len(new_silver)
 
         def flush() -> None:

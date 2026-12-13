@@ -49,6 +49,10 @@ class DriftConfig(BaseSettings):
     anchorage_fallback_radius_m: float = 350.0
     service_radius_m: float = 25.0
     min_dwell_s: float = 600.0
+    # A-B-A spike rejection inside a confirmed stay: one ping outside the gates followed by a
+    # ping back inside is a stray (dropped, stay continues). Two outside pings in a row confirm
+    # the departure, and the first of them is kept as the first underway ping.
+    stray_tolerance: bool = True
     # A gap longer than this ends a stay at its last ping instead of bridging it.
     max_gap_s: float = 12 * 3600.0
     # Keep a presence ping inside long stays; 0 disables.
@@ -113,6 +117,9 @@ class VesselDrift:
     pending: list[Ping] = field(default_factory=list)
     # The newest accepted ping, even outside a stay, used as teleport context.
     context: tuple[datetime, float, float] | None = None
+    # A ping outside the gates, held until the next ping shows whether it was a stray.
+    suspect: Ping | None = None
+    strays: int = 0
 
     silver: list[tuple] = field(default_factory=list)
     gold: list[tuple] = field(default_factory=list)
@@ -261,6 +268,17 @@ class VesselDrift:
     def feed(self, ping: Ping) -> None:
         """Consume one non-glitch ping; pings must arrive in time order."""
         self.context = (ping[0], ping[1], ping[2])
+        if self.suspect is not None:
+            suspect, self.suspect = self.suspect, None
+            if self._admits(ping):  # A-B-A: the held ping was a stray
+                self.strays += 1
+                self._join(ping)
+                return
+            self._close()  # A-B-B: genuine departure; the suspect is its first moving ping
+            self._place(suspect)
+        self._place(ping)
+
+    def _place(self, ping: Ping) -> None:
         while True:
             if self.phase is None:
                 if self._can_start(ping):
@@ -271,12 +289,18 @@ class VesselDrift:
             if self._admits(ping):
                 self._join(ping)
                 return
+            if self.config.stray_tolerance and self.phase == "stay":
+                self.suspect = ping
+                return
             self._close()
 
     def finish_window(self, window_end: datetime, *, context_s: float = 3600.0) -> dict | None:
         """Close what has gone silent and return the state to carry, or None if nothing."""
         if self.phase and (window_end - self.last[0]).total_seconds() > self.config.max_gap_s:
             self._close()
+            if self.suspect is not None:
+                suspect, self.suspect = self.suspect, None
+                self._place(suspect)
         if self.phase == "stay":
             self._record_meta()
             self.gold.append(self._gold_row(True))
@@ -307,6 +331,9 @@ class VesselDrift:
                 "last_ping": json.dumps(_ping_json(self.last)),
                 "pending": json.dumps([_ping_json(p) for p in self.pending]),
             }
+            if self.suspect is not None:
+                state["suspect"] = json.dumps(_ping_json(self.suspect))
+                state["suspect_ts"] = self.suspect[0]
         return state
 
     @classmethod
@@ -343,6 +370,8 @@ class VesselDrift:
             machine.service = state["service"]
             machine.ref = (state["ref_ts"], state["ref_east_m"], state["ref_north_m"])
             machine.last_emit = state["last_emit_ts"]
+            if state.get("suspect"):
+                machine.suspect = _ping_from_json(json.loads(state["suspect"]))
         return machine
 
     def drain(self) -> tuple[list[tuple], list[tuple]]:
