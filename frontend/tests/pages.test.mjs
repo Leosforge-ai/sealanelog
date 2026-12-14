@@ -96,7 +96,7 @@ test('the privacy notice names the controller, the Cloudflare cookies and servic
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]|Template, not yet publishable|placeholder/i)
   for (const part of ['Operator Name', 'contact@leosforge.xyz', 'cf_clearance', 'CF_Authorization', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
-    'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE MMSI', 'Stresemann-Ring 1', '65189 Wiesbaden',
+    'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE MMSI', 'Alt-Moabit 59-61', '10555 Berlin',
     'Art. 77', 'Stand: 14. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten']) assert.ok(page.includes(part), part)
   for (const part of ['30 days', 'not offered', 'Class B', 'REMOVE MMSI', 'Art. 77 GDPR']) assert.ok(page.includes(part), part)
   assert.match(page, /href="\/about#sources"/)

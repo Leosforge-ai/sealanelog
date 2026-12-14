@@ -39,9 +39,9 @@ function Keys({ lang }: { lang: 'de' | 'en' }) {
 }
 
 export const authority = {
-  name: 'Der Hessische Beauftragte für Datenschutz und Informationsfreiheit (HBDI)',
-  address: 'Gustav-Stresemann-Ring 1, 65189 Wiesbaden',
-  href: 'https://datenschutz.hessen.de/',
+  name: 'Berliner Beauftragte für Datenschutz und Informationsfreiheit',
+  address: 'Alt-Moabit 59-61, 10555 Berlin',
+  href: 'https://www.datenschutz-berlin.de/',
 }
 
 export const removalSubject = 'REMOVE MMSI <number>'
