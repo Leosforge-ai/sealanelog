@@ -86,3 +86,9 @@ Nautigraph is built on openly published data. The same list, with the same credi
 | [GEBCO](https://www.gebco.net/) | Bathymetry (sea depth) shading on the Chart basemap. | © GEBCO. See gebco.net for terms of use. |
 | [OpenSeaMap](https://www.openseamap.org/) | Seamark overlay (buoys, beacons, lights). | © OpenSeaMap contributors. |
 | [EOX Sentinel-2 cloudless](https://s2maps.eu/) | Satellite basemap. | Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0 (non-commercial, share-alike). Contains modified Copernicus Sentinel data. |
+
+The full list with retrieval notes is in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+
+## License
+
+All rights reserved. The source is visible for reference and evaluation only; no licence is granted to use, copy, modify, distribute or run it without written permission. See [LICENSE](LICENSE). Third-party data and dependencies keep their own licences, see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).

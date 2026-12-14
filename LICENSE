@@ -1,0 +1,19 @@
+Copyright (c) 2026 Operator Name. All rights reserved.
+
+This source code is made publicly visible for reference and evaluation only.
+
+No licence is granted to use, copy, modify, merge, publish, distribute,
+sublicense or sell this software or any part of it, or to run it as a service
+(hosted or otherwise), without prior written permission from the copyright
+holder.
+
+GitHub's Terms of Service allow you to view and fork this repository on
+GitHub. That permission applies on GitHub only and does not extend to any use
+outside it.
+
+Third-party data and dependencies are not covered by this notice and keep their
+own licences. See docs/DATA_SOURCES.md for the data sources and their required
+attribution, and the licence files of the dependencies listed in
+backend/uv.lock and frontend/package-lock.json.
+
+Permission requests and other enquiries: contact@leosforge.xyz
