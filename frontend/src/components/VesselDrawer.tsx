@@ -1,6 +1,8 @@
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useColourMode } from '../hooks/useColourMode'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
+import { lastSeenText, vesselStatus } from '../utils/lastSeen'
+import { portCallRows } from '../utils/portCalls'
 import { badgeStyle, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
 import ClassGlyph from './ClassGlyph'
@@ -31,6 +33,9 @@ function formatTime(timestamp: string) {
   return new Date(timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+const callTime = (timestamp: string) =>
+  new Date(timestamp).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '')
+
 function Specs({ entries }: { entries: [string, string][] }) {
   return (
     <dl className="specs">
@@ -47,13 +52,20 @@ interface Props {
   detailStatus: string
   track: TrackPoint[]
   mobile: boolean
+  /** Replay timestamps are historic, so wall-clock staleness does not apply. */
+  replay?: boolean
   onClose: () => void
 }
 
-export default function VesselDrawer({ vessel, detail, detailStatus, track, mobile, onClose }: Props) {
+export default function VesselDrawer({ vessel, detail, detailStatus, track, mobile, replay = false, onClose }: Props) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
   const { mode, palette } = useColourMode()
   const ids = useId()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const tabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length
@@ -71,6 +83,11 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
   const glecClass = vessel.glec_vessel_class ?? detail?.glec_vessel_class
 
   const berthed = vessel.port_state === 'BERTHED' || (vessel.sog != null && vessel.sog <= 0.5)
+  const lastReport = replay ? undefined : latest?.ts
+  const status = replay ? (berthed ? 'berthed' : 'underway')
+    : vesselStatus(lastReport, berthed, now, !detail && detailStatus.startsWith('Loading'))
+  const stale = status === 'stale'
+  const lastSeen = lastReport ? lastSeenText(lastReport, now) : ''
   const sog = vessel.sog ?? latest?.sog_knots
   const cog = vessel.cog ?? latest?.cog_deg
   const dimensions = detail?.length_m && detail?.beam_m
@@ -89,11 +106,14 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
           <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-300">
             MMSI {vessel.mmsi}{(detail?.imo ?? vessel.imo) ? ` · IMO ${detail?.imo ?? vessel.imo}` : ''}
           </p>
+          {lastSeen && !stale && <p className="text-xs text-slate-300" title={latest?.ts}>{lastSeen}</p>}
         </div>
-        <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
-          style={badgeStyle(berthed ? palette.moored : palette.ok)}>
-          {berthed ? 'Berthed' : 'Underway'}
-        </span>
+        {status !== 'pending' && (
+          <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
+            style={badgeStyle(stale ? palette.warn : berthed ? palette.moored : palette.ok)}>
+            {stale ? lastSeen : berthed ? 'Berthed' : 'Underway'}
+          </span>
+        )}
         <button type="button" className="close" aria-label="Close vessel details" onClick={onClose}>×</button>
       </div>
       <div className="vessel-tags">
@@ -126,6 +146,11 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
       <div className={`inspector-body ${mobile ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}
         role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tabs.indexOf(tab)}`} tabIndex={0}>
         {detailStatus && <p role="status" className="muted">{detailStatus}</p>}
+        {stale && tab === 'Specs' && (
+          <p className="mb-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-slate-200" title={latest?.ts}>
+            {lastSeen}. Speed, course and status below come from that report.
+          </p>
+        )}
         {tab === 'Specs' && <Specs entries={[
           ['MMSI', String(vessel.mmsi)], ['IMO', format(detail?.imo ?? vessel.imo)],
           ['Callsign', format(detail?.callsign)], ['Draught', format(detail?.draught_m, ' m')],
@@ -147,16 +172,26 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
         )}
         {tab === 'Port Calls' && detail && (
           detail.port_calls.length ? (
-            <ul className="port-calls">
-              {detail.port_calls.map((call) => (
-                <li key={call.call_id}>
-                  <strong>{call.port_name ? `${call.port_name}${call.port_country ? `, ${call.port_country}` : ''}` : call.port_id}</strong>
-                  <span>Arrival {formatTime(call.arrival_ts)}</span>
-                  <span>{call.departure_ts ? `Departure ${formatTime(call.departure_ts)}` : 'Currently in port'}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="muted">No port calls recorded.</p>
+            <>
+              <div className="port-table" role="region" aria-label="Port calls, newest first" tabIndex={0}>
+                <table>
+                  <thead><tr>
+                    <th scope="col">Port</th><th scope="col">Arrived</th><th scope="col">Departed</th><th scope="col">Time</th>
+                  </tr></thead>
+                  <tbody>{portCallRows(detail.port_calls, now).map((row) => (
+                    <tr key={row.id}>
+                      <th scope="row">{row.port}
+                        {row.country && <span className="ml-1 text-[11px] font-normal text-slate-400">{row.country}</span>}</th>
+                      <td><time dateTime={row.arrival}>{callTime(row.arrival)}</time></td>
+                      <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-emerald-300">In port</strong>}</td>
+                      <td>{row.duration}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className="muted mt-2 text-xs">Calls within the history OpenSeaWatch has stored, so older calls may be missing.</p>
+            </>
+          ) : <p className="muted">No port calls in the stored history window.</p>
         )}
         {tab === 'Emissions' && (
           <>

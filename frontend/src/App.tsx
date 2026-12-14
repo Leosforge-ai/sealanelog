@@ -210,7 +210,7 @@ export default function App() {
   )
 
   const vesselDrawer = selectedVessel && (
-    <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile}
+    <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile} replay={replayActive}
       detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />
   )
 
@@ -311,7 +311,7 @@ export default function App() {
       )}
       <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
       <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 hidden justify-center px-2 md:flex">
-        <span className="glass pointer-events-auto max-w-[calc(100vw-1.5rem)] rounded-2xl px-3 py-0.5 text-center text-[11px] leading-4 text-slate-100 tap:[&_a]:inline-block tap:[&_a]:py-1">
+        <span className="glass pointer-events-auto max-w-[calc(100vw-1.5rem)] rounded-2xl px-3 py-0.5 text-center text-[11px] leading-4 text-slate-100">
           <LegalLinks className="mr-3" />
           {attribution.map(({ text, href }) => (
             <a key={href} href={href} className="mr-2 hover:underline">{text}</a>

@@ -68,6 +68,11 @@ test('direct loads of the legal pages stay off the worker and fall back to the S
   }
 })
 
+test('the entry page does not preload the map libraries, so the legal pages stay light', async () => {
+  const index = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(index, /(deck|maplibre)-[\w-]+\.(js|css)/)
+})
+
 test('the Impressum carries every operator placeholder and no invented details', () => {
   const page = html(pages.Impressum)
   for (const field of ['[NAME]', '[STREET]', '[POSTCODE CITY]', '[EMAIL]', '[PHONE optional]']) assert.ok(page.includes(field), field)
