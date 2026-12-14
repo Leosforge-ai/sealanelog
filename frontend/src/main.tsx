@@ -1,11 +1,18 @@
 import { createRoot } from 'react-dom/client'
-import App from './App'
-import { ColourModeProvider } from './hooks/useColourMode'
-import 'maplibre-gl/dist/maplibre-gl.css'
+import { pageForPath } from './utils/routes'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(
-  <ColourModeProvider>
-    <App />
-  </ColourModeProvider>,
-)
+// Both views load on demand, so the static pages never download the map libraries
+// and the map never downloads page text. Vite preloads each chunk's dependencies in parallel.
+async function loadView() {
+  const page = pageForPath(window.location.pathname)
+  if (page === 'about') return (await import('./pages/About')).default
+  if (page === 'impressum') return (await import('./pages/Impressum')).default
+  if (page === 'datenschutz') return (await import('./pages/Datenschutz')).default
+  const [{ default: App }, { ColourModeProvider }] = await Promise.all([
+    import('./App'), import('./hooks/useColourMode'),
+  ])
+  return () => <ColourModeProvider><App /></ColourModeProvider>
+}
+
+void loadView().then((View) => createRoot(document.getElementById('root')!).render(<View />))

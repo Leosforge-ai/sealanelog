@@ -79,10 +79,10 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
     }
   }
 
-  // Phones: above the toolbar. Tablets: under the top dock. Desktop: bottom centre between the docks.
+  // Phones: above the toolbar. Tablets and narrow windows: under the top dock. Wide desktop: bottom centre between the docks.
   const pill = 'glass fixed left-1/2 z-20 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl px-3 py-2 text-xs '
-    + 'bottom-[calc(max(0.75rem,var(--sab))+4.75rem)] md:bottom-auto md:left-3 md:top-[4.75rem] md:max-w-[calc(100vw-26.5rem)] md:translate-x-0 '
-    + 'lg:bottom-8 lg:left-1/2 lg:top-auto lg:max-w-[calc(100vw-37rem)] lg:-translate-x-1/2'
+    + 'bottom-[calc(max(0.75rem,var(--sab))+4.75rem)] md:bottom-auto md:left-3 md:top-[calc(max(0.75rem,var(--sat))+5rem)] md:max-w-[calc(100vw-26.5rem)] md:translate-x-0 '
+    + 'xl:bottom-8 xl:left-1/2 xl:top-auto xl:max-w-[calc(100vw-37rem)] xl:-translate-x-1/2'
   const control = 'rounded-full border border-white/20 px-3 py-1 text-xs font-medium hover:bg-white/10 disabled:opacity-50 tap:min-h-[44px] tap:px-4'
   if (!open || !state?.configured) return null
   if (state.error || !state.start || !state.end || !state.timestamp) {

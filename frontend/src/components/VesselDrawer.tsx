@@ -215,7 +215,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
     <BottomSheet label="Vessel details" snaps={[0.34, 0.6, 0.92]} onClose={onClose}>{body}</BottomSheet>
   ) : (
     <aside aria-label="Vessel details"
-      className="glass dock-right dock-top fixed z-20 flex max-h-[calc(100dvh-17rem)] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl md:max-lg:w-[24rem]">
+      className="glass pointer-events-auto flex min-h-0 w-full flex-col overflow-hidden rounded-2xl">
       {body}
     </aside>
   )
