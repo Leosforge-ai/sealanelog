@@ -35,6 +35,8 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
         return results
 
     for mmsi, point in store.latest.items():
+        if mmsi in store.privacy.blocked:
+            continue
         latitude, longitude = point.latitude, point.longitude
         if not south <= latitude <= north:
             continue

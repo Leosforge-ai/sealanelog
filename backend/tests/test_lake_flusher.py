@@ -213,9 +213,10 @@ def test_r2_configuration_requires_all_keys(tmp_path):
 def test_known_sanctions_match_persists_and_excludes_secondary_matches(local):
     _, writer, lake, base = local
     store = LiveStore(writer)
+    store.vessel(VesselStatic(mmsi=MMSI, ais_ship_type=70), None, None)
     store.position(point(NOW))
-    store.vessel(VesselStatic(mmsi=230123456, imo=8518780), None, None)
-    store.vessel(VesselStatic(mmsi=230123457, imo=1234567), None, None)
+    store.vessel(VesselStatic(mmsi=230123456, imo=8518780, ais_ship_type=70), None, None)
+    store.vessel(VesselStatic(mmsi=230123457, imo=1234567, ais_ship_type=70), None, None)
     contents = """type,caption,imo,risk,mmsi,datasets
 VESSEL,JIE SHUN,IMO8518780,sanction,514569000,eu_journal_sanctions
 VESSEL,Detained vessel,IMO1234567,mare.detained,230123457,port_state_controls
@@ -262,6 +263,7 @@ def test_dma_replay_persists_track_and_closed_port_call(local, tmp_path):
     )
     live = LiveStore(writer)
     live.hydrate()
+    live.vessel(VesselStatic(mmsi=MMSI, ais_ship_type=70), None, None)
     replay = replay_store(live)
     asyncio.run(run_file(path, 1_000_000, replay))
     asyncio.run(writer._flush())
@@ -301,6 +303,7 @@ def test_openwaters_position_and_static_normalization(local, tier):
     settings, writer, _, _ = local
     settings = settings.model_copy(update={"openwaters_tier": tier})
     store = LiveStore(writer)
+    store.vessel(VesselStatic(mmsi=MMSI, ais_ship_type=70), None, None)
     assert len(subscription(settings)["bbox"]) == 60
     settings.openwaters_watchlist = [MMSI]
     assert subscription(settings)["mmsi"] == [MMSI]
@@ -345,6 +348,8 @@ def test_openwaters_position_and_static_normalization(local, tier):
     )
     assert store.vessels[MMSI].imo == 8518780
     assert store.vessels[MMSI].length_m == 60
+    assert f"openwaters_{tier}" in store.vessels[MMSI].data_sources.split(",")
+    # Message 24 comes from a Class B transponder: dropped, and the vessel is forgotten.
     assert ingest(
         frame
         | {
@@ -358,8 +363,8 @@ def test_openwaters_position_and_static_normalization(local, tier):
         store,
         settings,
     )
-    assert store.vessels[MMSI].callsign == "TEST"
-    assert f"openwaters_{tier}" in store.vessels[MMSI].data_sources.split(",")
+    assert MMSI not in store.vessels and MMSI not in store.latest
+    assert store.privacy.dropped["class_b"] == 1
 
 
 def test_api_track_unions_overlap_and_pruned_lake(tmp_path):

@@ -204,6 +204,23 @@ async def bootstrap(client: httpx.AsyncClient, store: LiveStore, endpoint: str) 
         delay = min(delay * 2, 60)
 
 
+def ingest_message(store: LiveStore, topic: str, payload) -> tuple[str, datetime]:
+    """Feed one MQTT location or metadata message to the store, which applies the privacy filter."""
+    _, topic_mmsi, kind = topic.split("/")
+    mmsi = int(topic_mmsi)
+    raw = json.loads(payload)
+    if kind == "location":
+        position = mqtt_position(mmsi, raw)
+        store.position(position)
+        store.active_feeds.add("digitraffic_mqtt")
+        return kind, position.ts
+    if kind == "metadata":
+        vessel, destination, eta = vessel_metadata(raw, mmsi)
+        store.vessel(vessel, destination, eta)
+        return kind, vessel.last_updated_at
+    raise ValueError(f"unexpected message kind {kind!r}")
+
+
 async def stream(store: LiveStore) -> None:
     delay = 1
     tls_context = ssl.create_default_context()
@@ -230,27 +247,14 @@ async def stream(store: LiveStore) -> None:
                     message = await asyncio.wait_for(anext(messages), timeout=45)
                     topic = str(message.topic)
                     try:
-                        _, topic_mmsi, kind = topic.split("/")
-                        mmsi = int(topic_mmsi)
-                        raw = json.loads(message.payload)
-                        if kind == "location":
-                            position = mqtt_position(mmsi, raw)
-                            store.position(position)
-                            event_ts = position.ts
-                            store.active_feeds.add("digitraffic_mqtt")
-                        elif kind == "metadata":
-                            vessel, destination, eta = vessel_metadata(raw, mmsi)
-                            store.vessel(vessel, destination, eta)
-                            event_ts = vessel.last_updated_at
-                        else:
-                            raise ValueError(f"unexpected message kind {kind!r}")
+                        kind, event_ts = ingest_message(store, topic, message.payload)
                     except (ValueError, TypeError, OverflowError, OSError) as error:
                         _dead_letter(topic, None, error)
                     else:
                         delay = 1
                         if kind not in seen:
                             logger.info(
-                                "Digitraffic MQTT accepted %s mmsi=%d ts=%s", kind, mmsi, event_ts
+                                "Digitraffic MQTT accepted %s ts=%s", kind, event_ts
                             )
                             seen.add(kind)
         except (aiomqtt.MqttError, OSError, TimeoutError) as error:

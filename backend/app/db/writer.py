@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from threading import RLock
 
@@ -181,6 +181,39 @@ def _write(
         raise
 
 
+PURGE_STATEMENTS = (
+    "DELETE FROM port_call_provenance WHERE call_id IN "
+    "(SELECT call_id FROM port_calls WHERE mmsi IN (SELECT unnest(?)))",
+    "DELETE FROM port_calls WHERE mmsi IN (SELECT unnest(?))",
+    "DELETE FROM voyages WHERE mmsi IN (SELECT unnest(?))",
+    "DELETE FROM vessel_anomalies WHERE mmsi IN (SELECT unnest(?))",
+    "DELETE FROM vessel_latest_state WHERE mmsi IN (SELECT unnest(?))",
+    "DELETE FROM vessels WHERE mmsi IN (SELECT unnest(?))",
+    "DELETE FROM ais_positions WHERE mmsi IN (SELECT unnest(?))",
+)
+
+
+def purge_mmsis(db: duckdb.DuckDBPyConnection, mmsis: list[int]) -> dict[str, int]:
+    """Delete every stored row of these vessels. A privacy removal, not retention pruning.
+
+    Runs inside the caller's single-writer context. Returns rows deleted per table.
+    """
+    deleted = {}
+    if not mmsis:
+        return deleted
+    db.begin()
+    try:
+        for statement in PURGE_STATEMENTS:
+            table = statement.split("FROM ")[1].split(" ")[0]
+            deleted[table] = db.execute(statement, [mmsis]).fetchone()[0]
+        db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return deleted
+
+
 BACKFILL_NO_OVERLAP = """
     NOT EXISTS (
         SELECT 1 FROM port_calls e
@@ -245,6 +278,7 @@ class BatchWriter:
         self._lock = RLock()
         self.settings = settings
         self._pending: dict[str, dict] = {name: {} for name in BATCH_COLUMNS}
+        self._purge: set[int] = set()
 
     @classmethod
     def open(cls, settings: Settings) -> "BatchWriter":
@@ -343,24 +377,59 @@ class BatchWriter:
     def anomaly(self, anomaly: VesselAnomaly) -> None:
         self._pending["anomalies"].setdefault(anomaly.event_id, anomaly)
 
+    def forget(self, mmsis: Iterable[int]) -> None:
+        """Drop pending writes for these vessels and delete their stored rows on the next batch."""
+        mmsis = set(mmsis)
+        self._purge |= mmsis
+        for rows in self._pending.values():
+            for key in [k for k, row in rows.items() if row.mmsi in mmsis]:
+                del rows[key]
+
+    def add_blocklist(self, entries: list[dict]) -> None:
+        """Record blocklist entries (mmsi, reason, requested_at, source)."""
+        def write(db):
+            db.execute(
+                """INSERT INTO mmsi_blocklist (mmsi, reason, requested_at, source)
+                   SELECT row_data.mmsi, row_data.reason, row_data.requested_at, row_data.source
+                   FROM (SELECT unnest(?) AS row_data)
+                   ON CONFLICT (mmsi) DO UPDATE SET reason = EXCLUDED.reason,
+                       requested_at = EXCLUDED.requested_at, source = EXCLUDED.source""",
+                [entries],
+            )
+        self.serialized(write)
+
+    def blocklisted(self) -> list[int]:
+        return [row[0] for row in self.serialized(
+            lambda db: db.execute("SELECT mmsi FROM mmsi_blocklist ORDER BY mmsi").fetchall()
+        )]
+
+    def purge_blocklist(self) -> dict[str, int]:
+        """Delete stored rows of every blocklisted MMSI from all tables."""
+        return self.serialized(lambda db: purge_mmsis(db, self.blocklisted()))
+
     async def _flush(self) -> None:
-        if not any(self._pending.values()):
+        if not any(self._pending.values()) and not self._purge:
             return
         pending = self._pending
         self._pending = {name: {} for name in pending}
-        try:
-            await asyncio.to_thread(
-                self.serialized,
-                lambda db: _write(
-                    db,
-                    {
-                        name: _records(rows.values(), BATCH_COLUMNS[name])
-                        for name, rows in pending.items()
-                    },
-                    self.settings.lake_base_uri if self.settings else None,
-                ),
+        purge, self._purge = self._purge, set()
+
+        def write(db):
+            if purge:
+                purge_mmsis(db, sorted(purge))
+            _write(
+                db,
+                {
+                    name: _records(rows.values(), BATCH_COLUMNS[name])
+                    for name, rows in pending.items()
+                },
+                self.settings.lake_base_uri if self.settings else None,
             )
+
+        try:
+            await asyncio.to_thread(self.serialized, write)
         except Exception:
+            self._purge |= purge
             for name, rows in pending.items():
                 self._pending[name] = (
                     self._pending[name] | rows
@@ -375,7 +444,7 @@ class BatchWriter:
             try:
                 await asyncio.wait_for(stop.wait(), timeout=5)
             except TimeoutError:
-                if any(self._pending.values()):
+                if any(self._pending.values()) or self._purge:
                     try:
                         await self._flush()
                     except duckdb.Error:

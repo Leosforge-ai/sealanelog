@@ -20,6 +20,7 @@ def list_anomalies(
         """
         SELECT * FROM vessel_anomalies
         WHERE (? IS NULL OR severity = ?)
+          AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
         ORDER BY detected_ts DESC, event_id
         LIMIT ?
         """,

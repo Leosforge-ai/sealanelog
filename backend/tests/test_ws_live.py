@@ -29,14 +29,16 @@ def test_websocket_snapshot_and_deltas(tmp_path):
     out_of_view = east.model_copy(update={"mmsi": MMSI + 2, "longitude": 0})
 
     with TestClient(app) as client:
+        # Ship type 90 is "other"; a vessel without a ship type is held out of the API.
+        for mmsi, ship_type in ((MMSI, 71), (MMSI + 1, 90), (MMSI + 2, 90)):
+            client.portal.call(
+                app.state.store.vessel,
+                VesselStatic(mmsi=mmsi, ais_ship_type=ship_type, name="Test Ship"),
+                None,
+                None,
+            )
         for point in (east, west, out_of_view):
             client.portal.call(app.state.store.position, point)
-        client.portal.call(
-            app.state.store.vessel,
-            VesselStatic(mmsi=MMSI, ais_ship_type=71, name="Test Ship"),
-            None,
-            None,
-        )
 
         response = client.get("/api/vessels", headers={"Origin": "https://preview.pages.dev"})
         assert response.headers["access-control-allow-origin"] == "https://preview.pages.dev"

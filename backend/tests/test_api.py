@@ -46,6 +46,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                 VesselStatic(
                     mmsi=MMSI,
                     name="Test Vessel",
+                    ais_ship_type=70,
                     imo=9811000,
                     vessel_category="Cargo",
                     first_seen_at=ts,
@@ -68,6 +69,10 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                 "live_vessel_count": 1,
                 "active_feeds": [],
                 "port_count": 9,
+                "privacy_dropped": {
+                    "blocklist": 0, "not_a_vessel": 0, "class_b": 0, "military": 0, "leisure": 0,
+                    "held_unknown_type": 0,
+                },
                 "mrv_vessel_count": 0,
                 "last_lake_flush_ts": None,
             }
@@ -152,6 +157,7 @@ def test_vessel_detail_reports_port_calls_with_port_names(tmp_path):
     async def run():
         async with api(settings) as (client, store):
             port = next(iter(store.port_calls.index.by_id.values()))
+            store.vessel(VesselStatic(mmsi=MMSI, ais_ship_type=70), None, None)
             for minute in range(0, 40, 5):
                 store.position(
                     AISPosition(

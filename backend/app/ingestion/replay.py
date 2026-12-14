@@ -18,6 +18,7 @@ from app.config import ROOT, Settings
 from app.db.lake_flusher import LakeFlusher
 from app.db.writer import BatchWriter
 from app.engines.port_calls import PortCallDetector
+from app.ingestion.historical_backfill import EXCLUDED_DMA_TYPES
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.schemas import AISPosition, UtcTimestamp
 from app.state.live_store import LiveStore
@@ -70,6 +71,16 @@ def positions(path: Path) -> Iterator[AISPosition]:
         nav = column("navigationalstatus", "navstatus", "status")
         sog, cog, heading = column("sog"), column("cog"), column("heading", "trueheading")
         destination = column("destination")
+        # Same exclusions as the live feeds: Class B, military, sailing and leisure craft.
+        keep = ["TRUE"]
+        if (mobile := column("typeofmobile")) != "NULL":
+            keep.append(f"coalesce(nullif(trim({mobile}), ''), 'Class A') = 'Class A'")
+        if (kind := column("shiptype", "vesseltype")) != "NULL":
+            labels = ", ".join(f"'{label}'" for label in sorted(EXCLUDED_DMA_TYPES))
+            keep.append(
+                f"coalesce(TRY_CAST({kind} AS INTEGER), 0) NOT IN (35, 36, 37) "
+                f"AND coalesce(trim({kind}::VARCHAR), '') NOT IN ({labels})"
+            )
         db.execute(
             f"""
             SELECT {mmsi} AS mmsi, CAST({database_ts} AS TIMESTAMP) AS ts,
@@ -80,7 +91,7 @@ def positions(path: Path) -> Iterator[AISPosition]:
                    COALESCE(TRY_CAST({nav} AS INTEGER), CASE lower(trim({nav}::VARCHAR))
                        WHEN 'moored' THEN 5 WHEN 'at anchor' THEN 1 END) AS nav_status,
                    {destination} AS destination
-            FROM {source} ORDER BY ts, mmsi
+            FROM {source} WHERE {' AND '.join(keep)} ORDER BY ts, mmsi
             """,
             [str(path)],
         )
@@ -105,7 +116,7 @@ def positions(path: Path) -> Iterator[AISPosition]:
 
 
 def replay_store(live: LiveStore) -> LiveStore:
-    store = LiveStore(live.writer, historical=True)
+    store = LiveStore(live.writer, historical=True, privacy=live.privacy)
     store.vessels = live.vessels
     store.port_calls = PortCallDetector(())
     store.port_calls.index = live.port_calls.index

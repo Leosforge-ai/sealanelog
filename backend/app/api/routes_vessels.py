@@ -43,6 +43,8 @@ async def list_vessels(
     term = search.strip().casefold() if search else ""
     results = []
     for mmsi, point in store.latest.items():
+        if mmsi in store.privacy.blocked:
+            continue
         in_longitude = (
             west <= point.longitude <= east
             if west <= east
@@ -90,6 +92,7 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
         db,
         """
         SELECT * FROM port_calls WHERE mmsi = ?
+          AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
           AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
         ORDER BY arrival_ts DESC LIMIT 20
     """,
@@ -148,7 +151,7 @@ async def vessel_detail(
         store = request.app.state.replay.store
     vessel = store.vessels.get(mmsi)
     latest = store.latest.get(mmsi)
-    if vessel is None and latest is None:
+    if mmsi in store.privacy.blocked or (vessel is None and latest is None):
         raise HTTPException(404, "Vessel not found")
     if vessel is None:
         vessel = VesselStatic(mmsi=mmsi, first_seen_at=latest.ts)
@@ -189,6 +192,8 @@ async def vessel_track(
     hours: Annotated[float, Query(gt=0, le=24 * 366 * 100)] = 24,
 ) -> list[list]:
     state = request.app.state
+    if mmsi in state.store.privacy.blocked:
+        return []
     start = datetime.now(UTC) - timedelta(hours=hours)
     recent = {
         (point.longitude, point.latitude, point.ts, point.sog_knots)

@@ -1,18 +1,22 @@
 import asyncio
 import logging
 import os
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+import httpx
 
 from app.config import Settings
+from app.db.r2 import R2Client
 from app.db.writer import POSITION_COLUMNS, BatchWriter
 from app.engines.voyages import ARCHIVED_AIS, MRV_PARQUET_COLUMNS, VOYAGE_PARQUET_COLUMNS
 from app.schemas import as_utc
 
 logger = logging.getLogger(__name__)
 HOUR = timedelta(hours=1)
+PARTITION = re.compile(r"ais/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})\.parquet$")
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
 MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"
 VOYAGE_EXPRESSIONS = {
@@ -25,16 +29,21 @@ VOYAGE_EXPRESSIONS = {
 VOYAGE_FIELDS = ", ".join(
     VOYAGE_EXPRESSIONS.get(column, column) for column in VOYAGE_PARQUET_COLUMNS
 )
+NOT_BLOCKED = "mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)"
 REFERENCES = {
     "ports": "SELECT * FROM ports",
-    "vessels": "SELECT * FROM vessels",
+    "vessels": f"""
+        SELECT * FROM vessels
+        WHERE {NOT_BLOCKED} AND ais_ship_type IS NOT NULL AND ais_ship_type NOT IN (35, 36, 37)
+    """,
     "thetis_mrv": MRV_QUERY,
 }
 EVENTS = {
-    "port_calls": """
+    "port_calls": f"""
         SELECT * FROM port_calls WHERE detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
+          AND {NOT_BLOCKED}
     """,
-    "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages",
+    "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages WHERE {NOT_BLOCKED}",
 }
 
 
@@ -88,8 +97,96 @@ def _watermark(db, dataset: str, timestamp: datetime, uri: str, count: int) -> N
 class LakeFlusher:
     def __init__(self, writer: BatchWriter, settings: Settings):
         self.writer = writer
+        self.settings = settings
         self.base = settings.lake_base_uri
         self.retention = timedelta(hours=settings.hot_buffer_retention_hours)
+        self.lake_retention = timedelta(days=settings.lake_retention_days)
+
+    def partitions(self) -> list[tuple[str, date]]:
+        """Raw ``ais/dt=…/hour=….parquet`` objects in the lake as (key under base, day)."""
+        if self.settings.r2_enabled:
+            client = R2Client(self.settings)
+            try:
+                keys = client.list("ais/")
+            finally:
+                client.close()
+        else:
+            root = Path(self.base)
+            keys = [
+                path.relative_to(root).as_posix() for path in root.glob("ais/dt=*/hour=*.parquet")
+            ]
+        return [
+            (key, date.fromisoformat(match[1]))
+            for key in keys
+            if (match := PARTITION.search(key))
+        ]
+
+    def delete_partitions(self, keys: list[str]) -> None:
+        """Delete these raw position objects and forget their flush watermarks."""
+        if self.settings.r2_enabled:
+            client = R2Client(self.settings)
+            try:
+                for key in keys:
+                    client.delete(key)
+            finally:
+                client.close()
+        else:
+            for key in keys:
+                (Path(self.base) / key).unlink(missing_ok=True)
+        datasets = [
+            f"ais_positions/{match[0].removeprefix('ais/').removesuffix('.parquet')}"
+            for key in keys
+            if (match := PARTITION.search(key))
+        ]
+        self.writer.serialized(
+            lambda db: db.execute(
+                "DELETE FROM lake_watermarks WHERE dataset IN (SELECT unnest(?))", [datasets]
+            )
+        )
+
+    def prune(self, now: datetime | None = None) -> int:
+        """Keep raw Bronze positions for the configured days: delete older ``dt=`` partitions.
+
+        Only lake objects go. The hot buffer is pruned by ``_hour`` after a successful flush.
+        """
+        today = as_utc(now or datetime.now(UTC)).date()
+        stale = [key for key, day in self.partitions() if day < today - self.lake_retention]
+        if stale:
+            self.delete_partitions(stale)
+        return len(stale)
+
+    def purge_mmsis(self, mmsis: list[int]) -> int:
+        """Rewrite raw position partitions that contain these MMSIs without them."""
+        rewritten = 0
+        for key, _ in self.partitions():
+            uri = f"{self.base}/{key}"
+
+            def rewrite(db, uri=uri):
+                hit = db.execute(
+                    "SELECT 1 FROM read_parquet(?) WHERE mmsi IN (SELECT unnest(?)) LIMIT 1",
+                    [uri, mmsis],
+                ).fetchone()
+                if not hit:
+                    return False
+                db.execute(
+                    "CREATE OR REPLACE TEMP TABLE purge_rows AS SELECT * FROM read_parquet(?) "
+                    "WHERE mmsi NOT IN (SELECT unnest(?))",
+                    [uri, mmsis],
+                )
+                try:
+                    _copy(
+                        db, uri,
+                        "SELECT * FROM purge_rows ORDER BY mmsi, ts, source", [],
+                    )
+                finally:
+                    db.execute("DROP TABLE IF EXISTS purge_rows")
+                return True
+
+            try:
+                rewritten += self.writer.serialized(rewrite)
+            except (duckdb.Error, OSError):
+                logger.exception("Lake purge failed for one raw position partition")
+        return rewritten
 
     def _hour(self, db, start: datetime, cutoff: datetime) -> None:
         end = start + HOUR
@@ -162,6 +259,13 @@ class LakeFlusher:
                     raise
                 logger.exception("AIS lake flush failed for UTC hour %s", start)
 
+        try:
+            self.prune()
+        except (duckdb.Error, OSError, httpx.HTTPError):
+            if strict:
+                raise
+            logger.exception("Lake retention prune failed")
+
         for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
             for name, query in datasets.items():
                 try:
@@ -196,6 +300,7 @@ class LakeFlusher:
                        coalesce(v.vessel_category, 'Other') AS category,
                        coalesce(v.sanctioned, false) AS sanctioned
                 FROM vessel_latest_state s LEFT JOIN vessels v USING (mmsi)
+                WHERE s.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
             ) positions
             """,
             snapshot=True,

@@ -1,5 +1,6 @@
 from array import array
 from bisect import bisect_left
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from math import isnan, nan
 from typing import NamedTuple
@@ -16,6 +17,7 @@ from app.engines.recognition import (
     infer_glec_vessel_class,
 )
 from app.geo import distance_m
+from app.privacy import PrivacyFilter
 from app.schemas import (
     AISPosition,
     Port,
@@ -31,6 +33,7 @@ TRACK_WINDOW = timedelta(hours=24)
 TRACK_MIN_INTERVAL_US = 30_000_000
 TRACK_MAX_POINTS = 2880
 HYDRATE_CHUNK = 50_000
+HELD_MAX = 50_000  # vessels of unknown ship type kept in memory, newest last
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _US = timedelta(microseconds=1)
 
@@ -90,12 +93,32 @@ class _Track:
         ]
 
 
-class LiveStore:
-    """Live state mutated only by tasks on the server event loop."""
+class _Held:
+    """What a feed sent for a vessel whose ship type is not yet known. Never stored."""
 
-    def __init__(self, writer: BatchWriter, *, historical: bool = False):
+    __slots__ = ("position", "static")
+
+    def __init__(self) -> None:
+        self.position: AISPosition | None = None
+        self.static: tuple[VesselStatic, str | None, str | None] | None = None
+
+
+class LiveStore:
+    """Live state mutated only by tasks on the server event loop.
+
+    Every position and static report passes ``privacy`` first (see ``app.privacy``); excluded
+    vessels are dropped and vessels of unknown ship type wait in ``held`` (memory only) until
+    static data shows they are not excluded.
+    """
+
+    def __init__(
+        self, writer: BatchWriter, *, historical: bool = False,
+        privacy: PrivacyFilter | None = None,
+    ):
         self.writer = writer
         self.historical = historical
+        self.privacy = privacy or PrivacyFilter()
+        self.held: dict[int, _Held] = {}
         self._track_time = datetime.now(UTC)
         self.latest: dict[int, VesselLatestState] = {}
         self.vessels: dict[int, VesselStatic] = {}
@@ -109,6 +132,9 @@ class LiveStore:
 
     def hydrate(self) -> None:
         db = self.writer.db
+        self.privacy.blocked.update(
+            row["mmsi"] for row in read_rows(db, "SELECT mmsi FROM mmsi_blocklist")
+        )
         for row in read_rows(db, "SELECT * FROM vessel_emissions_mrv ORDER BY reporting_year DESC"):
             record = VesselEmissionsMRV.model_validate(row)
             if record.mrv_ship_type:
@@ -121,8 +147,11 @@ class LiveStore:
         for row in read_rows(db, "SELECT * FROM vessels"):
             static = VesselStatic.model_validate(row)
             self.vessels[static.mmsi] = static
+        self._purge_stored()
         cutoff = datetime.now(UTC) - TRACK_WINDOW
         last_eta = self._hydrate_tracks(cutoff)
+        for mmsi in [mmsi for mmsi in self.tracks if mmsi not in self.vessels]:
+            del self.tracks[mmsi]
         self.port_calls = PortCallDetector(
             (Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")),
             latest=self.latest.values(),
@@ -144,16 +173,6 @@ class LiveStore:
             eta = fix[2] if matches else None
             if saved.destination is not None or eta is not None:
                 self.navigation[mmsi] = (saved.destination, eta)
-            if mmsi not in self.vessels:
-                vessel = self._recognize(
-                    VesselStatic(
-                        mmsi=mmsi,
-                        first_seen_at=saved.ts,
-                        data_sources="AIS",
-                    )
-                )
-                self.vessels[mmsi] = vessel
-                self.writer.vessel(vessel)
         for mmsi, vessel in self.vessels.items():
             recognized = self._recognize(vessel)
             if recognized != vessel:
@@ -164,6 +183,46 @@ class LiveStore:
                 if snapshot != track.latest:
                     track.latest = self.latest[mmsi] = snapshot
                     self.writer.snapshot(snapshot)
+
+    def _purge_stored(self) -> None:
+        """Remove stored vessels that the filter excludes or that have no confirmed ship type."""
+        stored = set(self.latest) | set(self.vessels)
+        excluded = [
+            mmsi for mmsi in stored
+            if self.privacy.evaluate(
+                mmsi, ship_type=self.vessels[mmsi].ais_ship_type if mmsi in self.vessels else None
+            )
+            or (mmsi not in self.vessels or self.vessels[mmsi].ais_ship_type is None)
+        ]
+        for mmsi in excluded:
+            self.forget(mmsi)
+
+    def forget(self, mmsi: int) -> None:
+        """Drop all live state of a vessel and queue deletion of its stored rows."""
+        self.held.pop(mmsi, None)
+        known = False
+        for state in (self.latest, self.vessels, self.tracks, self.navigation):
+            known = state.pop(mmsi, None) is not None or known
+        known = self.port_calls.tracks.pop(mmsi, None) is not None or known
+        if known:
+            self.writer.forget([mmsi])
+
+    def apply_blocklist(self, mmsis: Iterable[int]) -> None:
+        """Start blocking these MMSIs now and forget everything held about them."""
+        mmsis = list(mmsis)
+        self.privacy.blocked.update(mmsis)
+        for mmsi in mmsis:
+            self.forget(mmsi)
+
+    def _hold(self, mmsi: int) -> _Held:
+        held = self.held.pop(mmsi, None)
+        if held is None:
+            held = _Held()
+            if len(self.held) >= HELD_MAX:
+                del self.held[next(iter(self.held))]
+        self.held[mmsi] = held
+        self.privacy.held += 1
+        return held
 
     def _hydrate_tracks(
         self, cutoff: datetime,
@@ -228,7 +287,22 @@ class LiveStore:
         )
         return snapshot.model_copy(update=rate.snapshot_fields())
 
-    def position(self, position: AISPosition) -> None:
+    def position(self, position: AISPosition, *, class_b: bool = False) -> None:
+        mmsi = position.mmsi
+        vessel = self.vessels.get(mmsi)
+        if self.privacy.evaluate(
+            mmsi, ship_type=vessel.ais_ship_type if vessel else None, class_b=class_b
+        ):
+            self.forget(mmsi)
+            return
+        if vessel is None or vessel.ais_ship_type is None:
+            held = self._hold(mmsi)
+            if held.position is None or position.ts >= held.position.ts:
+                held.position = position
+            return
+        self._position(position, vessel)
+
+    def _position(self, position: AISPosition, vessel: VesselStatic) -> None:
         if navigation := self.navigation.get(position.mmsi):
             destination, eta = navigation
             position = position.model_copy(
@@ -236,17 +310,6 @@ class LiveStore:
             )
         latest = self.latest.get(position.mmsi)
         if latest is None or position.ts > latest.ts:
-            vessel = self.vessels.get(position.mmsi)
-            if vessel is None:
-                vessel = self._recognize(
-                    VesselStatic(
-                        mmsi=position.mmsi,
-                        first_seen_at=position.ts,
-                        data_sources="AIS",
-                    )
-                )
-                self.vessels[position.mmsi] = vessel
-                self.writer.vessel(vessel)
             # Only long offshore gaps need a full nearest-port distance.
             nearest_km = None
             if (
@@ -291,7 +354,37 @@ class LiveStore:
             )
         self.writer.position(position)
 
-    def vessel(self, info: VesselStatic, destination: str | None, eta: str | None) -> None:
+    def vessel(
+        self, info: VesselStatic, destination: str | None, eta: str | None,
+        *, class_b: bool = False,
+    ) -> None:
+        mmsi = info.mmsi
+        previous = self.vessels.get(mmsi)
+        ship_type = info.ais_ship_type
+        if ship_type is None and previous:
+            ship_type = previous.ais_ship_type
+        if self.privacy.evaluate(mmsi, ship_type=ship_type, class_b=class_b):
+            self.forget(mmsi)
+            return
+        held = self.held.get(mmsi)
+        if ship_type is None:
+            held = self._hold(mmsi)
+            if held.static:
+                old, old_destination, old_eta = held.static
+                info = old.model_copy(update=info.model_dump(exclude_none=True))
+                destination, eta = destination or old_destination, eta or old_eta
+            held.static = (info, destination, eta)
+            return
+        if held and held.static:
+            old, old_destination, old_eta = held.static
+            info = old.model_copy(update=info.model_dump(exclude_none=True))
+            destination, eta = destination or old_destination, eta or old_eta
+        self._vessel(info, destination, eta)
+        if held := self.held.pop(mmsi, None):
+            if held.position:
+                self._position(held.position, self.vessels[mmsi])
+
+    def _vessel(self, info: VesselStatic, destination: str | None, eta: str | None) -> None:
         previous = self.vessels.get(info.mmsi)
         update = previous.model_dump() if previous else {}
         if (

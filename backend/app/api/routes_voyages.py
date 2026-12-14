@@ -42,7 +42,10 @@ def _voyages(
         ("v.arrival_ts >= ?", since),
         ("v.arrival_ts <= ?", until),
     ]
-    where = " AND ".join(clause for clause, value in filters if value is not None)
+    where = " AND ".join(
+        ["v.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)"]
+        + [clause for clause, value in filters if value is not None]
+    )
     if commercial_safe_only:
         where = " AND ".join(filter(None, (where, "v.commercial_safe IS TRUE")))
     params = [value for _, value in filters if value is not None]
@@ -50,7 +53,7 @@ def _voyages(
         db,
         f"""SELECT {columns}, v.created_at FROM voyages v
             LEFT JOIN vessels registry USING (mmsi)
-            WHERE {where or "TRUE"}
+            WHERE {where}
             ORDER BY v.arrival_ts DESC, v.departure_ts DESC, v.voyage_id
             {"" if limit is None else "LIMIT ?"}""",
         params if limit is None else [*params, limit],

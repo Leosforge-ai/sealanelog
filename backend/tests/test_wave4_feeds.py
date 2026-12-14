@@ -148,7 +148,7 @@ def test_barentswatch_bootstraps_refreshes_401_and_cancels(settings, monkeypatch
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
         store = Mock(active_feeds=active)
-        store.position.side_effect = positions.put_nowait
+        store.position.side_effect = lambda position, **_: positions.put_nowait(position)
         task = asyncio.create_task(barentswatch.run(store, settings))
         try:
             async with asyncio.timeout(4):
@@ -619,7 +619,7 @@ def test_hydrate_streams_positions_into_thinned_tracks(tmp_path, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
     from app.db.writer import BatchWriter
-    from app.schemas import AISPosition, VesselLatestState
+    from app.schemas import AISPosition, VesselLatestState, VesselStatic
     from app.state import live_store
     from app.state.live_store import LiveStore
 
@@ -628,6 +628,7 @@ def test_hydrate_streams_positions_into_thinned_tracks(tmp_path, monkeypatch):
     writer = BatchWriter.open(Settings(_env_file=None, duckdb_path=tmp_path / "test.duckdb"))
     try:
         for vessel in range(3):
+            writer.vessel(VesselStatic(mmsi=257_000_001 + vessel, ais_ship_type=70))
             for fix in range(60):
                 last = fix == 59
                 position = AISPosition(
@@ -659,12 +660,13 @@ def test_hydrate_streams_positions_into_thinned_tracks(tmp_path, monkeypatch):
 def test_track_caps_points_per_vessel(monkeypatch):
     from datetime import UTC, datetime, timedelta
 
-    from app.schemas import AISPosition
+    from app.schemas import AISPosition, VesselStatic
     from app.state import live_store
     from app.state.live_store import LiveStore
 
     monkeypatch.setattr(live_store, "TRACK_MAX_POINTS", 10)
     store = LiveStore(_NullWriter())
+    store.vessel(VesselStatic(mmsi=257_000_001, ais_ship_type=70), None, None)
     now = datetime.now(UTC)
     for minute in range(40, 0, -1):
         store.position(AISPosition(

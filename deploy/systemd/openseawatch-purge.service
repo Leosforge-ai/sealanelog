@@ -1,0 +1,8 @@
+[Unit]
+Description=OpenSeaWatch MMSI blocklist purge
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/leo/lharaujo/openseawatch/openseawatch/backend
+# While the API runs it owns the database, so this queues the purge for the service.
+ExecStart=/home/leo/lharaujo/openseawatch/openseawatch/backend/.venv/bin/python -m app.blocklist purge

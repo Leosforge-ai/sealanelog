@@ -170,3 +170,13 @@ CREATE TABLE IF NOT EXISTS port_call_backfill_days (
     completed_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (source, day)
 );
+
+-- 12. MMSI blocklist: removal requests. Blocked vessels are dropped at ingestion, hidden from
+-- every API response and lake export, and purged from all tables by the purge job.
+CREATE TABLE IF NOT EXISTS mmsi_blocklist (
+    mmsi               BIGINT PRIMARY KEY,
+    reason             VARCHAR,
+    requested_at       TIMESTAMP,
+    source             VARCHAR,
+    added_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

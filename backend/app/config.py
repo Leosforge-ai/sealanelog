@@ -18,12 +18,17 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8007, ge=1, le=65535)
     cors_origins: str = "http://localhost:5173,https://openseawatch.pages.dev"
-    cors_origin_regex: str | None = r"https://.*\.pages\.dev"
+    # The project's own Pages host (and its preview deployments) plus the production domain.
+    cors_origin_regex: str | None = (
+        r"https://([a-z0-9-]+\.)?openseawatch\.pages\.dev|https://openseawatch\.leosforge\.xyz"
+    )
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
     log_file: Path | None = Path("data/logs/openseawatch.log")
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
+    lake_retention_days: int = Field(default=30, gt=0)  # raw ais_positions partitions in the lake
+    blocklist_spool_dir: Path = Path("data/blocklist_spool")
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
     snapshot_interval_min: float = Field(default=5, gt=0, allow_inf_nan=False)
     r2_account_id: str = ""
@@ -79,6 +84,10 @@ class Settings(BaseSettings):
     @property
     def log_path(self) -> Path | None:
         return ROOT / self.log_file if self.log_file else None
+
+    @property
+    def blocklist_spool(self) -> Path:
+        return ROOT / self.blocklist_spool_dir
 
     @property
     def database(self) -> Path:

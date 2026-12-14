@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: dev seed-ports import-mrv flush-lake clean-drift replay smoke-live test deploy-pages
+.PHONY: dev seed-ports import-mrv flush-lake clean-drift replay smoke-live test deploy-pages block-mmsi purge-blocklist
 
 SPEED ?= 60
 export SPEED
@@ -46,3 +46,11 @@ test:
 
 deploy-pages:
 	cd frontend && npm run build && test -s dist/_worker.js && npx wrangler pages deploy dist --no-bundle
+
+# MMSI blocklist: removal requests (see backend/app/blocklist.py).
+block-mmsi:
+	@test -n "$(MMSI)" && test -n "$(REASON)" || { echo "Set MMSI and REASON (optional SOURCE)."; exit 2; }
+	cd backend && uv run python -m app.blocklist add --mmsi "$(MMSI)" --reason "$(REASON)" --source "$(or $(SOURCE),operator)"
+
+purge-blocklist:
+	cd backend && uv run python -m app.blocklist purge

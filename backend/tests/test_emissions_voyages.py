@@ -79,6 +79,7 @@ def settings(tmp_path):
     return Settings(
         duckdb_path=tmp_path / "test.duckdb",
         lake_path=tmp_path / "lake",
+        lake_retention_days=36_500,  # fixtures use fixed 2026-08 dates
         r2_account_id="",
         enable_digitraffic=False,
     )
@@ -220,7 +221,12 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
 
     with TestClient(create_app(settings)) as client:
         store = client.app.state.store
-        client.portal.call(store.vessel, VesselStatic(mmsi=MMSI, imo=IMO, length_m=325), None, None)
+        client.portal.call(
+            store.vessel,
+            VesselStatic(mmsi=MMSI, imo=IMO, length_m=325, ais_ship_type=70),
+            None,
+            None,
+        )
 
     writer = BatchWriter.open(settings)
     try:
@@ -357,7 +363,10 @@ def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(settings,
     with TestClient(create_app(settings)) as client:
         store = client.app.state.store
         client.portal.call(
-            store.vessel, VesselStatic(mmsi=MMSI, imo=IMO, name="Test Vessel"), None, None
+            store.vessel,
+            VesselStatic(mmsi=MMSI, imo=IMO, name="Test Vessel", ais_ship_type=70),
+            None,
+            None,
         )
         first_berth = (point(0, 0, speed=0), point(0.3, 0, speed=0))
         second_berth = point(4.3, 1, speed=0)
@@ -587,7 +596,7 @@ def test_hot_duplicate_source_fails_closed_without_mrv(settings, source):
         ])
         client.portal.call(
             store.vessel,
-            VesselStatic(mmsi=MMSI, imo=IMO, name="Restricted metadata"),
+            VesselStatic(mmsi=MMSI, imo=IMO, name="Restricted metadata", ais_ship_type=70),
             None,
             None,
         )
@@ -622,7 +631,7 @@ def test_hot_duplicate_source_fails_closed_without_mrv(settings, source):
 
         client.portal.call(
             store.vessel,
-            VesselStatic(mmsi=MMSI, imo=IMO, data_sources="openwaters_personal"),
+            VesselStatic(mmsi=MMSI, imo=IMO, data_sources="openwaters_personal", ais_ship_type=70),
             None,
             None,
         )

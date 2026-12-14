@@ -13,6 +13,7 @@ from app.api.routes_replay import router as replay_router
 from app.api.routes_vessels import router as vessels_router
 from app.api.routes_voyages import router as voyages_router
 from app.api.ws_live import router as live_router
+from app.blocklist import sync as sync_blocklist
 from app.config import Settings
 from app.db.connection import read_rows
 from app.db.lake_flusher import LakeFlusher, run_periodic
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             stop = asyncio.Event()
             batch_task = asyncio.create_task(writer.run(stop))
             lake_tasks = [
+                asyncio.create_task(sync_blocklist(store, settings, stop)),
                 asyncio.create_task(
                     run_periodic(lake.flush, stop, settings.lake_flush_interval_min)
                 ),
@@ -135,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "lake_base_uri": settings.lake_base_uri,
             "live_vessel_count": len(store.latest),
             "active_feeds": sorted(store.active_feeds),
+            "privacy_dropped": store.privacy.metrics(),
             **counts,
         }
 
@@ -144,4 +147,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 if __name__ == "__main__":
-    uvicorn.run(app, host=app.state.settings.api_host, port=app.state.settings.api_port)
+    uvicorn.run(
+        app, host=app.state.settings.api_host, port=app.state.settings.api_port, access_log=False
+    )

@@ -27,7 +27,7 @@ TABLE_MODELS = {
     "voyages": Voyage,
 }
 # Side tables added after the schema freeze; the nine frozen tables above keep their columns.
-SIDE_TABLES = {"port_call_provenance", "port_call_backfill_days"}
+SIDE_TABLES = {"port_call_provenance", "port_call_backfill_days", "mmsi_blocklist"}
 
 
 @pytest.mark.parametrize("with_r2", [False, True])

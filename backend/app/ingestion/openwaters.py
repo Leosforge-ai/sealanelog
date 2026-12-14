@@ -7,6 +7,7 @@ import websockets
 
 from app.config import Settings
 from app.ingestion.presets import PRESETS
+from app.privacy import CLASS_B_MESSAGES
 from app.schemas import AISPosition, VesselStatic
 from app.state.live_store import LiveStore
 
@@ -74,7 +75,8 @@ def ingest(frame: dict, store: LiveStore, settings: Settings) -> bool:
                 heading_deg=None if heading == 511 else heading,
                 nav_status=message.get("NavigationalStatus"),
                 source=source,
-            )
+            ),
+            class_b=kind in CLASS_B_MESSAGES,
         )
         return True
 
@@ -105,6 +107,7 @@ def ingest(frame: dict, store: LiveStore, settings: Settings) -> bool:
         ),
         destination,
         eta,
+        class_b=kind in CLASS_B_MESSAGES,
     )
     return True
 

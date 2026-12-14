@@ -55,6 +55,19 @@ Open Waters box and MMSI quotas depend on the token, and some commercial plans s
 
 When the live API or WebSocket is unavailable, the map can show the last exported vessel positions as **Snapshot Mode (R2)**. Vessel details, port data, and replay still depend on the API. **Retry Live** reconnects immediately.
 
+## Privacy filter, MMSI blocklist and retention
+
+Nautigraph holds no personal data. One filter (`backend/app/privacy.py`, applied inside `LiveStore`) runs on every intake path (Digitraffic MQTT and REST, BarentsWatch, Open Waters, replay) before anything reaches the hot buffer, the lake, the WebSocket stream or the API:
+
+- Class B transponders are dropped (AIS messages 18, 19 and 24; BarentsWatch `messageType` 18/19). Digitraffic carries no class flag, so a Digitraffic vessel is treated as Class B once any other feed has shown it to be.
+- Military (35), sailing (36) and leisure (37) ship types are dropped, plus non-vessel MMSIs (aids to navigation, SAR, beacons). These are the `historical_backfill.py` rules.
+- A vessel with no ship type yet is held in memory only, out of the API and every store, until static data shows it is not excluded.
+- Drops are counted per rule in `/api/health` under `privacy_dropped`. MMSIs are never logged.
+
+Removal requests: `make block-mmsi MMSI=123456789 REASON="owner request" SOURCE=email` records the MMSI in `mmsi_blocklist`, drops it at ingestion, hides it from every API response and lake export, and deletes its stored rows. `make purge-blocklist` removes any stored rows of all blocklisted MMSIs from every table and rewrites raw lake partitions that still hold them. While the API runs it owns the database, so both commands queue a request in `BLOCKLIST_SPOOL_DIR` (default `data/blocklist_spool`) that the service applies within a minute. There is no HTTP endpoint for this. `deploy/systemd/openseawatch-purge.timer` runs the purge monthly.
+
+Retention: the hot buffer keeps 48 hours. The lake flusher deletes raw `ais/dt=…` partitions older than `LAKE_RETENTION_DAYS` (default 30) and their `lake_watermarks`, using signed S3 requests with the R2 credentials already configured (DuckDB cannot delete objects). Hot buffer rows are still pruned only after their hourly partition has been flushed. As a second layer you can add an R2 lifecycle rule in the Cloudflare dashboard: **R2 → bucket → Settings → Object lifecycle rules → Add rule**, prefix `ais/`, action *Delete objects* after 31 days. The in-app prune keeps the `lake_watermarks` table in step, so keep the rule at or above `LAKE_RETENTION_DAYS`.
+
 ## Data sources and attribution
 
 Nautigraph is built on openly published data. The same list, with the same credit text, is on the app's About page (`/about#sources`). Please follow each provider's terms if you reuse what you see here.

@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from app.config import Settings
+from app.privacy import CLASS_B_MESSAGES
 from app.schemas import AISPosition, VesselStatic
 from app.state.live_store import LiveStore
 
@@ -89,8 +90,9 @@ def ingest(row: dict, store: LiveStore) -> None:
         first_seen_at=position.ts,
         last_updated_at=row.get("msgtimeStatic") or position.ts,
     )
-    store.vessel(vessel, destination, None)
-    store.position(position)
+    class_b = row.get("messageType") in CLASS_B_MESSAGES
+    store.vessel(vessel, destination, None, class_b=class_b)
+    store.position(position, class_b=class_b)
 
 
 def _accept(store: LiveStore, row: dict) -> bool:

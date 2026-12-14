@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly OpenSeaWatch MMSI blocklist purge
+
+[Timer]
+OnCalendar=monthly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target
