@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import LayerControls, { CategoryLegend } from './components/LayerControls'
+import BottomSheet from './components/BottomSheet'
 import MaritimeMap from './components/MaritimeMap'
+import LayerControls, {
+  CategoryLegend, LegendList, MapSettings, MobileToolbar, ZoomButtons, type MobilePanel,
+} from './components/LayerControls'
 import ReplayBar from './components/ReplayBar'
 import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
 import { basemaps, loadBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
 import { API_BASE_URL } from './config'
+import { useColourMode } from './hooks/useColourMode'
+import { useIsMobile } from './hooks/useMediaQuery'
 import { useLiveVessels } from './hooks/useLiveVessels'
+import { badgeStyle } from './utils/shipColors'
 import {
   validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type VesselDetail,
 } from './types/maritime'
 
+// The map chunk (MapLibre + deck.gl) loads after the HUD has painted.
+
 export default function App() {
+  const isMobile = useIsMobile()
+  const { palette } = useColourMode()
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null)
   const [bbox, setBbox] = useState<Bbox>([10, 52, 33, 66])
   const [categories, setCategories] = useState<string[]>([])
   const [basemap, setBasemap] = useState<BasemapId>(loadBasemap)
@@ -53,6 +64,7 @@ export default function App() {
 
   const select = useCallback((hit: LiveVessel | Port) => {
     setSelection(hit)
+    setMobilePanel(null)
   }, [])
 
   const centeredReplay = useRef(false)
@@ -126,72 +138,143 @@ export default function App() {
   const live = !replayActive && status === 'Live'
   const attribution = [...basemaps[basemap].attribution, ...(seamarks ? [seamarkAttribution] : [])]
 
+  const layerProps = {
+    basemap,
+    onBasemap: (id: BasemapId) => {
+      setBasemap(id)
+      if (id === 'chart') setSeamarks(true)
+    },
+    seamarks, onSeamarks: setSeamarks, ports: showPorts, onPorts: setShowPorts,
+    vectors, onVectors: setVectors, grid, onGrid: setGrid, portStatus,
+  }
+  const replayControls = { ...replayUi, open: replayOpen, toggle: () => setReplayOpen(!replayOpen) }
+  const snapshotNotice = (
+    <>
+      <span role="status" className="rounded-full px-2 py-0.5 font-medium" style={badgeStyle(palette.warn)}>
+        Snapshot Mode (R2)
+      </span>
+      <button type="button" className="rounded-full border border-white/25 px-2.5 py-0.5 text-slate-50 hover:bg-white/10 tap:min-h-[44px] tap:px-4"
+        onClick={retryLive}>Retry Live</button>
+    </>
+  )
+  const statusPill = (
+    <div className="flex flex-none items-center gap-1.5 text-xs" aria-label="AIS feed status">
+      {snapshot && !isMobile ? snapshotNotice : (
+        <span role="status" className="flex items-center gap-1.5 rounded-full border border-white/15 px-2 py-0.5 text-slate-100">
+          <span aria-hidden="true" className="size-2 rounded-full motion-safe:animate-pulse"
+            style={{ backgroundColor: `rgb(${(live ? palette.ok : palette.warn).join(' ')})` }} />
+          {replayActive ? 'Replay' : snapshot ? 'Snapshot' : status}
+        </span>
+      )}
+      <span className="font-mono tabular-nums text-slate-200" title="Vessels in view">
+        {vessels.length.toLocaleString()}<span className="sr-only"> vessels</span>
+      </span>
+    </div>
+  )
+  const drawerOpen = Boolean(selectedVessel || selectedPort)
+  const portPanel = selectedPort && (
+    <>
+      <div className="inspector-heading">
+        <h2>{selectedPort.name}</h2>
+        {!isMobile && <button type="button" className="close" aria-label="Close port details"
+          onClick={() => setSelection(null)}>×</button>}
+      </div>
+      <div className="vessel-tags">
+        {selectedPort.unlocode && <span>{selectedPort.unlocode}</span>}
+        <span>{selectedPort.country_code}</span>
+      </div>
+    </>
+  )
+
   return (
     <main className="fixed inset-0 overflow-hidden">
-      <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
-        track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
-        basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors}
-        target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
-      <header className="glass fixed left-3 top-3 z-20 flex w-[min(28rem,calc(100vw-1.5rem))] flex-wrap items-center gap-2 rounded-2xl p-2">
+        <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
+          track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
+          basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors}
+          target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
+      <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(28rem,calc(100vw-1.5rem))] ${
+        drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
         <h1 className="flex flex-none items-center gap-1.5 pl-1 text-sm font-bold tracking-tight text-white">
-          <span aria-hidden="true" className="text-cyan-300">⌁</span> OpenSeaWatch
+          <span aria-hidden="true" className="text-lg leading-none text-cyan-300">⌁</span>
+          <span className="max-lg:sr-only">OpenSeaWatch</span>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {
           select(hit)
           setTarget({ latitude: hit.latitude, longitude: hit.longitude })
         }} />
-        <div className="flex flex-none items-center gap-1.5 text-[11px]" aria-label="AIS feed status">
-          {snapshot ? (
-            <>
-              <span role="status" className="rounded-full bg-amber-400/15 px-2 py-0.5 font-medium text-amber-300">
-                Snapshot Mode (R2)
-              </span>
-              <button type="button" className="rounded-full border border-white/15 px-2 py-0.5 text-slate-100 hover:bg-white/10"
-                onClick={retryLive}>Retry Live</button>
-            </>
-          ) : (
-            <span role="status" className="flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-0.5 text-slate-200">
-              <span className={`size-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-amber-400'}`} />
-              {replayActive ? 'Replay' : status}
-            </span>
-          )}
-          <span className="font-mono tabular-nums text-slate-300">{vessels.length.toLocaleString()}</span>
-        </div>
+        {statusPill}
       </header>
-      <CategoryLegend categories={categories} onCategories={setCategories}
-        onRecognize={() => setRecognitionOpen(true)}
-        replay={{ ...replayUi, open: replayOpen, toggle: () => setReplayOpen(!replayOpen) }} />
-      <LayerControls map={map} basemap={basemap}
-        onBasemap={(id) => {
-          setBasemap(id)
-          if (id === 'chart') setSeamarks(true)
-        }}
-        seamarks={seamarks} onSeamarks={setSeamarks} ports={showPorts} onPorts={setShowPorts}
-        vectors={vectors} onVectors={setVectors} grid={grid} onGrid={setGrid} portStatus={portStatus} />
-      {selectedVessel && <VesselDrawer key={selectedMmsi} vessel={selectedVessel}
+      {/* Details follow the header in tab order so keyboard users reach them straight after search. */}
+      {selectedVessel && <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile}
         detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />}
-      {selectedPort && (
-        <aside className="glass fixed right-3 top-3 z-20 w-full max-w-sm rounded-2xl" aria-label="Port details"
-          style={{ width: 'min(24rem, calc(100vw - 1.5rem))' }}>
-          <div className="inspector-heading">
-            <h2>{selectedPort.name}</h2>
-            <button type="button" className="close" aria-label="Close port details"
+      {selectedPort && (isMobile ? (
+        <BottomSheet label="Port details" snaps={[0.26]} onClose={() => setSelection(null)}>
+          <div className="flex items-start">
+            <div className="flex-1">{portPanel}</div>
+            <button type="button" className="close mr-2 mt-2" aria-label="Close port details"
               onClick={() => setSelection(null)}>×</button>
           </div>
-          <div className="vessel-tags">
-            {selectedPort.unlocode && <span>{selectedPort.unlocode}</span>}
-            <span>{selectedPort.country_code}</span>
-          </div>
+        </BottomSheet>
+      ) : (
+        <aside className="glass dock-right dock-top fixed z-20 w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl" aria-label="Port details">
+          {portPanel}
         </aside>
+      ))}
+      {isMobile ? (
+        <>
+          <div className="dock-right fixed top-[calc(max(0.75rem,var(--sat))+4.25rem)] z-10">
+            <div className="glass rounded-xl"><ZoomButtons map={map} vertical /></div>
+          </div>
+          {!drawerOpen && (
+            <MobileToolbar panel={mobilePanel} onPanel={setMobilePanel} filters={categories.length}
+              onRecognize={() => setRecognitionOpen(true)} replay={replayControls} />
+          )}
+          {!drawerOpen && mobilePanel === 'legend' && (
+            <BottomSheet label="Legend" title="Legend" snaps={[0.5]} onClose={() => setMobilePanel(null)}>
+              <div className="px-3 pb-2">
+                <LegendList categories={categories} onCategories={setCategories} />
+              </div>
+            </BottomSheet>
+          )}
+          {!drawerOpen && mobilePanel === 'layers' && (
+            <BottomSheet label="Layers" title="Layers" snaps={[0.46]} onClose={() => setMobilePanel(null)}>
+              <div className="flex flex-col gap-3 px-4 pb-2">
+                <MapSettings {...layerProps} />
+                <p className="text-xs leading-5 text-slate-300">
+                  Map data:{' '}
+                  {attribution.map(({ text, href }) => (
+                    <a key={href} href={href} className="mr-2 underline">{text}</a>
+                  ))}
+                  <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="underline">
+                    Data delivered by BarentsWatch · Norwegian Coastal Administration
+                  </a>
+                </p>
+              </div>
+            </BottomSheet>
+          )}
+          {snapshot && (
+            <div className="glass dock-left fixed top-[calc(max(0.75rem,var(--sat))+4.25rem)] z-10 flex items-center gap-1.5 rounded-2xl p-1.5 text-xs">
+              {snapshotNotice}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <CategoryLegend categories={categories} onCategories={setCategories}
+            onRecognize={() => setRecognitionOpen(true)} replay={replayControls} />
+          <LayerControls map={map} {...layerProps} />
+        </>
       )}
       <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
-      <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 truncate px-2 text-center text-[10px] leading-3 text-slate-200/90 [text-shadow:0_1px_2px_#000]">
-        {attribution.map(({ text, href }) => (
-          <a key={href} href={href} className="pointer-events-auto mr-2 hover:underline">{text}</a>
-        ))}
-        <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="pointer-events-auto hover:underline">
-          Data delivered by BarentsWatch · Norwegian Coastal Administration
-        </a>
+      <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 hidden justify-center px-2 md:flex">
+        <span className="glass pointer-events-auto max-w-full truncate rounded-full px-3 py-0.5 text-[11px] leading-4 text-slate-100">
+          {attribution.map(({ text, href }) => (
+            <a key={href} href={href} className="mr-2 hover:underline">{text}</a>
+          ))}
+          <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="hover:underline">
+            Data delivered by BarentsWatch · Norwegian Coastal Administration
+          </a>
+        </span>
       </p>
       {recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
     </main>

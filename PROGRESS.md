@@ -41,3 +41,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - `App.tsx`, `SearchBar.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `ReplayBar.tsx` and `styles.css` form the floating glass HUD. Track Stats moved into the Specs tab. The `VITE_CARTO_API_KEY` option is gone.
 - Verification: `make test` exited 0 (117 pytest tests, Ruff clean, typecheck, Vite build of 976 modules, 4 Pages worker tests, `dist/_worker.js` emitted). A headless Chromium run with mocked API, WebSocket and R2 snapshot saw zero console errors, cycled navy, chart, satellite and navy, opened the hover tooltip and drawer, and confirmed the Snapshot Mode fallback.
 - Limitation: EOX Sentinel-2 cloudless tiles are CC BY-NC-SA 4.0 (non-commercial), unlike the commercial-safe data elsewhere. The live frame carries no destination, so the tooltip shows it only when the field is present.
+
+## UX pass: mobile layout, accessibility, colour-vision modes
+
+- Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
+- Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull glyph and colour per vessel category.
+- Limitation: Performance score is unchanged (software WebGL in headless Chromium makes it TBT-bound); the `/api/replay` 403 console message remains when replay is unconfigured. No new `.env` keys.
+

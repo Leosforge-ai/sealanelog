@@ -1,30 +1,19 @@
-import type { Color } from '@deck.gl/core'
+import { categoryClass, hullPaths, palettes, type ColourMode, type Rgb } from './colourMode'
 
-const cargo: Color = [245, 158, 11]
-const tanker: Color = [239, 68, 68]
-const passenger: Color = [16, 185, 129]
-const fishing: Color = [6, 182, 212]
-const service: Color = [168, 85, 247]
-const other: Color = [148, 163, 184]
+// AIS categories shown in the legend and offered as filters; colour comes from the active palette.
+export const categories = ['Cargo', 'Tanker', 'Passenger', 'HighSpeed', 'Fishing', 'Tug', 'Pleasure', 'Military', 'Other'] as const
 
-export const shipColors = {
-  Cargo: cargo,
-  Tanker: tanker,
-  Passenger: passenger,
-  HighSpeed: passenger,
-  Fishing: fishing,
-  Tug: service,
-  Pleasure: other,
-  Military: other,
-  Other: other,
-} satisfies Record<string, Color>
+export { hullPaths }
 
-export const mooredColor: Color = other
+export const mooredColor = (mode: ColourMode): Rgb => palettes[mode].moored
 
 export const categoryLabel = (category: string) => category === 'HighSpeed' ? 'High speed' : category
 
-export function shipColor(category: string | null): Color {
-  return shipColors[category as keyof typeof shipColors] ?? shipColors.Other
+export function shipColor(category: string | null, mode: ColourMode): Rgb {
+  return palettes[mode].classes[categoryClass(category)]
 }
 
-export const cssColor = ([r, g, b]: Color) => `rgb(${r} ${g} ${b})`
+export const cssColor = ([r, g, b]: Rgb, alpha = 1) => `rgb(${r} ${g} ${b} / ${alpha})`
+
+// Tinted pill: text in the colour, 16% fill. Shared by status, emissions and sanction badges.
+export const badgeStyle = (color: Rgb) => ({ color: cssColor(color), backgroundColor: cssColor(color, 0.16) })
