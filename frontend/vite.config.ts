@@ -16,7 +16,9 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           // Long-lived vendor chunks cache across deploys; the HUD shell stays small.
-          manualChunks: (id) => id.includes('node_modules/maplibre-gl') ? 'maplibre'
+          // The tiny preload helper gets its own chunk, or Rollup parks it inside 'deck' and every page preloads the map.
+          manualChunks: (id) => id.includes('vite/preload-helper') ? 'preload'
+            : id.includes('node_modules/maplibre-gl') ? 'maplibre'
             : id.includes('node_modules/@deck.gl') || id.includes('node_modules/@luma.gl')
               || id.includes('node_modules/@math.gl') || id.includes('node_modules/@loaders.gl') ? 'deck'
               : id.includes('node_modules/react') ? 'react' : undefined,

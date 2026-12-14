@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import BottomSheet from './components/BottomSheet'
 import MaritimeMap from './components/MaritimeMap'
+import LegalLinks from './components/LegalLinks'
 import LayerControls, {
   CategoryLegend, LegendList, MapSettings, MobileToolbar, ZoomButtons, type MobilePanel,
 } from './components/LayerControls'
@@ -12,9 +14,10 @@ import VesselDrawer from './components/VesselDrawer'
 import { basemaps, loadBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
 import { API_BASE_URL } from './config'
 import { useColourMode } from './hooks/useColourMode'
-import { useIsMobile } from './hooks/useMediaQuery'
+import { useCompactDock, useIsMobile } from './hooks/useMediaQuery'
 import { useLiveVessels } from './hooks/useLiveVessels'
 import { badgeStyle } from './utils/shipColors'
+import { dockIsCollapsed } from './utils/routes'
 import { createVisibilityGate } from './utils/tabActivity'
 import {
   validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type VesselDetail,
@@ -24,6 +27,7 @@ import {
 
 export default function App() {
   const isMobile = useIsMobile()
+  const compactDock = useCompactDock()
   const { palette } = useColourMode()
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null)
   const [bbox, setBbox] = useState<Bbox>([10, 52, 33, 66])
@@ -40,6 +44,8 @@ export default function App() {
   const [portStatus, setPortStatus] = useState('')
   const [target, setTarget] = useState<Coordinates | null>(null)
   const [recognitionOpen, setRecognitionOpen] = useState(false)
+  // null = automatic: folded while a drawer is open on touch screens and short windows.
+  const [dockChoice, setDockChoice] = useState<boolean | null>(null)
   const [selection, setSelection] = useState<LiveVessel | Port | null>(null)
   const [detailRequest, setDetailRequest] = useState<{
     mmsi: number
@@ -187,6 +193,8 @@ export default function App() {
     </div>
   )
   const drawerOpen = Boolean(selectedVessel || selectedPort)
+  const dockCollapsed = dockIsCollapsed(dockChoice, drawerOpen, compactDock)
+  useEffect(() => setDockChoice(null), [drawerOpen])
   const portPanel = selectedPort && (
     <>
       <div className="inspector-heading">
@@ -201,6 +209,11 @@ export default function App() {
     </>
   )
 
+  const vesselDrawer = selectedVessel && (
+    <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile} replay={replayActive}
+      detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />
+  )
+
   return (
     <main className="fixed inset-0 overflow-hidden">
         <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
@@ -209,9 +222,12 @@ export default function App() {
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(28rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
-        <h1 className="flex flex-none items-center gap-1.5 pl-1 text-sm font-bold tracking-tight text-white">
-          <span aria-hidden="true" className="text-lg leading-none text-cyan-300">⌁</span>
-          <span className="max-lg:sr-only">OpenSeaWatch</span>
+        <h1 className="flex-none text-sm font-bold tracking-tight text-white">
+          <a href="/about" title="About OpenSeaWatch"
+            className="flex items-center gap-1.5 rounded-lg pl-1 pr-1 hover:text-cyan-100 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
+            <span aria-hidden="true" className="text-lg leading-none text-cyan-300">⌁</span>
+            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>OpenSeaWatch</span>
+          </a>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {
           select(hit)
@@ -220,21 +236,32 @@ export default function App() {
         {statusPill}
       </header>
       {/* Details follow the header in tab order so keyboard users reach them straight after search. */}
-      {selectedVessel && <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile}
-        detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />}
-      {selectedPort && (isMobile ? (
-        <BottomSheet label="Port details" snaps={[0.26]} onClose={() => setSelection(null)}>
-          <div className="flex items-start">
-            <div className="flex-1">{portPanel}</div>
-            <button type="button" className="close mr-2 mt-2" aria-label="Close port details"
-              onClick={() => setSelection(null)}>×</button>
-          </div>
-        </BottomSheet>
+      {isMobile ? (
+        <>
+          {selectedVessel && vesselDrawer}
+          {selectedPort && (
+            <BottomSheet label="Port details" snaps={[0.26]} onClose={() => setSelection(null)}>
+              <div className="flex items-start">
+                <div className="flex-1">{portPanel}</div>
+                <button type="button" className="close mr-2 mt-2" aria-label="Close port details"
+                  onClick={() => setSelection(null)}>×</button>
+              </div>
+            </BottomSheet>
+          )}
+        </>
       ) : (
-        <aside className="glass dock-right dock-top fixed z-20 w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl" aria-label="Port details">
-          {portPanel}
-        </aside>
-      ))}
+        // One rail: the drawer above, the layer dock below. They share the column, so they cannot overlap.
+        <div className="dock-right dock-top dock-bottom pointer-events-none fixed z-20 flex w-[min(26rem,calc(100vw-1.5rem))] flex-col items-end gap-2 md:max-lg:w-[24rem]">
+          {selectedVessel && vesselDrawer}
+          {selectedPort && (
+            <aside className="glass pointer-events-auto w-full flex-none rounded-2xl" aria-label="Port details">
+              {portPanel}
+            </aside>
+          )}
+          <LayerControls map={map} {...layerProps} collapsed={dockCollapsed}
+            onToggle={() => setDockChoice(!dockCollapsed)} />
+        </div>
+      )}
       {isMobile ? (
         <>
           <div className="dock-right fixed top-[calc(max(0.75rem,var(--sat))+4.25rem)] z-10">
@@ -252,7 +279,7 @@ export default function App() {
             </BottomSheet>
           )}
           {!drawerOpen && mobilePanel === 'layers' && (
-            <BottomSheet label="Layers" title="Layers" snaps={[0.46]} onClose={() => setMobilePanel(null)}>
+            <BottomSheet label="Layers" title="Layers" snaps={[0.56]} onClose={() => setMobilePanel(null)}>
               <div className="flex flex-col gap-3 px-4 pb-2">
                 <MapSettings {...layerProps} />
                 <p className="text-xs leading-5 text-slate-300">
@@ -263,6 +290,9 @@ export default function App() {
                   <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="underline">
                     Data delivered by BarentsWatch · Norwegian Coastal Administration
                   </a>
+                </p>
+                <p className="text-xs leading-5 text-slate-300">
+                  <LegalLinks className="[&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3 [&_a]:underline" />
                 </p>
               </div>
             </BottomSheet>
@@ -277,12 +307,12 @@ export default function App() {
         <>
           <CategoryLegend categories={categories} onCategories={setCategories}
             onRecognize={() => setRecognitionOpen(true)} replay={replayControls} />
-          <LayerControls map={map} {...layerProps} />
         </>
       )}
       <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
       <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 hidden justify-center px-2 md:flex">
-        <span className="glass pointer-events-auto max-w-full truncate rounded-full px-3 py-0.5 text-[11px] leading-4 text-slate-100">
+        <span className="glass pointer-events-auto max-w-[calc(100vw-1.5rem)] rounded-2xl px-3 py-0.5 text-center text-[11px] leading-4 text-slate-100">
+          <LegalLinks className="mr-3" />
           {attribution.map(({ text, href }) => (
             <a key={href} href={href} className="mr-2 hover:underline">{text}</a>
           ))}

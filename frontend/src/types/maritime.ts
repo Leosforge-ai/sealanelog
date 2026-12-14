@@ -65,6 +65,7 @@ export interface VesselDetail {
   beam_m: number | null
   draught_m: number | null
   latest_position: {
+    ts?: string
     sog_knots: number | null
     cog_deg: number | null
     heading_deg: number | null

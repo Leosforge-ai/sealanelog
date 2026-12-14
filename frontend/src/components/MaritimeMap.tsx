@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bbox, Coordinates, LiveVessel, Port, TrackPoint } from '../types/maritime'
 import { basemaps, graticule, installOverlays, saveBasemap, type BasemapId } from '../utils/basemaps'
 import { useColourMode } from '../hooks/useColourMode'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { categoryClass, shipClasses, type ColourMode } from '../utils/colourMode'
 import { categoryLabel, cssColor, hullPaths, mooredColor, shipColor } from '../utils/shipColors'
 import ClassGlyph from './ClassGlyph'
@@ -96,15 +97,17 @@ export default function MaritimeMap({
   const mapRef = useRef<Map | null>(null)
   const overlay = useRef<MapboxOverlay | null>(null)
   const syncRef = useRef<() => void>(() => {})
-  const options = useRef({ basemap, seamarks, grid })
+  const options = useRef({ basemap, seamarks, grid, calm: false })
   const shownBasemap = useRef(basemap)
   const [mapError, setMapError] = useState('')
   const { mode, palette } = useColourMode()
   const [lod, setLod] = useState(0)
   const [hover, setHover] = useState<Hover | null>(null)
+  // Touch screens have no hover: a tap must not leave a tooltip stranded over the drawer.
+  const canHover = useMediaQuery('(hover: hover)')
   const callbacks = useRef({ onViewport, onVessel, onPort, onMap })
   callbacks.current = { onViewport, onVessel, onPort, onMap }
-  options.current = { basemap, seamarks, grid }
+  options.current = { basemap, seamarks, grid, calm: selectedMmsi !== undefined }
 
   useEffect(() => {
     let map: Map
@@ -136,6 +139,8 @@ export default function MaritimeMap({
       }
       visibility('seamarks', options.current.seamarks)
       visibility('graticule', options.current.grid)
+      // A selected vessel's track reads better over quieter seamarks.
+      if (map.getLayer('seamarks')) map.setPaintProperty('seamarks', 'raster-opacity', options.current.calm ? 0.4 : 1)
       refreshGrid()
     }
     syncRef.current = syncOverlays
@@ -187,7 +192,7 @@ export default function MaritimeMap({
 
   useEffect(() => {
     syncRef.current()
-  }, [seamarks, grid])
+  }, [seamarks, grid, selectedMmsi])
 
   useEffect(() => {
     if (target) {
@@ -198,7 +203,7 @@ export default function MaritimeMap({
 
   const heavy = useMemo<Layer[]>(() => {
     const pick = (info: { object?: LiveVessel | Port | null; x: number; y: number }) =>
-      setHover(info.object ? { x: info.x, y: info.y, vessel: 'mmsi' in info.object ? info.object : undefined,
+      setHover(!canHover ? null : info.object ? { x: info.x, y: info.y, vessel: 'mmsi' in info.object ? info.object : undefined,
         port: 'mmsi' in info.object ? undefined : info.object } : null)
     const layers: Layer[] = [
       new ScatterplotLayer<Port>({
@@ -280,7 +285,7 @@ export default function MaritimeMap({
       }))
     }
     return layers
-  }, [vessels, ports, lod, vectors, mode])
+  }, [vessels, ports, lod, vectors, mode, canHover])
 
   const hoverMmsi = hover?.vessel?.mmsi
   const rings = useMemo(() => vessels.filter((vessel) =>
@@ -298,6 +303,16 @@ export default function MaritimeMap({
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
           getColor: mode === 'contrast' ? [0, 0, 0, 200] : [56, 189, 248, 70],
           getWidth: 7,
+          widthUnits: 'pixels',
+          capRounded: true,
+          jointRounded: true,
+        }),
+        new PathLayer<TrackPoint[]>({
+          id: 'vessel-track-casing',
+          data: track.length > 1 ? [track] : [],
+          getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
+          getColor: [2, 8, 20, 215],
+          getWidth: mode === 'contrast' ? 6 : 5,
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
@@ -350,7 +365,7 @@ export default function MaritimeMap({
     return () => cancelAnimationFrame(frame)
   }, [selectedMmsi])
 
-  const { vessel, port } = hover ?? {}
+  const { vessel, port } = canHover ? hover ?? {} : {}
   return (
     <>
       <div className="fixed inset-0" data-testid="map">

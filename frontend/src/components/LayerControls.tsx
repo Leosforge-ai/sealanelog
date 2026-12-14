@@ -105,15 +105,31 @@ export function MapSettings({
   )
 }
 
-export default function LayerControls({ map, ...settings }: SettingsProps & { map: MapLibreMap | null }) {
+/**
+ * Bottom of the right rail. The rail stacks the vessel drawer above it, so the two can never
+ * overlap; `collapsed` folds the dock to zoom buttons plus a layers toggle to give the drawer room.
+ */
+export default function LayerControls({ map, collapsed, onToggle, ...settings }: SettingsProps & {
+  map: MapLibreMap | null
+  collapsed: boolean
+  onToggle: () => void
+}) {
   return (
     <section aria-label="Map layers"
-      className="glass dock-right dock-bottom fixed z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl p-2.5">
+      className={`glass pointer-events-auto mt-auto flex max-w-full flex-none flex-col gap-2 rounded-2xl p-2.5 ${
+        collapsed ? '' : 'w-[20.5rem]'}`}>
       <div className="flex items-center justify-between gap-1.5 tap:justify-end">
-        <CursorPill map={map} />
+        {!collapsed && <CursorPill map={map} />}
         <ZoomButtons map={map} />
+        <button type="button" aria-expanded={!collapsed} aria-controls="map-layer-settings"
+          aria-label={collapsed ? 'Show map layer settings' : 'Hide map layer settings'}
+          title={collapsed ? 'Layers, basemap and colour vision' : 'Hide layer settings'}
+          className={`grid size-8 flex-none place-items-center rounded-lg border tap:size-[44px] ${collapsed ? chipOff : chipOn}`}
+          onClick={onToggle}>{toolbarIcons.layers}</button>
       </div>
-      <MapSettings {...settings} />
+      <div id="map-layer-settings" hidden={collapsed} className="flex flex-col gap-2">
+        <MapSettings {...settings} />
+      </div>
     </section>
   )
 }
@@ -123,17 +139,18 @@ interface LegendProps {
   onCategories: (categories: string[]) => void
 }
 
-export function LegendList({ categories: selected, onCategories }: LegendProps) {
+export function LegendList({ categories: selected, onCategories, dense = false }: LegendProps & { dense?: boolean }) {
   const { mode, palette } = useColourMode()
   return (
     <>
-      <ul className="grid grid-cols-2 gap-1">
+      <ul className={`grid gap-1 ${dense ? 'grid-cols-2 tap:grid-cols-3' : 'grid-cols-2'}`}>
         {categories.map((category) => {
           const active = !selected.length || selected.includes(category)
           return (
             <li key={category}>
               <button type="button" aria-pressed={selected.includes(category)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/10 tap:min-h-[44px] tap:text-sm ${
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/10 ${
+                  dense ? 'tap:min-h-[40px] tap:text-[13px]' : 'tap:min-h-[44px] tap:text-sm'} ${
                   active ? 'text-slate-50' : 'text-slate-400'}`}
                 onClick={() => onCategories(selected.includes(category)
                   ? selected.filter((item) => item !== category) : [...selected, category])}>
@@ -161,7 +178,7 @@ export function CategoryLegend({ categories: selected, onCategories, onRecognize
   const [open, setOpen] = useState(true)
   const action = 'rounded-lg border border-white/15 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-white/10 tap:min-h-[44px]'
   return (
-    <section aria-label="Vessel categories" className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5">
+    <section aria-label="Vessel categories" className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5 tap:w-[23rem] tap:max-w-[calc(100vw-1.5rem)]">
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className="whitespace-nowrap rounded px-1 text-xs font-semibold uppercase tracking-wide text-slate-200 tap:min-h-[44px]">
@@ -175,7 +192,7 @@ export function CategoryLegend({ categories: selected, onCategories, onRecognize
           <button type="button" className={action} onClick={onRecognize}>Recognize</button>
         </div>
       </div>
-      {open && <div className="mt-2"><LegendList categories={selected} onCategories={onCategories} /></div>}
+      {open && <div className="mt-2"><LegendList dense categories={selected} onCategories={onCategories} /></div>}
     </section>
   )
 }

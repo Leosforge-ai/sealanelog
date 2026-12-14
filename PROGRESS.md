@@ -48,3 +48,12 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull glyph and colour per vessel category.
 - Limitation: Performance score is unchanged (software WebGL in headless Chromium makes it TBT-bound); the `/api/replay` 403 console message remains when replay is unconfigured. No new `.env` keys.
 
+
+## Tablet layout, About/Impressum/Datenschutz, port-call table, logo directions
+
+- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/`. Logo proposals: `docs/brand/` (not applied; the favicon is unchanged).
+- Tablet fix: the vessel drawer and the layer dock share one right-hand rail (`App.tsx`), so they cannot overlap at any size. The dock folds to zoom plus a layers button while a drawer is open on touch screens and windows under 820 px tall (`dockIsCollapsed`), and the user can expand it. The legend is three columns on touch screens. The replay bar moves under the header below 1280 px. Hover tooltips are off on `(hover: none)` screens. Seamarks dim to 40 % while a vessel is selected and its track gets a dark casing.
+- New static routes `/about`, `/impressum`, `/datenschutz` (`src/pages/`, `utils/routes.ts`): separate lazy chunks, no map libraries and no API or WebSocket calls, served by the `_redirects` SPA fallback and excluded from `_routes.json`, so the worker is not invoked. Links sit on the wordmark, the footer pill, the mobile Layers sheet and every page. Operator details are placeholders in `src/pages/operator.tsx`; a banner shows until they are filled.
+- Drawer: Port Calls is a compact scrolling table (port and country, arrived, departed or "In port", duration, newest first). A vessel whose last report is over 3 h old shows "Last seen N h ago" instead of Underway or Berthed (`utils/lastSeen.ts`); replay is exempt.
+- Limitations: the live WebSocket frame carries no report timestamp, so stale vessels cannot yet be faded on the map (needs a `ts` field from the backend). Impressum and privacy text are a template to be reviewed by the owner, not legal advice. EOX Satellite tiles are CC BY-NC-SA 4.0 (non-commercial).
+- No new `.env` keys. New tests: `frontend/tests/pages.test.mjs`, `frontend/tests/vessel-panel.test.mjs`.

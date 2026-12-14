@@ -13,4 +13,6 @@ export function useMediaQuery(query: string) {
 }
 
 // Phones and narrow windows get the bottom-sheet layout; tablets and desktops keep the docks.
+// Touch screens and short laptop windows: the layer dock folds away while a vessel drawer is open.
+export const useCompactDock = () => useMediaQuery('(pointer: coarse), (max-height: 820px)')
 export const useIsMobile = () => useMediaQuery('(max-width: 767px)')

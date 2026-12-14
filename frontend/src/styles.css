@@ -40,6 +40,8 @@ button { touch-action: manipulation; }
 .dock-right { right: max(0.75rem, var(--sar)); }
 .dock-top { top: max(0.75rem, var(--sat)); }
 .dock-bottom { bottom: max(2rem, calc(var(--sab) + 0.5rem)); }
+/* Below 1280px the attribution line can wrap to two lines: keep the docks clear of it. */
+@media (max-width: 1279px) { .dock-bottom { bottom: max(3.25rem, calc(var(--sab) + 0.5rem)); } }
 
 .muted { color: var(--muted); }
 
@@ -63,6 +65,12 @@ button { touch-action: manipulation; }
 .specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
 .specs dt { font-size: 12px; color: var(--muted); }
 .specs dd { margin: 0; overflow-wrap: anywhere; }
+.port-table { max-height: min(20rem, 42dvh); overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.port-table table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.port-table th, .port-table td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.port-table thead th { position: sticky; top: 0; z-index: 1; background: #0b1b30; color: var(--muted); font-weight: 600; }
+.port-table tbody th { font-weight: 600; width: 34%; max-width: 6.5rem; white-space: normal; overflow-wrap: anywhere; }
+.port-table tbody tr:last-child > * { border-bottom: 0; }
 .port-calls li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .port-calls li span { display: block; color: var(--muted); }
 
@@ -102,6 +110,7 @@ button { touch-action: manipulation; }
   --muted: #e5e7eb;
   --accent: #ffeb00;
 }
+[data-colour-mode=contrast] .port-table thead th { background: #000; }
 [data-colour-mode=contrast] .glass { border-color: rgb(255 255 255 / 0.7); }
 [data-colour-mode=contrast] :focus-visible { outline-width: 3px; }
 
@@ -113,3 +122,30 @@ button { touch-action: manipulation; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Static pages (About, Impressum, Datenschutz): the app shell locks scrolling, so the page scrolls itself. */
+.page { height: 100%; overflow-y: auto; background: #071526; scroll-padding-top: 4rem; }
+.page-bar { position: sticky; top: 0; z-index: 5; background: var(--glass); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.doc { max-width: 46rem; margin: 0 auto; padding: 1.5rem max(1rem, var(--sar)) 3rem max(1rem, var(--sal)); font-size: 15px; line-height: 1.65; }
+.doc h1 { font-size: 1.9rem; font-weight: 700; line-height: 1.2; color: #fff; margin-bottom: .5rem; }
+.doc h2 { font-size: 1.25rem; font-weight: 700; color: #fff; margin: 2.2rem 0 .6rem; }
+.doc h3 { font-size: 1.02rem; font-weight: 600; color: #f1f5f9; margin: 1.4rem 0 .3rem; }
+.doc p, .doc ul, .doc ol, .doc table, .doc dl { margin: .7rem 0; }
+.doc ul { list-style: disc; padding-left: 1.3rem; }
+.doc li { margin: .25rem 0; }
+.doc a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.doc code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; background: rgb(255 255 255 / .08); padding: .05em .35em; border-radius: 4px; }
+.doc .lead { font-size: 1.1rem; color: #cbd5e1; }
+.doc .scroll-x { overflow-x: auto; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.45; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: .55rem .6rem; border-bottom: 1px solid var(--line); }
+.doc th { color: var(--muted); font-weight: 600; }
+.doc thead th { white-space: nowrap; }
+.doc tbody th { width: 30%; font-weight: 600; }
+.doc tbody th a { color: #fff; }
+.doc .notice { border: 1px solid rgb(251 191 36 / .55); background: rgb(251 191 36 / .1); border-radius: 12px; padding: .7rem .9rem; font-size: 14px; }
+.doc .warn { border: 1px solid rgb(248 113 113 / .5); background: rgb(248 113 113 / .1); border-radius: 12px; padding: .7rem .9rem; }
+.placeholder { background: rgb(251 191 36 / .22); color: #fde68a; border-radius: 4px; padding: 0 .25em; font-weight: 600; }
+.doc .toc { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: 14px; }
+.doc .lang { color: var(--muted); font-size: 13px; }
+@media (pointer: coarse) { .doc a { padding-block: .15rem; } .doc .toc a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0; } }
