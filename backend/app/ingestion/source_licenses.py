@@ -2,6 +2,8 @@ AIS_SOURCE_REGISTRY = {
     "digitraffic": True,
     "barentswatch": True,
     "dma_replay": True,
+    "dma_ais": True,
+    "barentswatch_historic": True,
     "noaa_replay": True,
     "aishub": True,
     "openwaters_commercial": True,

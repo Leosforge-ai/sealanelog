@@ -26,6 +26,8 @@ TABLE_MODELS = {
     "vessels": VesselStatic,
     "voyages": Voyage,
 }
+# Side tables added after the schema freeze; the nine frozen tables above keep their columns.
+SIDE_TABLES = {"port_call_provenance", "port_call_backfill_days"}
 
 
 @pytest.mark.parametrize("with_r2", [False, True])
@@ -44,7 +46,8 @@ def test_frozen_schema_and_extensions(tmp_path, with_r2):
     settings = Settings(duckdb_path=path, **r2)
     for _ in range(2):
         with BatchWriter.open(settings).db as db:
-            assert {name for (name,) in db.execute("SHOW TABLES").fetchall()} == TABLE_MODELS.keys()
+            tables = {name for (name,) in db.execute("SHOW TABLES").fetchall()}
+            assert tables == TABLE_MODELS.keys() | SIDE_TABLES
             for table, model in TABLE_MODELS.items():
                 columns = db.execute(f"DESCRIBE {table}").fetchall()
                 assert {row[0] for row in columns} == model.model_fields.keys()

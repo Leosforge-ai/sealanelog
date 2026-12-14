@@ -150,3 +150,23 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
     row_count          BIGINT DEFAULT 0,
     updated_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 10. Backfilled port-call provenance (side table; port_calls keeps detection_source = LOCAL_GEOFENCE)
+CREATE TABLE IF NOT EXISTS port_call_provenance (
+    call_id            VARCHAR PRIMARY KEY,
+    source             VARCHAR NOT NULL,     -- 'barentswatch_historic', 'dma_ais'
+    source_file        VARCHAR,
+    source_licence     VARCHAR,
+    backfilled_at      TIMESTAMP NOT NULL,
+    backfill_run_id    VARCHAR NOT NULL
+);
+
+-- 11. Completed (source, day) backfill units, so reruns are no-ops
+CREATE TABLE IF NOT EXISTS port_call_backfill_days (
+    source             VARCHAR NOT NULL,
+    day                DATE NOT NULL,
+    backfill_run_id    VARCHAR NOT NULL,
+    calls_added        BIGINT DEFAULT 0,
+    completed_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source, day)
+);

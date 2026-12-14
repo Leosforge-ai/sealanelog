@@ -16,6 +16,18 @@ export const sources = [
     href: 'https://developer.barentswatch.no/docs/AIS/live-ais-api/',
   },
   {
+    name: 'Kystverket / BarentsWatch Historic AIS',
+    use: 'Historic AIS from 1 December 2026 near Norwegian ports. The data was processed to derive port calls; the raw positions are not stored.',
+    licence: 'Norwegian Licence for Open Government Data (NLOD 2.0). Contains data from the Norwegian Coastal Administration (Kystverket), delivered by BarentsWatch. The data was processed to derive port calls.',
+    href: 'https://developer.barentswatch.no/docs/AIS/historic-ais-api',
+  },
+  {
+    name: 'Danish Maritime Authority AIS data',
+    use: 'Daily AIS files for Danish waters from 1 December 2026. The data was processed to derive port calls; the raw positions are not stored. Class B transponders, leisure craft and military vessels are left out.',
+    licence: 'Contains data from the Danish Maritime Authority that is used in accordance with the conditions for the use of Danish public data.',
+    href: 'https://www.dma.dk/safety-at-sea/navigational-information/ais-data',
+  },
+  {
     name: 'Open Waters',
     use: 'AIS positions from a global receiver network, used for selected port approaches outside Finland and Norway. Coverage is uneven.',
     licence: 'Used under the Open Waters API terms and limits.',

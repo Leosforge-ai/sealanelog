@@ -181,6 +181,64 @@ def _write(
         raise
 
 
+BACKFILL_NO_OVERLAP = """
+    NOT EXISTS (
+        SELECT 1 FROM port_calls e
+        WHERE e.mmsi = s.mmsi AND e.port_id = s.port_id
+          AND (e.call_id = s.call_id
+               OR abs(epoch(e.arrival_ts) - epoch(s.arrival_ts)) <= 1800
+               OR (s.arrival_ts < coalesce(e.departure_ts, TIMESTAMP '9999-12-31')
+                   AND e.arrival_ts < s.departure_ts))
+    )"""
+
+
+def write_backfilled_calls(
+    db: duckdb.DuckDBPyConnection, staged_parquet: str, run_id: str, days: list[tuple]
+) -> dict[str, int]:
+    """Insert staged historic port calls and their provenance in one transaction.
+
+    Existing calls win: a staged call overlapping one for the same MMSI and port, or arriving
+    within 30 minutes of it, is skipped. ``days`` holds (source, day, calls_added) tuples.
+    """
+    db.begin()
+    try:
+        staged = db.execute("SELECT count(*) FROM read_parquet(?)", [staged_parquet]).fetchone()[0]
+        inserted = [row[0] for row in db.execute(
+            f"""
+            INSERT INTO port_calls (call_id, mmsi, imo, port_id, arrival_ts, departure_ts,
+                                    dwell_hours, detection_source, confidence)
+            SELECT call_id, mmsi, imo, port_id, arrival_ts, departure_ts, dwell_hours,
+                   detection_source, confidence
+            FROM read_parquet(?) s
+            WHERE detection_source = 'LOCAL_GEOFENCE' AND {BACKFILL_NO_OVERLAP}
+            ORDER BY arrival_ts
+            RETURNING call_id
+            """,
+            [staged_parquet],
+        ).fetchall()]
+        if inserted:
+            db.execute(
+                """
+                INSERT INTO port_call_provenance
+                SELECT call_id, source, source_file, source_licence, now(), ?
+                FROM read_parquet(?) WHERE call_id IN (SELECT unnest(?))
+                ON CONFLICT DO NOTHING
+                """,
+                [run_id, staged_parquet, inserted],
+            )
+        if days:
+            db.executemany(
+                "INSERT INTO port_call_backfill_days (source, day, backfill_run_id, calls_added) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                [(source, day, run_id, added) for source, day, added in days],
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"staged": staged, "inserted": len(inserted), "skipped": staged - len(inserted)}
+
+
 class BatchWriter:
     def __init__(self, db: duckdb.DuckDBPyConnection, settings: Settings | None = None):
         self.db = db
