@@ -4,15 +4,15 @@ import LegalLinks from '../components/LegalLinks'
 /** Shared frame for the static pages: a way back to the map, the content, and the legal footer. */
 export default function PageShell({ title, path, children }: { title: string; path: string; children: ReactNode }) {
   useEffect(() => {
-    document.title = `${title} · OpenSeaWatch`
+    document.title = `${title} · Nautigraph`
   }, [title])
   return (
     <div className="page text-slate-200">
       <header className="page-bar">
         <div className="mx-auto flex max-w-[46rem] items-center justify-between gap-3 px-4 py-2">
           <a href="/" className="flex min-h-[44px] items-center gap-1.5 rounded-lg text-sm font-bold text-white hover:text-cyan-100">
-            <span aria-hidden="true" className="text-lg leading-none text-cyan-300">⌁</span>
-            OpenSeaWatch
+            <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
+            Nautigraph
           </a>
           <a href="/" className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10 tap:min-h-[44px] tap:content-center">
             ← Back to the map

@@ -1,6 +1,8 @@
-# OpenSeaWatch logo directions
+# Logo directions and the Nautigraph logo
 
-Three proposals, none applied yet. The app still uses the inline hexagon favicon in `frontend/index.html` until the owner picks one.
+**Chosen: direction C (port gate), under the name Nautigraph.** The final files are in `nautigraph/` (lockups on dark and light, bare marks, app icons, `png/` renders, `comparison.png`). `mark-small-*` and `app-icon-small.svg` are the simplified variants for 48 px and below. Regenerate with `PYTHONPATH=docs/brand uv run --with fonttools python docs/brand/build_nautigraph.py` then `node docs/brand/render_nautigraph.mjs` (needs `playwright-core`; set `CHROME`, and `PLAYWRIGHT_RESOLVE_FROM` if it is not installed locally). The web assets in `frontend/public` are copies of these files.
+
+The three original proposals below are kept for reference (they use the former working name).
 
 | Option | Idea | Files |
 | --- | --- | --- |

@@ -223,10 +223,10 @@ export default function App() {
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(28rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
         <h1 className="flex-none text-sm font-bold tracking-tight text-white">
-          <a href="/about" title="About OpenSeaWatch"
+          <a href="/about" title="About Nautigraph"
             className="flex items-center gap-1.5 rounded-lg pl-1 pr-1 hover:text-cyan-100 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
-            <span aria-hidden="true" className="text-lg leading-none text-cyan-300">⌁</span>
-            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>OpenSeaWatch</span>
+            <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
+            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>Nautigraph</span>
           </a>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {

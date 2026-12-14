@@ -136,7 +136,7 @@ export default function Datenschutz() {
       <h2>10. Schiffsdaten (AIS)</h2>
       <p>
         Die Karte zeigt AIS-Daten, die Schiffe offen senden (Name, MMSI, Position, Kurs, Geschwindigkeit, Ziel), aus den auf
-        der Seite <a href="/about#sources">Über OpenSeaWatch</a> genannten öffentlichen Quellen. Bei Sportbooten oder kleinen Schiffen kann
+        der Seite <a href="/about#sources">Über Nautigraph</a> genannten öffentlichen Quellen. Bei Sportbooten oder kleinen Schiffen kann
         ein Personenbezug möglich sein. Wir verarbeiten diese Daten auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO (Information
         der Öffentlichkeit über den Schiffsverkehr). Wenn Sie als Eigner oder Betroffener eine Korrektur oder Entfernung
         wünschen, schreiben Sie an <ContactEmail />.

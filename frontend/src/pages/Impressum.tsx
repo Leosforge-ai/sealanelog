@@ -29,7 +29,7 @@ export default function Impressum() {
 
       <h2>Haftung für Inhalte</h2>
       <p>
-        OpenSeaWatch zeigt automatisch aus offenen Quellen übernommene Schiffs-, Hafen- und Emissionsdaten. Wir
+        Nautigraph zeigt automatisch aus offenen Quellen übernommene Schiffs-, Hafen- und Emissionsdaten. Wir
         bemühen uns um Richtigkeit, können aber für Vollständigkeit, Aktualität und Richtigkeit keine Gewähr übernehmen.
         Die Angaben sind <strong>nicht zur Navigation</strong> oder für sicherheitsrelevante Entscheidungen bestimmt.
         Auf Hinweise zu fehlerhaften Daten reagieren wir unter der oben genannten E-Mail-Adresse.
@@ -45,7 +45,7 @@ export default function Impressum() {
       <p>
         Die verwendeten Daten und Kartenkacheln stehen unter den Lizenzen ihrer Anbieter, etwa CC BY 4.0
         (Fintraffic/Digitraffic) und CC BY-NC-SA 4.0 (EOX Sentinel-2 cloudless). Die Quellenangaben stehen auf der
-        Seite <a href="/about#sources">Über OpenSeaWatch</a> und in der Kartenfußzeile.
+        Seite <a href="/about#sources">Über Nautigraph</a> und in der Kartenfußzeile.
       </p>
 
       <h2>Datenschutz</h2>

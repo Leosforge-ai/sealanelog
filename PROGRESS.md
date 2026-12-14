@@ -57,3 +57,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Drawer: Port Calls is a compact scrolling table (port and country, arrived, departed or "In port", duration, newest first). A vessel whose last report is over 3 h old shows "Last seen N h ago" instead of Underway or Berthed (`utils/lastSeen.ts`); replay is exempt.
 - Limitations: the live WebSocket frame carries no report timestamp, so stale vessels cannot yet be faded on the map (needs a `ts` field from the backend). Impressum and privacy text are a template to be reviewed by the owner, not legal advice. EOX Satellite tiles are CC BY-NC-SA 4.0 (non-commercial).
 - No new `.env` keys. New tests: `frontend/tests/pages.test.mjs`, `frontend/tests/vessel-panel.test.mjs`.
+
+## Rebrand to Nautigraph
+
+- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
+- Changed: header wordmark, `<title>`, meta description, About/Impressum/Datenschutz, tooltips, README (plus a data sources section).
+- Deliberately unchanged internal names: repo, domain, Pages project, systemd services, tunnel, Python package, env vars, `osw_*` localStorage keys, R2 bucket, API paths, backend User-Agent strings and FastAPI title.
+

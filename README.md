@@ -1,6 +1,6 @@
-# OpenSeaWatch
+# Nautigraph
 
-OpenSeaWatch maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
+Nautigraph maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
 
 ## Local quickstart
 
@@ -51,6 +51,23 @@ Open Waters box and MMSI quotas depend on the token, and some commercial plans s
    For the included Pages proxy, point both frontend URLs at the public map origin (HTTPS for `VITE_API_BASE_URL` and WSS with `/ws/live` for `VITE_WS_URL`). In the Pages deployment environment, set `API_ORIGIN` to the separate HTTPS FastAPI origin and store the Access service token as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` secrets. Use a Service Auth policy on the API origin. [Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
 
 3. For private access, put the app's custom domain behind Cloudflare Access with an interactive login policy. Route `/api/*` and `/ws/live` through the same authenticated origin to FastAPI using a reverse proxy that supports upgrades. Serve the Pages assets on the remaining routes, and use that origin in both frontend endpoint settings so browser requests use the same session. Configure separate preview access as needed. [Pages and Access](https://developers.cloudflare.com/pages/platform/known-issues/)
-4. For a future Carbon-Agents client, add an Access **Service Auth** policy on the API covering the required voyage routes. Store the service token in Carbon-Agents server-side. Send it in `CF-Access-Client-Id` and `CF-Access-Client-Secret` to `/api/voyages/context`. Direct R2 reads use separate object credentials and must apply `WHERE commercial_safe IS TRUE`, per the [v1.1 contract](CONTRACT_CARBON_AGENTS.md). [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+4. For a machine client of the voyage data, add an Access **Service Auth** policy on the API covering the required voyage routes. Store the service token server-side in that client. Send it in `CF-Access-Client-Id` and `CF-Access-Client-Secret` to `/api/voyages/context`. Direct R2 reads use separate object credentials and must apply `WHERE commercial_safe IS TRUE`. [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
 
 When the live API or WebSocket is unavailable, the map can show the last exported vessel positions as **Snapshot Mode (R2)**. Vessel details, port data, and replay still depend on the API. **Retry Live** reconnects immediately.
+
+## Data sources and attribution
+
+Nautigraph is built on openly published data. The same list, with the same credit text, is on the app's About page (`/about#sources`). Please follow each provider's terms if you reuse what you see here.
+
+| Source | Used for | Licence and credit |
+| --- | --- | --- |
+| [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/terms-of-service/) | Live AIS positions in Finnish and surrounding Baltic waters. | CC BY 4.0. Source: Fintraffic / digitraffic.fi. |
+| [BarentsWatch / Norwegian Coastal Administration](https://developer.barentswatch.no/docs/AIS/live-ais-api/) | Live AIS positions in the Norwegian economic zone and around Svalbard and Jan Mayen. The open service leaves out fishing vessels under 15 m and leisure vessels under 45 m. | Norwegian Licence for Open Government Data (NLOD). Data delivered by BarentsWatch, data owner the Norwegian Coastal Administration. |
+| [Open Waters](https://openwaters.io/api/ais/) | AIS positions from a global receiver network, used for selected port approaches outside Finland and Norway. Coverage is uneven. | Used under the Open Waters API terms and limits. |
+| [NGA World Port Index](https://msi.nga.mil/Publications/WPI) | Port locations and names for the port registry. | Publication 150 of the U.S. National Geospatial-Intelligence Agency. |
+| [UNECE UN/LOCODE](https://unlocode.unece.org/) | Standard port and location codes. | Published by UNECE; see the terms on the UN/LOCODE site. |
+| [EMSA THETIS-MRV](https://mrv.emsa.europa.eu/#public/emission-report) | Verified annual CO₂ reports of large ships calling at EU/EEA ports, used to calibrate emission estimates. | Public annual report of the European Maritime Safety Agency (EMSA). |
+| [OpenFreeMap / OpenStreetMap](https://openfreemap.org/) | Navy and Chart basemaps. | © OpenStreetMap contributors (ODbL). Tiles by OpenFreeMap. |
+| [GEBCO](https://www.gebco.net/) | Bathymetry (sea depth) shading on the Chart basemap. | © GEBCO. See gebco.net for terms of use. |
+| [OpenSeaMap](https://www.openseamap.org/) | Seamark overlay (buoys, beacons, lights). | © OpenSeaMap contributors. |
+| [EOX Sentinel-2 cloudless](https://s2maps.eu/) | Satellite basemap. | Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0 (non-commercial, share-alike). Contains modified Copernicus Sentinel data. |

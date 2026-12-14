@@ -68,10 +68,10 @@ export const sources = [
 export default function About() {
   return (
     <PageShell title="About" path="/about">
-      <h1>About OpenSeaWatch</h1>
+      <h1>About Nautigraph</h1>
       <p className="lead">
-        A free, open-data map of ships in European waters, with their port calls and an estimate of how much CO₂
-        they burn on the way.
+        Nautigraph shows ships in European waters live, with their port calls and an estimate of how much CO₂ they burn
+        on the way. It is free and built on openly published data.
       </p>
       <nav aria-label="On this page" className="toc">
         <a href="#what">What it is</a><a href="#sources">Data sources</a><a href="#processing">What we correct</a>
@@ -86,7 +86,7 @@ export default function About() {
         <li><strong>Tank-to-wheel CO₂ estimates.</strong> The CO₂ a ship releases from the fuel it burns on board, per hour and per nautical mile. We call this tank-to-wheel (TTW). It does not include fuel production or transport, and it does not split emissions by cargo.</li>
         <li><strong>Vessel recognition</strong> (experimental). A photo-based ship class guess. It needs a model that the public site does not currently offer.</li>
       </ul>
-      <p>OpenSeaWatch is built on open data, has no user accounts and shows no advertising.</p>
+      <p>Nautigraph is built on open data, has no user accounts and shows no advertising.</p>
 
       <h2 id="sources">Data sources and licences</h2>
       <p>Thank you to the organisations below. Please follow their terms if you reuse what you see here.</p>
@@ -138,7 +138,7 @@ export default function About() {
 
       <h2 id="navigation">Not for navigation</h2>
       <p className="warn">
-        <strong>OpenSeaWatch must not be used for navigation, collision avoidance, search and rescue or any safety-critical
+        <strong>Nautigraph must not be used for navigation, collision avoidance, search and rescue or any safety-critical
         decision.</strong> Positions can be late, wrong or missing, and the seamark and chart layers are not official nautical charts.
         Use official charts and onboard equipment. <span lang="de">Nicht zur Navigation geeignet.</span>
       </p>
