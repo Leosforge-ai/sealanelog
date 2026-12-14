@@ -141,3 +141,32 @@ def test_batch_deduplication_and_monotonic_latest(tmp_path):
         ]
     finally:
         writer.db.close()
+
+
+def test_vessel_detail_reports_port_calls_with_port_names(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    start = datetime.now(UTC) - timedelta(hours=1)
+
+    async def run():
+        async with api(settings) as (client, store):
+            port = next(iter(store.port_calls.index.by_id.values()))
+            for minute in range(0, 40, 5):
+                store.position(
+                    AISPosition(
+                        mmsi=MMSI,
+                        ts=start + timedelta(minutes=minute),
+                        latitude=port.latitude,
+                        longitude=port.longitude,
+                        sog_knots=0.1,
+                        source="digitraffic",
+                    )
+                )
+            await store.writer._flush()
+            calls = (await client.get(f"/api/vessels/{MMSI}")).json()["port_calls"]
+            assert [(c["port_id"], c["departure_ts"]) for c in calls] == [(port.port_id, None)]
+            assert calls[0]["port_name"] == port.name
+            assert calls[0]["port_country"] == port.country_code
+
+    asyncio.run(run())

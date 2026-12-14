@@ -150,7 +150,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
             <ul className="port-calls">
               {detail.port_calls.map((call) => (
                 <li key={call.call_id}>
-                  <strong>{call.port_id}</strong>
+                  <strong>{call.port_name ? `${call.port_name}${call.port_country ? `, ${call.port_country}` : ''}` : call.port_id}</strong>
                   <span>Arrival {formatTime(call.arrival_ts)}</span>
                   <span>{call.departure_ts ? `Departure ${formatTime(call.departure_ts)}` : 'Currently in port'}</span>
                 </li>

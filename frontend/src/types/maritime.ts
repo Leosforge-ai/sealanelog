@@ -75,6 +75,8 @@ export interface VesselDetail {
   port_calls: {
     call_id: string
     port_id: string
+    port_name?: string | null
+    port_country?: string | null
     arrival_ts: string
     departure_ts: string | null
   }[]
