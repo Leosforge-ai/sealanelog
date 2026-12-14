@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { loadColourMode, palettes, saveColourMode, type ColourMode, type Palette } from '../utils/colourMode'
 
 interface ColourModeValue {
@@ -12,12 +12,16 @@ const ColourModeContext = createContext<ColourModeValue>({
 })
 
 export function ColourModeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<ColourMode>(loadColourMode)
+  const [mode, setModeState] = useState<ColourMode>(loadColourMode)
   useEffect(() => {
-    saveColourMode(mode)
     document.documentElement.dataset.colourMode = mode
   }, [mode])
-  const value = useMemo(() => ({ mode, palette: palettes[mode], setMode }), [mode])
+  // Persist only a choice the user makes, never the default on first load.
+  const setMode = useCallback((next: ColourMode) => {
+    saveColourMode(next)
+    setModeState(next)
+  }, [])
+  const value = useMemo(() => ({ mode, palette: palettes[mode], setMode }), [mode, setMode])
   return <ColourModeContext.Provider value={value}>{children}</ColourModeContext.Provider>
 }
 

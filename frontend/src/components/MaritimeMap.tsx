@@ -4,7 +4,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map } from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bbox, Coordinates, LiveVessel, Port, TrackPoint } from '../types/maritime'
-import { basemaps, graticule, installOverlays, saveBasemap, type BasemapId } from '../utils/basemaps'
+import { basemaps, graticule, installOverlays, type BasemapId } from '../utils/basemaps'
 import { useColourMode } from '../hooks/useColourMode'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { categoryClass, shipClasses, type ColourMode } from '../utils/colourMode'
@@ -183,7 +183,6 @@ export default function MaritimeMap({
 
   // Re-installs seamarks, graticule and bathymetry on the fresh style; deck.gl lives outside it.
   useEffect(() => {
-    saveBasemap(basemap)
     const map = mapRef.current
     if (!map || shownBasemap.current === basemap) return
     shownBasemap.current = basemap

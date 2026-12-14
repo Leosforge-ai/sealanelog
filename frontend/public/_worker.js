@@ -45,8 +45,11 @@ export default {
         if (response.status >= 300 && response.status < 400 && response.status !== 304) {
           return Response.json({ error: 'Unexpected backend redirect' }, { status: 502 })
         }
-        // WebSocket upgrades must be returned untouched to keep the live stream working.
-        if (response.status === 101 || response.webSocket) return response
+        // A clean 101 keeps the live stream working without any upstream headers: the Access
+        // Set-Cookie from the handshake must never reach the browser.
+        if (response.status === 101 || response.webSocket) {
+          return new Response(null, { status: 101, webSocket: response.webSocket })
+        }
         // Never leak upstream cookies or Access tokens to browsers.
         const clean = new Headers(response.headers)
         clean.delete('set-cookie')

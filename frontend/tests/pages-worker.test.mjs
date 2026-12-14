@@ -16,7 +16,21 @@ test('the production build copies the tracked worker exactly', async () => {
 })
 
 test('the proxy gates API reads and preserves the upstream WebSocket response', async t => {
-  const upgraded = { status: 101, webSocket: {} }
+  const upgraded = {
+    status: 101, webSocket: {}, headers: new Headers({ 'set-cookie': 'CF_Authorization=jwt' }),
+  }
+  // Node's Response rejects status 101; the Workers runtime accepts it.
+  const NativeResponse = globalThis.Response
+  const sent = []
+  t.mock.method(globalThis, 'Response', class extends NativeResponse {
+    constructor(body, init) {
+      if (init?.status === 101) {
+        sent.push(init)
+        super(null, { status: 200 })
+      } else super(body, init)
+    }
+    static json(...args) { return NativeResponse.json(...args) }
+  })
   const upstream = t.mock.method(globalThis, 'fetch', async (_url, options) =>
     options.headers.has('upgrade') ? upgraded : new Response(null, { status: 204 }))
 
@@ -54,7 +68,10 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
   assert.equal(options.headers.get('cf-access-client-id'), 'test-id')
   assert.equal(options.headers.get('cf-access-client-secret'), 'test-secret')
   assert.equal(options.redirect, 'manual')
-  assert.equal(response, upgraded)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['status', 'webSocket'])
+  assert.equal(sent[0].webSocket, upgraded.webSocket)
+  assert.equal(sent[0].headers, undefined)
 })
 
 test('the proxy strips upstream cookies and Access tokens from every HTTP response', async t => {

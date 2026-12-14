@@ -233,3 +233,7 @@ data/
 *.xlsx
 *.pem
 *.key
+
+# Local tooling and runtime leftovers
+.wrangler/
+openseawatch_log.txt

@@ -11,7 +11,7 @@ import ReplayBar from './components/ReplayBar'
 import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
-import { basemaps, loadBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
+import { basemaps, loadBasemap, saveBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
 import { API_BASE_URL } from './config'
 import { useColourMode } from './hooks/useColourMode'
 import { useCompactDock, useIsMobile } from './hooks/useMediaQuery'
@@ -162,6 +162,7 @@ export default function App() {
   const layerProps = {
     basemap,
     onBasemap: (id: BasemapId) => {
+      saveBasemap(id)
       setBasemap(id)
       if (id === 'chart') setSeamarks(true)
     },
