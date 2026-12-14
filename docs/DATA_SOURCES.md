@@ -14,18 +14,11 @@ Every data source used by this project, with its licence, the credit text to sho
 | [NGA World Port Index](https://msi.nga.mil/Publications/WPI) | Port locations and names | U.S. government publication (Pub. 150) | Publication 150 of the U.S. National Geospatial-Intelligence Agency. | Manual download of `UpdatedPub150.csv`, loaded with `make seed-ports`. |
 | [UNECE UN/LOCODE](https://unlocode.unece.org/) | Standard port and location codes | UNECE terms on the UN/LOCODE site | Published by UNECE. | Manual download of the production release CSV, loaded with `make seed-ports`. |
 | [EMSA THETIS-MRV](https://mrv.emsa.europa.eu/#public/emission-report) | Verified annual CO₂ reports of large ships calling at EU/EEA ports, used to calibrate emission estimates | Public report of the European Maritime Safety Agency | Public annual report of the European Maritime Safety Agency (EMSA). | Annual public XLSX download, loaded with `make import-mrv`. |
+| [OpenSanctions](https://www.opensanctions.org/licensing/) | Sanctions flag on vessels. Dataset: maritime vessel list (`OPENSANCTIONS_CSV_URL`, default `data.opensanctions.org/datasets/latest/maritime/maritime.csv`). Fields read: `imo`/`imoNumber`, `mmsi`, `type`/`schema` (vessels only), `risk`/`topics`, `datasets`. Shown as a Sanctioned badge and red outline (vessel drawer, map, vessel API field `sanctioned`). | CC BY-NC 4.0, non-commercial only. Commercial use needs an OpenSanctions licence. | Data from OpenSanctions.org, https://www.opensanctions.org/, licensed CC BY-NC 4.0. | CSV fetched by the backend (`backend/app/ingestion/enrichment.py`) once every 24 h, retried after 5 min on failure. Only the list names are stored (`vessels.sanction_datasets`) plus a `SANCTIONED_MATCH` anomaly. No person or company names are stored. |
 | [OpenFreeMap / OpenStreetMap](https://openfreemap.org/) | Navy and Chart basemaps | ODbL (data), OpenFreeMap tile service terms | © OpenStreetMap contributors (ODbL). Tiles by OpenFreeMap. | Vector tiles and styles from `tiles.openfreemap.org`, fetched by the browser. |
 | [GEBCO](https://www.gebco.net/) | Bathymetry shading on the Chart basemap | GEBCO terms of use | © GEBCO. | WMS from `wms.gebco.net`, fetched by the browser. |
 | [OpenSeaMap](https://www.openseamap.org/) | Seamark overlay (buoys, beacons, lights) | ODbL (OpenStreetMap data) | © OpenSeaMap contributors. | Raster tiles from `tiles.openseamap.org`, fetched by the browser. |
 | [EOX Sentinel-2 cloudless](https://s2maps.eu/) | Satellite basemap | CC BY-NC-SA 4.0 (non-commercial, share-alike) | Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0. Contains modified Copernicus Sentinel data. | WMTS tiles from `tiles.maps.eox.at`, fetched by the browser. Not usable commercially. |
-
-## Used by the code but missing from the About page
-
-These need a row on the About page and the README table before the repository goes public, so that the About page, README and this file match.
-
-| Source | Used for | Licence | Required credit | Retrieval |
-| --- | --- | --- | --- | --- |
-| [OpenSanctions maritime dataset](https://www.opensanctions.org/) | Sanctions flags on vessels (`backend/app/ingestion/enrichment.py`, URL in `OPENSANCTIONS_CSV_URL`) | CC BY-NC 4.0 for non-commercial use; commercial use needs an OpenSanctions licence | Data from OpenSanctions.org, with the dataset names shown. Confirm the exact wording on the dataset page. | CSV fetched from `data.opensanctions.org` by the backend. |
 
 ## Development and reference data (not shown in production)
 

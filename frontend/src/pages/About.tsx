@@ -53,6 +53,12 @@ export const sources = [
     href: 'https://mrv.emsa.europa.eu/#public/emission-report',
   },
   {
+    name: 'OpenSanctions',
+    use: 'Sanctions flag on vessels. The backend downloads the OpenSanctions maritime vessel list once a day and matches IMO and MMSI numbers. A matching vessel gets a Sanctioned badge and a red outline, and the names of the sanctions lists it appears on (for example us_ofac_sdn, eu_sanctions_map) are stored with it. No names of people or companies are taken from the dataset.',
+    licence: 'CC BY-NC 4.0 (non-commercial). Data from OpenSanctions.org, https://www.opensanctions.org/, licensed CC BY-NC 4.0.',
+    href: 'https://www.opensanctions.org/licensing/',
+  },
+  {
     name: 'OpenFreeMap / OpenStreetMap',
     use: 'Navy and Chart basemaps.',
     licence: '© OpenStreetMap contributors (ODbL). Tiles by OpenFreeMap.',

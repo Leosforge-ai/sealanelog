@@ -1,6 +1,6 @@
 # Report: tablet layout, About/Impressum/Datenschutz, logo directions
 
-Worktree `/home/leo/orca/workspaces/openseawatch/tablet-about-logo`, branch `feat/tablet-about-logo` (main merged in, including 441fe8e). Local only, not pushed, not deployed. Frontend, docs and PROGRESS.md only: `frontend/public/_worker.js`, `CONTRACT_CARBON_AGENTS.md` and `backend/` are identical to main.
+Worktree `tablet-about-logo`, branch `feat/tablet-about-logo` (main merged in, including 441fe8e). Local only, not pushed, not deployed. Frontend, docs and PROGRESS.md only: `frontend/public/_worker.js`, `CONTRACT_CARBON_AGENTS.md` and `backend/` are identical to main.
 
 ## 1. Tablet issues found and fixed
 Screenshots in `docs/progress/tablet-layout/` (`*-before-*` and `*-after-*`; headless Chromium with touch emulation, Satellite, Red-green safe, seamarks on, mocked API).
