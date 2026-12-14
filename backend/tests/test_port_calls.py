@@ -11,7 +11,7 @@ from app.config import Settings
 from app.db.connection import migrate
 from app.db.writer import BatchWriter
 from app.engines.port_calls import PortCallDetector, PortIndex
-from app.ingestion.ports_seeder import load_ports
+from app.ingestion.ports_seeder import _parse_wpi, load_ports
 from app.main import create_app
 from app.schemas import AISPosition, Port
 from app.state.live_store import LiveStore
@@ -162,6 +162,80 @@ def test_seeder_deduplicates_names_by_country_and_distance(caplog):
     assert ports["UN:GHTMS"].geofence_radius_m == 2000
     assert "WPI dead letter" in caplog.text
     assert "UN/LOCODE dead letter" in caplog.text
+
+
+OFFICIAL_WPI_HEADER = (
+    "OID_,World Port Index Number,Main Port Name,UN/LOCODE,Country Code,Latitude,Longitude,"
+    "Maximum Vessel Draft (m),Harbor Size,Harbor Type\n"
+)
+OFFICIAL_WPI_ROWS = (
+    "2114.0,28190.0,Helsinki,FI HEL,Finland,60.166666999999997,24.966667000000001,0.0,"
+    "Large,Coastal (Breakwater)\n"
+    "2412.0,31140.0,Rotterdam,NL RTM,Netherlands,51.899999999999999,4.483333000000000,0.0,"
+    "Large,River (Basins)\n"
+    "3514.0,50000.0,Keppel - (East Singapore),SGKEP,Singapore,1.283333000000000,"
+    "103.849999999999994,0.0,Large,Coastal (Natural)\n"
+    "69.0,46870.0,Maputo,MZ MPM,Mozambique,-25.962777778000000,32.544722221999997,12.9,"
+    "Medium,Canal or Lake\n"
+)
+
+
+def test_official_nga_wpi_decimal_numbers_and_oid_column():
+    ports = {
+        port.wpi_number: port
+        for port in _parse_wpi(
+            OFFICIAL_WPI_HEADER + OFFICIAL_WPI_ROWS, {"finland": "FI", "netherlands": "NL"}
+        )
+        if port.wpi_number
+    }
+    assert set(ports) == {28190, 31140, 50000, 46870}
+    helsinki = ports[28190]
+    assert (helsinki.port_id, helsinki.name) == ("WPI:28190", "Helsinki")
+    assert helsinki.country_code == "FI"
+    assert helsinki.latitude == pytest.approx(60.166667)
+    assert helsinki.longitude == pytest.approx(24.966667)
+    assert (helsinki.harbor_size, helsinki.geofence_radius_m) == ("L", 8000)
+    assert helsinki.max_vessel_draft_m is None
+    assert ports[31140].country_code == "NL"
+    assert ports[50000].name == "Keppel - (East Singapore)"
+    assert ports[46870].max_vessel_draft_m == 12.9
+    assert ports[46870].harbor_size == "M"
+
+
+@pytest.mark.parametrize("number", ["8225.5", "", "abc", "0.0", "-5.0", "nan", "inf"])
+def test_wpi_rejects_non_integral_or_invalid_numbers(number, caplog):
+    row = f"1.0,{number},Bad,,Finland,60.1,24.9,0.0,Large,x\n"
+    good = "2.0,8225.0,Good,,Finland,60.2,25.0,0.0,Small,x\n"
+    ports = _parse_wpi(OFFICIAL_WPI_HEADER + row + good, {"finland": "FI"})
+    assert [port.wpi_number for port in ports] == [8225]
+    assert "WPI dead letter at CSV row 2" in caplog.text
+
+
+def test_wpi_country_inferred_by_clear_majority_despite_stray_locode():
+    rows = "".join(
+        f"{i}.0,{i + 10}.0,Port {i},US ABC,United States,40.{i},-70.1,0.0,Small,x\n"
+        for i in range(1, 6)
+    ) + "9.0,99.0,Stray,RU LED,United States,40.9,-70.2,0.0,Small,x\n"
+    ports = _parse_wpi(OFFICIAL_WPI_HEADER + rows, {})
+    assert len(ports) == 6
+    assert {port.country_code for port in ports} == {"US"}
+
+
+def test_wpi_country_left_unresolved_when_locode_prefixes_tie(caplog):
+    rows = (
+        "1.0,11.0,A,US ABC,Atlantis,40.1,-70.1,0.0,Small,x\n"
+        "2.0,12.0,B,RU LED,Atlantis,40.2,-70.2,0.0,Small,x\n"
+        "3.0,13.0,C,,Atlantis,40.3,-70.3,0.0,Small,x\n"
+    )
+    with pytest.raises(ValueError, match="no valid ports"):
+        _parse_wpi(OFFICIAL_WPI_HEADER + rows, {})
+    assert caplog.text.count("unresolved country code") == 3
+
+
+def test_wpi_plain_integer_numbers_still_parse():
+    row = "1,8225,Good,,Finland,60.2,25.0,0.0,Small,x\n"
+    [port] = _parse_wpi(OFFICIAL_WPI_HEADER + row, {"finland": "FI"})
+    assert port.wpi_number == 8225
 
 
 def test_seeder_retries_remote_then_uses_local(monkeypatch):

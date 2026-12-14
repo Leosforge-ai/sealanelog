@@ -4,7 +4,8 @@ import argparse
 import csv
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 from io import StringIO
 from pathlib import Path
@@ -59,6 +60,17 @@ def _decode(contents: bytes) -> str:
         return contents.decode("latin-1")
 
 
+def _wpi_number(value: str) -> int:
+    """Parse a WPI number, accepting integral decimals such as "8225.0"."""
+    try:
+        number = Decimal((value or "").strip())
+    except InvalidOperation:
+        raise ValueError("invalid WPI number") from None
+    if not number.is_finite() or number != number.to_integral_value():
+        raise ValueError("non-integral WPI number")
+    return int(number)
+
+
 def _make_port(port_id: str, *, name: str, country_code: str, **fields) -> Port:
     if not name or not COUNTRY.fullmatch(country_code):
         raise ValueError("missing name or unresolved country code")
@@ -81,17 +93,22 @@ def _parse_wpi(text: str, country_names: dict[str, str]) -> list[Port]:
     if not required.issubset(reader.fieldnames):
         raise ValueError("WPI CSV is missing port number, country, name, or coordinate columns")
     rows = list(reader)
-    countries = defaultdict(set)
+    countries = defaultdict(Counter)
     for row in rows:
         locode = "".join((row.get("unlocode") or "").upper().split())
         if LOCODE.fullmatch(locode):
-            countries[normalized_name(row.get("countrycode") or "")].add(locode[:2])
-    inferred = {name: next(iter(codes)) for name, codes in countries.items() if len(codes) == 1}
+            countries[normalized_name(row.get("countrycode") or "")][locode[:2]] += 1
+    inferred = {}
+    for name, codes in countries.items():
+        (code, count), *rest = codes.most_common(2)
+        # A stray mislabelled row must not hide a country; require a clear majority.
+        if not rest or count > 2 * rest[0][1]:
+            inferred[name] = code
 
     ports = {}
     for number, row in enumerate(rows, start=2):
         try:
-            wpi_number = int(row["worldportindexnumber"] or "")
+            wpi_number = _wpi_number(row["worldportindexnumber"])
             if wpi_number <= 0 or wpi_number in ports:
                 raise ValueError("invalid or duplicate WPI number")
             label = (row["countrycode"] or "").strip().upper()
