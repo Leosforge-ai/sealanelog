@@ -1,59 +1,82 @@
 @import "tailwindcss";
 
+/* Touch-sized controls on phones, narrow windows and any coarse pointer. */
+@custom-variant tap (@media (pointer: coarse), (max-width: 767px));
+
 :root {
   color-scheme: dark;
   color: #e2e8f0;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   background: #071526;
   font-size: 14px;
-  --line: rgb(255 255 255 / 0.1);
-  --muted: #94a3b8;
+  --line: rgb(255 255 255 / 0.14);
+  --muted: #a8b5c8;
   --accent: #67e8f9;
+  --glass: rgb(2 6 23 / 0.88);
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
 }
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 button, summary { cursor: pointer; }
-button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+button { touch-action: manipulation; }
+:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.sr-only-focusable:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .glass {
-  @apply bg-slate-950/75 backdrop-blur-md border border-white/10 shadow-xl;
+  background: var(--glass);
+  @apply backdrop-blur-md border border-white/15 shadow-xl;
 }
+.glass-input { background: rgb(15 23 42 / 0.9); }
+
+/* Safe-area aware docks: they sit inside the notch / home-indicator insets. */
+.dock-left { left: max(0.75rem, var(--sal)); }
+.dock-right { right: max(0.75rem, var(--sar)); }
+.dock-top { top: max(0.75rem, var(--sat)); }
+.dock-bottom { bottom: max(2rem, calc(var(--sab) + 0.5rem)); }
 
 .muted { color: var(--muted); }
 
-.inspector-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 12px 14px 4px; }
+.inspector-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 14px 16px 6px; }
 .inspector-heading > div { flex: 1; }
-.inspector-heading h2 { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
-.close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; line-height: 1; border-radius: 8px; font-size: 20px; color: var(--muted); }
+.inspector-heading h2 { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; line-height: 1; border-radius: 10px; font-size: 22px; color: var(--muted); }
 .close:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
-.vessel-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 14px 10px; }
-.vessel-tags span { border: 1px solid var(--line); border-radius: 10px; padding: 2px 6px; font-size: 11px; }
-.vessel-tags .sanctioned { color: #f0abfc; border-color: #86198f; }
-.drawer-tabs { display: flex; gap: 2px; margin: 0 14px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: rgb(255 255 255 / 0.04); }
-.drawer-tabs button { flex: 1; font-size: 12px; padding: 5px 4px; border-radius: 8px; color: var(--muted); }
+@media (pointer: coarse), (max-width: 767px) { .close { width: 44px; height: 44px; } }
+.vessel-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 10px; }
+.vessel-tags span { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 10px; padding: 2px 8px; font-size: 12px; }
+.vessel-tags .sanctioned { font-weight: 600; }
+.drawer-tabs { display: flex; gap: 2px; margin: 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: rgb(255 255 255 / 0.05); }
+.drawer-tabs button { flex: 1; white-space: nowrap; font-size: 13px; min-height: 32px; padding: 4px; border-radius: 10px; color: var(--muted); }
+@media (pointer: coarse), (max-width: 767px) { .drawer-tabs button { min-height: 44px; } }
 .drawer-tabs button:hover { color: #fff; }
-.drawer-tabs button[aria-pressed=true] { color: var(--accent); background: rgb(103 232 249 / 0.14); }
-.inspector-body { padding: 12px 14px 14px; }
+.drawer-tabs button[aria-selected=true] { color: var(--accent); background: rgb(103 232 249 / 0.16); }
+.inspector-body { padding: 14px 16px 16px; }
 .inspector-body span + dl { margin-top: 10px; }
 .inspector-body dl + dl { margin-top: 14px; }
-.specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.specs dt { font-size: 11px; color: var(--muted); }
+.specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.specs dt { font-size: 12px; color: var(--muted); }
 .specs dd { margin: 0; overflow-wrap: anywhere; }
-.port-calls li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.port-calls li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .port-calls li span { display: block; color: var(--muted); }
 
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  padding: 4px 10px;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 12px;
   border: 1px solid var(--line);
   border-radius: 20px;
 }
+@media (pointer: coarse), (max-width: 767px) { .pill { min-height: 44px; padding-inline: 16px; } }
 .pill:hover { background: rgb(255 255 255 / 0.1); }
 
 .recognition { position: fixed; inset: 0; margin: auto; width: min(390px, calc(100% - 24px)); padding: 0; }
@@ -61,7 +84,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .recognition h2 { font-size: 16px; font-weight: 700; }
 .recognition-form { display: grid; justify-items: start; gap: 10px; }
 .recognition-form input { width: 100%; }
-.recognition-form input::file-selector-button { margin-right: 8px; color: var(--accent); }
+.recognition-form input::file-selector-button { margin-right: 8px; min-height: 32px; color: var(--accent); }
 .recognition-form button:disabled { opacity: .5; cursor: default; }
 .emissions-history { margin-top: 16px; overflow-x: auto; }
 .emissions-history table { width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -69,4 +92,24 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .emissions-history th, .emissions-history td { text-align: right; padding: 5px 3px; border-bottom: 1px solid var(--line); }
 .emissions-history thead { color: var(--muted); }
 
+.sheet { transition: transform 220ms cubic-bezier(.2, .8, .2, 1); will-change: transform; }
 .maplibregl-canvas { outline: none; }
+
+/* High contrast: opaque chrome, brighter borders and text, thicker focus ring. */
+[data-colour-mode=contrast] {
+  --glass: rgb(0 0 0 / 0.97);
+  --line: rgb(255 255 255 / 0.55);
+  --muted: #e5e7eb;
+  --accent: #ffeb00;
+}
+[data-colour-mode=contrast] .glass { border-color: rgb(255 255 255 / 0.7); }
+[data-colour-mode=contrast] :focus-visible { outline-width: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

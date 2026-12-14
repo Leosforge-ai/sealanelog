@@ -1,9 +1,15 @@
-import { useState } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
+import { useColourMode } from '../hooks/useColourMode'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
+import { badgeStyle, shipColor } from '../utils/shipColors'
+import BottomSheet from './BottomSheet'
+import ClassGlyph from './ClassGlyph'
 
 const tabs = ['Specs', 'Emissions', 'Port Calls', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
   value === null || value === undefined || value === '' ? '—' : `${value}${unit}`
+
+const round = (value: number | null | undefined) => value == null ? value : Math.round(value * 10) / 10
 
 const metric = (value: number | null | undefined, digits = 1) =>
   value == null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: digits })
@@ -40,11 +46,22 @@ interface Props {
   detail: VesselDetail | null
   detailStatus: string
   track: TrackPoint[]
+  mobile: boolean
   onClose: () => void
 }
 
-export default function VesselDrawer({ vessel, detail, detailStatus, track, onClose }: Props) {
+export default function VesselDrawer({ vessel, detail, detailStatus, track, mobile, onClose }: Props) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
+  const { mode, palette } = useColourMode()
+  const ids = useId()
+  const tabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length
+    if (!step && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    setTab(tabs[next])
+    document.getElementById(`${ids}-tab-${next}`)?.focus()
+  }
   const latest = detail?.latest_position
   const estimate = vessel.emissions_basis !== undefined ? vessel : detail?.emissions?.live_estimate
   const annualReports = detail?.emissions?.verified_mrv ?? []
@@ -62,51 +79,59 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
     ['SOG', sog == null ? '—' : `${metric(sog)} kn`],
     ['COG', cog == null ? '—' : `${Math.round(cog)}°`],
     ['Draught', detail?.draught_m == null ? '—' : `${metric(detail.draught_m)} m`],
-    ['Dimensions', dimensions],
+    ['Size', dimensions],
   ]
-  return (
-    <aside aria-label="Vessel details"
-      className="glass fixed inset-x-3 bottom-44 top-auto z-20 flex max-h-[60dvh] flex-col overflow-hidden rounded-2xl sm:inset-x-auto sm:right-3 sm:top-3 sm:max-h-none sm:w-full sm:max-w-md">
+  const body = (
+    <>
       <div className="inspector-heading">
         <div className="min-w-0">
           <h2 className="truncate">{flag && <span className="mr-1.5 rounded bg-white/10 px-1 text-xs font-medium">{flag}</span>}{name}</h2>
-          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
+          <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-300">
             MMSI {vessel.mmsi}{(detail?.imo ?? vessel.imo) ? ` · IMO ${detail?.imo ?? vessel.imo}` : ''}
           </p>
         </div>
-        <span className={`mt-1 flex-none rounded-full px-2 py-0.5 text-[11px] font-medium ${
-          berthed ? 'bg-slate-400/20 text-slate-200' : 'bg-emerald-400/15 text-emerald-300'}`}>
+        <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
+          style={badgeStyle(berthed ? palette.moored : palette.ok)}>
           {berthed ? 'Berthed' : 'Underway'}
         </span>
         <button type="button" className="close" aria-label="Close vessel details" onClick={onClose}>×</button>
       </div>
       <div className="vessel-tags">
-        <span>{category}</span>
+        <span style={{ color: `rgb(${shipColor(category, mode).join(' ')})` }}>
+          <ClassGlyph category={category} color={shipColor(category, mode)} size={14} />{category}
+        </span>
         {glecClass && <span>{glecClass.replaceAll('_', ' ')}</span>}
-        {(vessel.sanctioned || detail?.sanctioned) && <span className="sanctioned">Sanctioned</span>}
+        {(vessel.sanctioned || detail?.sanctioned) && (
+          <span className="sanctioned" style={{ ...badgeStyle(palette.alert), borderColor: `rgb(${palette.alert.join(' ')} / 0.6)` }}>
+            <span aria-hidden="true">⚠</span> Sanctioned
+          </span>
+        )}
         {annualReports.length > 0 && <span>Verified EU MRV</span>}
       </div>
-      <dl className="mx-4 mb-3 grid grid-cols-4 gap-1.5" aria-label="Telemetry">
+      <dl className="mx-4 mb-3 grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4" aria-label="Telemetry">
         {tiles.map(([key, value]) => (
           <div key={key} className="min-w-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5">
-            <dt className="text-[10px] uppercase tracking-wide text-slate-400">{key}</dt>
+            <dt className="text-[11px] uppercase tracking-wide text-slate-300">{key}</dt>
             <dd className="truncate font-mono text-xs font-semibold tabular-nums text-slate-100">{value}</dd>
           </div>
         ))}
       </dl>
-      <nav className="drawer-tabs" aria-label="Vessel sections">
-        {tabs.map((name) => (
-          <button type="button" key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>
+      <div className="drawer-tabs" role="tablist" aria-label="Vessel sections">
+        {tabs.map((name, index) => (
+          <button type="button" key={name} role="tab" id={`${ids}-tab-${index}`} aria-selected={tab === name}
+            aria-controls={`${ids}-panel`} tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}
+            onKeyDown={(event) => tabKey(event, index)}>{name}</button>
         ))}
-      </nav>
-      <div className="inspector-body min-h-0 flex-1 overflow-y-auto">
+      </div>
+      <div className={`inspector-body ${mobile ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}
+        role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tabs.indexOf(tab)}`} tabIndex={0}>
         {detailStatus && <p role="status" className="muted">{detailStatus}</p>}
         {tab === 'Specs' && <Specs entries={[
           ['MMSI', String(vessel.mmsi)], ['IMO', format(detail?.imo ?? vessel.imo)],
           ['Callsign', format(detail?.callsign)], ['Draught', format(detail?.draught_m, ' m')],
           ['Length', format(detail?.length_m, ' m')], ['Beam', format(detail?.beam_m, ' m')],
-          ['SOG', format(vessel.sog ?? latest?.sog_knots, ' kn')], ['COG', format(vessel.cog ?? latest?.cog_deg, '°')],
-          ['Heading', format(vessel.heading ?? latest?.heading_deg, '°')], ['Nav status', format(latest?.nav_status)],
+          ['SOG', format(round(vessel.sog ?? latest?.sog_knots), ' kn')], ['COG', format(round(vessel.cog ?? latest?.cog_deg), '°')],
+          ['Heading', format(round(vessel.heading ?? latest?.heading_deg), '°')], ['Nav status', format(latest?.nav_status)],
           ['Destination', format(latest?.destination)],
           ['Port state', format(vessel.port_state)],
           ['Current port', format(vessel.current_port_id)],
@@ -137,9 +162,9 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
           <>
             {estimate?.emissions_basis ? (
               <>
-                <span className={`inline-block rounded-full px-2 py-0.5 font-mono text-[11px] ${
-                  estimate.emissions_basis === 'MRV_CALIBRATED'
-                    ? 'bg-emerald-400/15 text-emerald-300' : 'bg-sky-400/15 text-sky-300'}`}>
+                <span className="inline-block rounded-full px-2 py-0.5 font-mono text-xs"
+                  style={badgeStyle(estimate.emissions_basis === 'MRV_CALIBRATED' ? palette.ok : palette.info)}>
+                  <span aria-hidden="true">{estimate.emissions_basis === 'MRV_CALIBRATED' ? '✓ ' : '≈ '}</span>
                   {estimate.emissions_basis}
                 </span>
                 <Specs entries={[
@@ -184,6 +209,14 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, onCl
           ) : <p className="muted">No anomalies recorded.</p>
         )}
       </div>
+    </>
+  )
+  return mobile ? (
+    <BottomSheet label="Vessel details" snaps={[0.34, 0.6, 0.92]} onClose={onClose}>{body}</BottomSheet>
+  ) : (
+    <aside aria-label="Vessel details"
+      className="glass dock-right dock-top fixed z-20 flex max-h-[calc(100dvh-17rem)] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl md:max-lg:w-[24rem]">
+      {body}
     </aside>
   )
 }

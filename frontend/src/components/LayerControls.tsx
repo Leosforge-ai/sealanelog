@@ -1,11 +1,14 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useColourMode } from '../hooks/useColourMode'
 import { basemapOrder, basemaps, type BasemapId } from '../utils/basemaps'
-import { categoryLabel, cssColor, shipColors } from '../utils/shipColors'
+import { colourModeLabels, colourModeOrder, isColourMode } from '../utils/colourMode'
+import { categories, categoryLabel, shipColor } from '../utils/shipColors'
+import ClassGlyph from './ClassGlyph'
 
-const chip = 'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors'
-const chipOn = 'border-cyan-400/60 bg-cyan-400/15 text-cyan-100'
-const chipOff = 'border-white/10 text-slate-300 hover:bg-white/10'
+const chip = 'rounded-full border px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:px-4 tap:text-sm'
+const chipOn = 'border-cyan-300/70 bg-cyan-400/20 text-cyan-50'
+const chipOff = 'border-white/15 text-slate-200 hover:bg-white/10'
 
 function CursorPill({ map }: { map: MapLibreMap | null }) {
   const [cursor, setCursor] = useState<{ latitude: number; longitude: number }>()
@@ -21,14 +24,42 @@ function CursorPill({ map }: { map: MapLibreMap | null }) {
       + `${Math.abs(cursor.longitude).toFixed(2)}°${cursor.longitude >= 0 ? 'E' : 'W'}`
     : '—'
   return (
-    <span data-testid="cursor-coords" className="min-w-32 rounded-full border border-white/10 px-2.5 py-1 text-center font-mono text-[11px] tabular-nums text-slate-200">
+    <span data-testid="cursor-coords" aria-label="Cursor coordinates"
+      className="min-w-32 rounded-full border tap:hidden border-white/15 px-2.5 py-1 text-center font-mono text-xs tabular-nums text-slate-100">
       {text}
     </span>
   )
 }
 
-interface Props {
-  map: MapLibreMap | null
+export function ZoomButtons({ map, vertical = false }: { map: MapLibreMap | null; vertical?: boolean }) {
+  const button = 'grid size-8 place-items-center rounded-lg text-base text-slate-100 hover:bg-white/10 tap:size-[44px] tap:text-xl'
+  return (
+    <div role="group" aria-label="Zoom" className={`flex items-center rounded-xl border border-white/15 ${vertical ? 'flex-col' : ''}`}>
+      <button type="button" className={button} aria-label="Zoom in" onClick={() => map?.zoomIn()}>+</button>
+      <button type="button" className={button} aria-label="Zoom out" onClick={() => map?.zoomOut()}>−</button>
+      {!vertical && (
+        <button type="button" className={button} aria-label="Reset north" title="Reset north"
+          onClick={() => map?.resetNorth()}>⌖</button>
+      )}
+    </div>
+  )
+}
+
+function ColourVisionSelect() {
+  const { mode, setMode } = useColourMode()
+  return (
+    <label className="flex items-center justify-between gap-3 text-xs font-medium text-slate-200 tap:text-sm">
+      Colour vision
+      <select value={mode} className="glass-input min-w-0 rounded-lg border border-white/20 px-2 py-1 text-xs text-slate-50 tap:min-h-[44px] tap:text-sm"
+        title="Swaps vessel colours for a colour-blind-safe palette"
+        onChange={(event) => { if (isColourMode(event.target.value)) setMode(event.target.value) }}>
+        {colourModeOrder.map((id) => <option key={id} value={id}>{colourModeLabels[id]}</option>)}
+      </select>
+    </label>
+  )
+}
+
+interface SettingsProps {
   basemap: BasemapId
   onBasemap: (id: BasemapId) => void
   seamarks: boolean
@@ -42,43 +73,47 @@ interface Props {
   portStatus: string
 }
 
-export default function LayerControls({
-  map, basemap, onBasemap, seamarks, onSeamarks, ports, onPorts, vectors, onVectors, grid, onGrid, portStatus,
-}: Props) {
+/** Basemap, overlay toggles and colour vision: shared by the desktop dock and the mobile Layers sheet. */
+export function MapSettings({
+  basemap, onBasemap, seamarks, onSeamarks, ports, onPorts, vectors, onVectors, grid, onGrid, portStatus,
+}: SettingsProps) {
   const toggles: [string, boolean, (value: boolean) => void, string][] = [
     ['Seamarks', seamarks, onSeamarks, 'OpenSeaMap seamarks'],
     ['Ports', ports, onPorts, 'Port markers'],
     ['Vectors', vectors, onVectors, '10-minute course vectors (zoom 8 and closer)'],
     ['Grid', grid, onGrid, 'Latitude/longitude graticule'],
   ]
-  const button = 'grid size-7 place-items-center rounded-lg text-sm text-slate-200 hover:bg-white/10'
   return (
-    <section aria-label="Map layers"
-      className="glass fixed bottom-5 right-3 z-20 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 rounded-2xl p-2">
-      <div className="flex items-center gap-1.5">
-        <CursorPill map={map} />
-        <div className="flex items-center rounded-lg border border-white/10">
-          <button type="button" className={button} aria-label="Zoom in" onClick={() => map?.zoomIn()}>+</button>
-          <button type="button" className={button} aria-label="Zoom out" onClick={() => map?.zoomOut()}>−</button>
-          <button type="button" className={button} aria-label="Reset north" title="Reset north"
-            onClick={() => map?.resetNorth()}>⌖</button>
-        </div>
-      </div>
-      <div className="flex flex-wrap justify-end gap-1.5">
+    <>
+      <div role="group" aria-label="Overlays" className="flex flex-wrap justify-end gap-1.5 tap:justify-start tap:gap-2">
         {toggles.map(([label, on, set, title]) => (
           <button type="button" key={label} title={title} aria-pressed={on}
             className={`${chip} ${on ? chipOn : chipOff}`} onClick={() => set(!on)}>{label}</button>
         ))}
       </div>
-      {ports && portStatus && <p role="status" className="text-[11px] text-amber-300">{portStatus}</p>}
-      <div role="group" aria-label="Basemap" className="flex rounded-lg border border-white/10 p-0.5">
+      {ports && portStatus && <p role="status" className="text-xs text-amber-200">{portStatus}</p>}
+      <div role="group" aria-label="Basemap" className="flex rounded-xl border border-white/15 p-0.5">
         {basemapOrder.map((id) => (
           <button type="button" key={id} aria-pressed={basemap === id} data-basemap={id}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-              basemap === id ? 'bg-cyan-400/20 text-cyan-100' : 'text-slate-300 hover:bg-white/10'}`}
+            className={`flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:text-sm ${
+              basemap === id ? 'bg-cyan-400/25 text-cyan-50' : 'text-slate-200 hover:bg-white/10'}`}
             onClick={() => onBasemap(id)}>{basemaps[id].label}</button>
         ))}
       </div>
+      <ColourVisionSelect />
+    </>
+  )
+}
+
+export default function LayerControls({ map, ...settings }: SettingsProps & { map: MapLibreMap | null }) {
+  return (
+    <section aria-label="Map layers"
+      className="glass dock-right dock-bottom fixed z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl p-2.5">
+      <div className="flex items-center justify-between gap-1.5 tap:justify-end">
+        <CursorPill map={map} />
+        <ZoomButtons map={map} />
+      </div>
+      <MapSettings {...settings} />
     </section>
   )
 }
@@ -86,19 +121,51 @@ export default function LayerControls({
 interface LegendProps {
   categories: string[]
   onCategories: (categories: string[]) => void
+}
+
+export function LegendList({ categories: selected, onCategories }: LegendProps) {
+  const { mode, palette } = useColourMode()
+  return (
+    <>
+      <ul className="grid grid-cols-2 gap-1">
+        {categories.map((category) => {
+          const active = !selected.length || selected.includes(category)
+          return (
+            <li key={category}>
+              <button type="button" aria-pressed={selected.includes(category)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/10 tap:min-h-[44px] tap:text-sm ${
+                  active ? 'text-slate-50' : 'text-slate-400'}`}
+                onClick={() => onCategories(selected.includes(category)
+                  ? selected.filter((item) => item !== category) : [...selected, category])}>
+                <ClassGlyph category={category} color={shipColor(category, mode)} size={16} dim={!active} />
+                {categoryLabel(category)}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {selected.length > 0 && (
+        <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium hover:underline tap:min-h-[44px] tap:text-sm"
+          style={{ color: `rgb(${palette.info.join(' ')})` }} onClick={() => onCategories([])}>Show all</button>
+      )}
+    </>
+  )
+}
+
+interface DesktopLegendProps extends LegendProps {
   onRecognize: () => void
   replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
 }
 
-export function CategoryLegend({ categories, onCategories, onRecognize, replay }: LegendProps) {
+export function CategoryLegend({ categories: selected, onCategories, onRecognize, replay }: DesktopLegendProps) {
   const [open, setOpen] = useState(true)
-  const action = 'rounded-lg border border-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10'
+  const action = 'rounded-lg border border-white/15 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-white/10 tap:min-h-[44px]'
   return (
-    <section aria-label="Vessel categories" className="glass fixed bottom-5 left-3 z-20 max-w-[calc(50vw-1rem)] rounded-2xl p-2 sm:max-w-none">
+    <section aria-label="Vessel categories" className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5">
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-300">
-          Legend {open ? '▾' : '▸'}
+          className="whitespace-nowrap rounded px-1 text-xs font-semibold uppercase tracking-wide text-slate-200 tap:min-h-[44px]">
+          Legend <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
         <div className="flex gap-1.5">
           {replay.available && (
@@ -108,29 +175,45 @@ export function CategoryLegend({ categories, onCategories, onRecognize, replay }
           <button type="button" className={action} onClick={onRecognize}>Recognize</button>
         </div>
       </div>
-      {open && (
-        <ul className="mt-1.5 grid grid-cols-2 gap-1">
-          {Object.entries(shipColors).map(([category, color]) => {
-            const active = !categories.length || categories.includes(category)
-            return (
-              <li key={category}>
-                <button type="button" aria-pressed={categories.includes(category)}
-                  className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] hover:bg-white/10 ${
-                    active ? 'text-slate-100' : 'text-slate-500'}`}
-                  onClick={() => onCategories(categories.includes(category)
-                    ? categories.filter((item) => item !== category) : [...categories, category])}>
-                  <span className="size-2 flex-none rounded-full" style={{ backgroundColor: cssColor(color), opacity: active ? 1 : 0.3 }} />
-                  {categoryLabel(category)}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {open && categories.length > 0 && (
-        <button type="button" className="mt-1 w-full text-center text-[11px] text-cyan-300 hover:underline"
-          onClick={() => onCategories([])}>Show all</button>
-      )}
+      {open && <div className="mt-2"><LegendList categories={selected} onCategories={onCategories} /></div>}
     </section>
+  )
+}
+
+const icon = 'size-5'
+const toolbarIcons: Record<string, ReactNode> = {
+  legend: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>,
+  layers: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>,
+  recognize: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z" /><circle cx="12" cy="13" r="3.5" /></svg>,
+  replay: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>,
+}
+
+export type MobilePanel = 'legend' | 'layers' | null
+
+/** Phone toolbar: legend, layers, recognize and replay collapsed into one thumb-reach row. */
+export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: {
+  panel: MobilePanel
+  onPanel: (panel: MobilePanel) => void
+  filters: number
+  onRecognize: () => void
+  replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
+}) {
+  const item = 'relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-medium text-slate-100 hover:bg-white/10'
+  const on = 'bg-cyan-400/20 text-cyan-50'
+  return (
+    <nav aria-label="Map tools"
+      className="glass dock-left dock-right fixed bottom-[max(0.75rem,var(--sab))] z-20 flex gap-1 rounded-2xl p-1">
+      <button type="button" className={`${item} ${panel === 'legend' || filters ? on : ''}`} aria-expanded={panel === 'legend'}
+        onClick={() => onPanel(panel === 'legend' ? null : 'legend')}>
+        {toolbarIcons.legend}Legend{filters > 0 && <span className="absolute right-2 top-1 rounded-full bg-cyan-300 px-1 text-[10px] font-bold text-slate-950">{filters}</span>}
+      </button>
+      <button type="button" className={`${item} ${panel === 'layers' ? on : ''}`} aria-expanded={panel === 'layers'}
+        onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}Layers</button>
+      <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}Recognize</button>
+      {replay.available && (
+        <button type="button" className={`${item} ${replay.open || replay.active ? on : ''}`} aria-pressed={replay.open}
+          onClick={replay.toggle}>{toolbarIcons.replay}Replay</button>
+      )}
+    </nav>
   )
 }

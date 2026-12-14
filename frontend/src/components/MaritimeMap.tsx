@@ -5,44 +5,32 @@ import { Map } from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bbox, Coordinates, LiveVessel, Port, TrackPoint } from '../types/maritime'
 import { basemaps, graticule, installOverlays, saveBasemap, type BasemapId } from '../utils/basemaps'
-import { categoryLabel, mooredColor, shipColor } from '../utils/shipColors'
+import { useColourMode } from '../hooks/useColourMode'
+import { categoryClass, shipClasses, type ColourMode } from '../utils/colourMode'
+import { categoryLabel, cssColor, hullPaths, mooredColor, shipColor } from '../utils/shipColors'
+import ClassGlyph from './ClassGlyph'
 
-const iconMapping = {
-  hull: { x: 0, y: 0, width: 32, height: 32, mask: true },
-  ring: { x: 32, y: 0, width: 32, height: 32, mask: true },
-  diamond: { x: 64, y: 0, width: 32, height: 32, mask: true },
-}
+// One mask icon per visual class plus the hollow ring used for moored vessels.
+const iconMapping = Object.fromEntries([...shipClasses, 'ring'].map((name, index) =>
+  [name, { x: index * 32, y: 0, width: 32, height: 32, mask: true }]))
 
 function markerAtlas() {
   const canvas = document.createElement('canvas')
-  canvas.width = 96
+  canvas.width = 32 * (shipClasses.length + 1)
   canvas.height = 32
   const context = canvas.getContext('2d')!
   context.fillStyle = '#fff'
   context.strokeStyle = '#fff'
-  // Sharp directional hull, bow at the top.
-  context.beginPath()
-  context.moveTo(16, 1)
-  context.lineTo(23, 11)
-  context.lineTo(23, 27)
-  context.lineTo(16, 31)
-  context.lineTo(9, 27)
-  context.lineTo(9, 11)
-  context.closePath()
-  context.fill()
+  shipClasses.forEach((shipClass, index) => {
+    context.save()
+    context.translate(index * 32, 0)
+    context.fill(new Path2D(hullPaths[shipClass]))
+    context.restore()
+  })
   // Hollow ring for moored and anchored vessels.
   context.lineWidth = 5
   context.beginPath()
-  context.arc(48, 16, 9, 0, 2 * Math.PI)
-  context.stroke()
-  // Diamond reserved for hovered markers.
-  context.lineWidth = 4
-  context.beginPath()
-  context.moveTo(80, 4)
-  context.lineTo(92, 16)
-  context.lineTo(80, 28)
-  context.lineTo(68, 16)
-  context.closePath()
+  context.arc(shipClasses.length * 32 + 16, 16, 9, 0, 2 * Math.PI)
   context.stroke()
   return canvas.toDataURL()
 }
@@ -70,7 +58,7 @@ const VECTOR_MINUTES = 10
 
 interface Vector { from: [number, number]; to: [number, number]; color: [number, number, number] }
 
-function courseVector(vessel: LiveVessel): Vector {
+const courseVector = (mode: ColourMode) => (vessel: LiveVessel): Vector => {
   const distanceDeg = (vessel.sog ?? 0) * (VECTOR_MINUTES / 60) / 60
   const radians = course(vessel) * Math.PI / 180
   const { latitude, longitude } = vessel
@@ -78,7 +66,7 @@ function courseVector(vessel: LiveVessel): Vector {
   return {
     from: [longitude, latitude],
     to: [longitude + distanceDeg * Math.sin(radians) / cosLat, latitude + distanceDeg * Math.cos(radians)],
-    color: shipColor(vessel.category).slice(0, 3) as [number, number, number],
+    color: shipColor(vessel.category, mode),
   }
 }
 
@@ -111,6 +99,7 @@ export default function MaritimeMap({
   const options = useRef({ basemap, seamarks, grid })
   const shownBasemap = useRef(basemap)
   const [mapError, setMapError] = useState('')
+  const { mode, palette } = useColourMode()
   const [lod, setLod] = useState(0)
   const [hover, setHover] = useState<Hover | null>(null)
   const callbacks = useRef({ onViewport, onVessel, onPort, onMap })
@@ -174,7 +163,7 @@ export default function MaritimeMap({
       if (!map.getStyle()?.layers?.length) setMapError('The basemap could not be loaded.')
       console.warn('MapLibre', error.message)
     })
-    const deck = new MapboxOverlay({ layers: [] })
+    const deck = new MapboxOverlay({ layers: [], pickingRadius: window.matchMedia('(pointer: coarse)').matches ? 16 : 4 })
     map.addControl(deck)
     overlay.current = deck
     callbacks.current.onMap(map)
@@ -218,8 +207,8 @@ export default function MaritimeMap({
         getPosition: position,
         getRadius: 4,
         radiusUnits: 'pixels',
-        getFillColor: [127, 176, 236, 160],
-        getLineColor: [161, 206, 253],
+        getFillColor: mode === 'contrast' ? [255, 255, 255, 230] : [127, 176, 236, 160],
+        getLineColor: mode === 'contrast' ? [0, 0, 0] : [161, 206, 253],
         stroked: true,
         lineWidthUnits: 'pixels',
         getLineWidth: 1,
@@ -231,11 +220,11 @@ export default function MaritimeMap({
     if (lod >= 2 && vectors) {
       layers.push(new LineLayer<Vector>({
         id: 'vessel-vectors',
-        data: vessels.filter((vessel) => !isMoored(vessel) && (vessel.sog ?? 0) > 0.5).map(courseVector),
+        data: vessels.filter((vessel) => !isMoored(vessel) && (vessel.sog ?? 0) > 0.5).map(courseVector(mode)),
         getSourcePosition: (vector) => vector.from,
         getTargetPosition: (vector) => vector.to,
-        getColor: (vector) => alpha(vector.color, 120),
-        getWidth: 1.5,
+        getColor: (vector) => alpha(vector.color, mode === 'contrast' ? 230 : 150),
+        getWidth: mode === 'contrast' ? 2.5 : 1.5,
         widthUnits: 'pixels',
       }))
     }
@@ -244,10 +233,11 @@ export default function MaritimeMap({
         id: 'vessel-dots',
         data: vessels,
         getPosition: position,
-        getRadius: 2.6,
+        getRadius: mode === 'contrast' ? 3.4 : 2.6,
         radiusUnits: 'pixels',
         radiusMinPixels: 2,
-        getFillColor: (vessel) => shipColor(vessel.category),
+        getFillColor: (vessel) => shipColor(vessel.category, mode),
+        updateTriggers: { getFillColor: [mode] },
         stroked: true,
         getLineColor: [3, 9, 20, 200],
         getLineWidth: 0.7,
@@ -257,24 +247,40 @@ export default function MaritimeMap({
         onClick: ({ object }) => object && callbacks.current.onVessel(object),
       }))
     } else {
+      const size = lod === 3 ? 26 : lod === 2 ? 20 : 16
+      const icon = (vessel: LiveVessel) => isMoored(vessel) ? 'ring' : categoryClass(vessel.category)
+      // Dark halo keeps the hulls legible on the light Chart and bright Satellite basemaps.
+      layers.push(new IconLayer<LiveVessel>({
+        id: 'vessel-halo',
+        data: vessels,
+        iconAtlas,
+        iconMapping,
+        getPosition: position,
+        getIcon: icon,
+        getAngle: (vessel) => -course(vessel),
+        getColor: [2, 8, 20, mode === 'contrast' ? 255 : 190],
+        getSize: size + (mode === 'contrast' ? 6 : 4),
+        sizeUnits: 'pixels',
+      }))
       layers.push(new IconLayer<LiveVessel>({
         id: 'vessel-icons',
         data: vessels,
         iconAtlas,
         iconMapping,
         getPosition: position,
-        getIcon: (vessel) => isMoored(vessel) ? 'ring' : 'hull',
+        getIcon: icon,
         getAngle: (vessel) => -course(vessel),
-        getColor: (vessel) => isMoored(vessel) ? alpha(mooredColor, 230) : alpha(shipColor(vessel.category), 255),
-        getSize: lod === 3 ? 26 : lod === 2 ? 20 : 16,
+        getColor: (vessel) => isMoored(vessel) ? alpha(mooredColor(mode), 230) : alpha(shipColor(vessel.category, mode), 255),
+        getSize: size,
         sizeUnits: 'pixels',
+        updateTriggers: { getColor: [mode] },
         pickable: true,
         onHover: pick,
         onClick: ({ object }) => object && callbacks.current.onVessel(object),
       }))
     }
     return layers
-  }, [vessels, ports, lod, vectors])
+  }, [vessels, ports, lod, vectors, mode])
 
   const hoverMmsi = hover?.vessel?.mmsi
   const rings = useMemo(() => vessels.filter((vessel) =>
@@ -290,7 +296,7 @@ export default function MaritimeMap({
           id: 'vessel-track-glow',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: [56, 189, 248, 70],
+          getColor: mode === 'contrast' ? [0, 0, 0, 200] : [56, 189, 248, 70],
           getWidth: 7,
           widthUnits: 'pixels',
           capRounded: true,
@@ -300,8 +306,8 @@ export default function MaritimeMap({
           id: 'vessel-track',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: [186, 240, 255, 245],
-          getWidth: 2.4,
+          getColor: mode === 'contrast' ? [255, 255, 255, 255] : [186, 240, 255, 245],
+          getWidth: mode === 'contrast' ? 3.2 : 2.4,
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
@@ -316,7 +322,7 @@ export default function MaritimeMap({
           filled: false,
           stroked: true,
           getLineColor: (vessel) => vessel.sanctioned && vessel.mmsi !== selectedMmsi
-            ? [250, 81, 217, 240] : [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
+            ? alpha(palette.alert, 240) : [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
           lineWidthUnits: 'pixels',
           getLineWidth: 2,
           updateTriggers: { getRadius: [phase], getLineColor: [phase] },
@@ -327,7 +333,7 @@ export default function MaritimeMap({
 
   useEffect(() => {
     compose.current(0)
-  }, [heavy, rings, track, selectedMmsi])
+  }, [heavy, rings, track, selectedMmsi, mode])
 
   useEffect(() => {
     if (!selectedMmsi || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -348,30 +354,34 @@ export default function MaritimeMap({
   return (
     <>
       <div className="fixed inset-0" data-testid="map">
-        <div ref={container} className="size-full" aria-label="Maritime map" />
+        <div ref={container} className="size-full" role="region" aria-label="Maritime map" />
       </div>
       {hover && (vessel || port) && (
         <div role="tooltip" data-testid="hover-tooltip"
-          className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs"
+          className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs leading-5"
           style={{ left: Math.min(hover.x + 14, window.innerWidth - 270), top: Math.max(8, hover.y - 10) }}>
           {vessel ? (
             <>
               <p className="truncate text-sm font-semibold text-white">{vessel.name || `MMSI ${vessel.mmsi}`}</p>
-              <p className="text-slate-300">{categoryLabel(vessel.category ?? 'Other')} · {vessel.flag_iso2 ?? '—'}</p>
+              <p className="flex items-center gap-1.5 text-slate-200">
+                <ClassGlyph category={vessel.category} color={shipColor(vessel.category, mode)} size={13} />
+                <span style={{ color: cssColor(shipColor(vessel.category, mode)) }}>{categoryLabel(vessel.category ?? 'Other')}</span>
+                <span aria-hidden="true">·</span> {vessel.flag_iso2 ?? '—'}
+              </p>
               <p className="mt-1 tabular-nums font-mono text-slate-200">
                 SOG {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · COG {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
               </p>
-              <p className="truncate text-slate-400">Dest. {vessel.destination || '—'}</p>
+              <p className="truncate text-slate-300">Dest. {vessel.destination || '—'}</p>
             </>
           ) : (
             <>
               <p className="text-sm font-semibold text-white">{port!.name}</p>
-              <p className="text-slate-300">{[port!.unlocode, port!.country_code].filter(Boolean).join(' · ')}</p>
+              <p className="text-slate-200">{[port!.unlocode, port!.country_code].filter(Boolean).join(' · ')}</p>
             </>
           )}
         </div>
       )}
-      {mapError && <p role="status" className="glass fixed bottom-16 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-xl px-3 py-2">{mapError}</p>}
+      {mapError && <p role="status" className="glass fixed bottom-24 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-xl px-3 py-2">{mapError}</p>}
     </>
   )
 }

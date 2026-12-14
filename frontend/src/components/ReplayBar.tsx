@@ -79,8 +79,11 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
     }
   }
 
-  const pill = 'glass fixed bottom-24 left-1/2 z-20 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-xs'
-  const control = 'rounded-full border border-white/10 px-2.5 py-1 text-[11px] font-medium hover:bg-white/10 disabled:opacity-50'
+  // Phones: above the toolbar. Tablets: under the top dock. Desktop: bottom centre between the docks.
+  const pill = 'glass fixed left-1/2 z-20 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl px-3 py-2 text-xs '
+    + 'bottom-[calc(max(0.75rem,var(--sab))+4.75rem)] md:bottom-auto md:left-3 md:top-[4.75rem] md:max-w-[calc(100vw-26.5rem)] md:translate-x-0 '
+    + 'lg:bottom-8 lg:left-1/2 lg:top-auto lg:max-w-[calc(100vw-37rem)] lg:-translate-x-1/2'
+  const control = 'rounded-full border border-white/20 px-3 py-1 text-xs font-medium hover:bg-white/10 disabled:opacity-50 tap:min-h-[44px] tap:px-4'
   if (!open || !state?.configured) return null
   if (state.error || !state.start || !state.end || !state.timestamp) {
     return <span role="status" className={pill}>{state.error ?? 'Loading replay…'}</span>
@@ -102,7 +105,7 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
       </button>
       {state.active && <button type="button" className={control} disabled={pending}
         onClick={() => void send('live')}>Return to live</button>}
-      <select aria-label="Replay speed" className="rounded-md border border-white/10 bg-slate-900 px-1 py-0.5" value={speed} disabled={pending}
+      <select aria-label="Replay speed" className="glass-input rounded-md border border-white/20 px-1 py-0.5 tap:min-h-[44px]" value={speed} disabled={pending}
         onChange={(event) => {
           const rate = Number(event.currentTarget.value)
           setSpeed(rate)
@@ -110,7 +113,7 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
         }}>
         {[1, 10, 60, 300].map((rate) => <option key={rate} value={rate}>{rate}×</option>)}
       </select>
-      <input type="range" aria-label="Replay time" className="w-28 accent-cyan-400" min={start} max={end} step={Math.max(1, Math.floor((end - start) / 1000))}
+      <input type="range" aria-label="Replay time" className="w-28 accent-cyan-400 tap:h-[44px]" min={start} max={end} step={Math.max(1, Math.floor((end - start) / 1000))}
         disabled={pending || start === end} value={position}
         aria-valuetext={new Date(position).toISOString()}
         onChange={(event) => setSeek(Number(event.currentTarget.value))}
@@ -118,7 +121,7 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
       <time className="font-mono tabular-nums text-slate-300" dateTime={new Date(position).toISOString()}>
         {new Date(position).toISOString().slice(0, 19).replace('T', ' ')} UTC
       </time>
-      {error && <span role="status" className="text-amber-300">{error}</span>}
+      {error && <span role="status" className="text-amber-200">{error}</span>}
     </div>
   )
 }

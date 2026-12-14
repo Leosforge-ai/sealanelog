@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from '../config'
 import { validCoordinates, type LiveVessel, type Port, type VesselSummary } from '../types/maritime'
 
@@ -30,6 +30,8 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
   const [open, setOpen] = useState(false)
   const [remote, setRemote] = useState<{ query: string; results: Hit[]; incomplete: boolean }>()
   const term = query.trim().toLowerCase()
+  const form = useRef<HTMLFormElement>(null)
+  const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!term || !open) return
@@ -87,34 +89,49 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
   }
 
   return (
-    <form className="relative min-w-36 flex-1" role="search" onSubmit={(event) => {
+    <form ref={form} className="min-w-0 flex-1 md:relative" role="search"
+      onBlur={(event) => { if (!form.current?.contains(event.relatedTarget as Node | null)) setOpen(false) }}
+      onSubmit={(event) => {
       event.preventDefault()
       if (results.length) select(results[0])
     }}>
       <label htmlFor="maritime-search" className="sr-only">Find a vessel or port</label>
-      <input id="maritime-search" type="search" autoComplete="off"
+      <input ref={input} id="maritime-search" type="search" autoComplete="off" enterKeyHint="search"
         placeholder="Search vessel, MMSI, IMO, port" value={query} onFocus={() => setOpen(true)}
-        className="w-full rounded-lg border border-white/10 bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500"
+        className="glass-input w-full rounded-lg border border-white/20 px-2.5 py-1.5 text-xs text-slate-50 placeholder:text-slate-400 tap:min-h-[44px] tap:text-base"
         onChange={(event) => { setQuery(event.target.value); setOpen(true) }}
-        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }} />
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false)
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            form.current?.querySelector<HTMLButtonElement>('[data-result]')?.focus()
+          }
+        }} />
       {open && term && (
-        <div className="glass absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-xl p-1 text-xs">
+        <div className="glass absolute left-0 right-0 top-full z-30 mt-2 max-h-[50dvh] overflow-y-auto rounded-xl p-1 text-sm md:max-h-72 md:text-xs"
+          onKeyDown={(event) => {
+            const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-result]')]
+            const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+            if (event.key === 'ArrowDown') { event.preventDefault(); buttons[Math.min(buttons.length - 1, at + 1)]?.focus() }
+            if (event.key === 'ArrowUp') { event.preventDefault(); if (at <= 0) input.current?.focus(); else buttons[at - 1].focus() }
+            if (event.key === 'Escape') { setOpen(false); input.current?.focus() }
+          }}>
           {results.length > 0 && (
             <ul>
               {results.map((hit) => (
                 <li key={'mmsi' in hit ? hit.mmsi : hit.port_id}>
-                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-white/10"
+                  <button type="button" data-result className="w-full rounded-md px-2 py-1.5 text-left hover:bg-white/10 tap:min-h-[44px]"
                     onClick={() => select(hit)}>
                     <strong className="block font-medium text-slate-100">{label(hit)}</strong>
-                    <small className="text-slate-400">{description(hit)}</small>
+                    <small className="text-slate-300">{description(hit)}</small>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-slate-400">Searching…</p>}
+          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-slate-300">Searching…</p>}
           {remote?.query === term && !results.length && (
-            <p role="status" className="p-2 text-slate-400">{remote.incomplete ? 'No matches in available data.' : 'No matches.'}</p>
+            <p role="status" className="p-2 text-slate-300">{remote.incomplete ? 'No matches in available data.' : 'No matches.'}</p>
           )}
         </div>
       )}
