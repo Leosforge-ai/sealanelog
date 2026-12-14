@@ -34,31 +34,27 @@ Not fixable inside the frontend: the single `/api/replay` 403 console error when
 
 Setting lives in the bottom-right dock ("Colour vision") and in the mobile Layers sheet. Persisted under `osw_colour_mode` (all storage access in `try/catch`). Palette is swapped at the data layer in `src/utils/colourMode.ts`: deck.gl dots, hull icons, course vectors, track, sanctioned rings and ports; and in React styles for legend, tooltip, drawer category tag, status, sanction and emissions badges. There is no CSS filter on the map. High contrast also switches the chrome (opaque panels, brighter borders and text, yellow 3 px focus ring), a dark halo behind hull icons, thicker vectors and tracks.
 
-Shape is a second cue. Six visual classes, each with its own hull silhouette in the icon atlas, legend and tooltip (shared by the AIS categories as before: Passenger and High speed, Pleasure, Military and Other):
+Every legend category has its own hull glyph and its own colour in every mode (nine categories, nine glyphs), so Passenger and High speed, and Pleasure, Military and Other, are no longer twins. Glyphs: Cargo pentagon hull, Tanker teardrop, Passenger arrowhead, High speed swept-wing dart, Fishing hull with cross-bar, Tug squat hexagon, Pleasure two-sail boat, Military four-point star, Other kite. Colours (RGB):
 
-| Class | Shape | Off | Red-green safe | Blue-yellow safe | High contrast |
-| - | - | - | - | - | - |
-| Cargo | pentagon hull | amber | yellow | orange | yellow |
-| Tanker | teardrop | red | blue | red | red |
-| Passenger | arrowhead | green | white | white | white |
-| Fishing | hull with cross-bar | cyan | vermilion | cyan | magenta |
-| Tug / service | squat hexagon | violet | bluish green | light pink | orange |
-| Other | kite | slate | slate | slate | grey |
+| Category | Off | Red-green safe | Blue-yellow safe | High contrast |
+| - | - | - | - | - |
+| Cargo | 245,158,11 | 240,228,66 | 245,158,11 | 255,235,0 |
+| Tanker | 239,68,68 | 120,190,255 | 213,94,0 | 130,200,255 |
+| Passenger | 16,185,129 | 255,255,255 | 255,255,255 | 255,255,255 |
+| High speed | 163,230,53 | 240,140,30 | 255,64,255 | 255,140,0 |
+| Fishing | 6,182,212 | 213,94,0 | 120,190,255 | 255,70,40 |
+| Tug | 168,85,247 | 0,158,115 | 240,228,66 | 0,200,150 |
+| Pleasure | 244,114,182 | 60,200,90 | 170,255,60 | 90,230,100 |
+| Military | 96,165,250 | 170,100,255 | 0,158,115 | 190,120,255 |
+| Other | 148,163,184 | 148,163,184 | 148,163,184 | 160,170,190 |
 
-Below zoom 6 vessels are dots (colour only, as before); hull shapes start at zoom 6.
+Below zoom 6 vessels are dots (colour only, so each category has its own colour there too); hull glyphs start at zoom 6.
 
 ### Verification of distinguishability
 
-Simulation: Machado et al. 2009 matrices at full severity in linear RGB. The test `frontend/tests/colour-mode.test.mjs` computes the smallest CIE76 ΔE between any two classes:
+Simulation: Machado et al. 2009 matrices at full severity in linear RGB, colour difference CIEDE2000. `frontend/tests/colour-mode.test.mjs` fails if two categories share both colour and glyph in any mode (it also rejects any shared colour), requires nine distinct glyphs, and treats a pair as distinguishable only when the glyph differs or ΔE2000 is at least 10 under normal vision and all three simulations. A further test keeps colour alone apart for the dots: minimum ΔE2000 over all 36 pairs is at least 7 for the red-green palette (normal, deuteranopia, protanopia: 13.9, 8.6, 10.0), at least 7 for blue-yellow (normal, tritanopia: 14.3, 15.0) and at least 5 for high contrast (15.5, 8.4, 7.2, 6.2 for normal, deuteranopia, protanopia, tritanopia).
 
-| Palette | Simulation | Minimum ΔE required | Result |
-| - | - | - | - |
-| Original | deuteranopia | (must fail) | fails, which is the reason for the modes |
-| Red-green safe | deuteranopia and protanopia | 22 | passes |
-| Blue-yellow safe | tritanopia | 22 | passes |
-| High contrast | all three | 15 | passes |
-
-Screenshots rendered through each matrix (SVG `feColorMatrix` applied to the whole page by the test harness only, not shipped): `docs/progress/ux-review/colour/<mode>-<deuteranopia|protanopia|tritanopia>.webp`, plus `<mode>-raw.webp`, `contrast-{navy,chart,satellite}.webp`, `red-green-{navy,chart,satellite}.webp` and the phone sheets.
+Screenshots rendered through each matrix (SVG `feColorMatrix` applied by the test harness only, not shipped): `docs/progress/ux-review/colour/<mode>-<deuteranopia|protanopia|tritanopia>.webp`, plus `<mode>-raw.webp`, `contrast-{navy,chart,satellite}.webp`, `red-green-{navy,chart,satellite}.webp` and the phone sheets.
 
 ## Measurements
 

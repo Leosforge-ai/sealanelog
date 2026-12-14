@@ -45,6 +45,6 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 ## UX pass: mobile layout, accessibility, colour-vision modes
 
 - Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
-- Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull shape per vessel class.
+- Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull glyph and colour per vessel category.
 - Limitation: Performance score is unchanged (software WebGL in headless Chromium makes it TBT-bound); the `/api/replay` 403 console message remains when replay is unconfigured. No new `.env` keys.
 

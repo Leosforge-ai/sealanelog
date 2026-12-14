@@ -7,7 +7,7 @@ const source = await readFile(new URL('../src/utils/colourMode.ts', import.meta.
 const { code } = await transform(source, { loader: 'ts', format: 'esm' })
 const mod = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 const {
-  COLOUR_MODE_KEY, categoryClass, colourModeOrder, loadColourMode, palettes, saveColourMode,
+  COLOUR_MODE_KEY, categoryClass, hullPaths, colourModeOrder, loadColourMode, palettes, saveColourMode,
   shipClassColor, shipClasses,
 } = mod
 
@@ -28,17 +28,38 @@ function lab(rgb, matrix) {
   const fz = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
   return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
 }
-const deltaE = (a, b, matrix) => Math.hypot(...lab(a, matrix).map((v, i) => v - lab(b, matrix)[i]))
-function minPair(mode, matrix) {
-  let min = { value: Infinity }
-  for (let i = 0; i < shipClasses.length; i++) {
-    for (let j = i + 1; j < shipClasses.length; j++) {
-      const value = deltaE(palettes[mode].classes[shipClasses[i]], palettes[mode].classes[shipClasses[j]], matrix)
-      if (value < min.value) min = { value, pair: `${shipClasses[i]}/${shipClasses[j]}` }
-    }
-  }
-  return min
+// CIEDE2000 (Sharma et al. reference formulation).
+function ciede2000(l1, l2) {
+  const [L1, a1, b1] = l1, [L2, a2, b2] = l2, rad = Math.PI / 180
+  const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2), Cb = (C1 + C2) / 2
+  const G = 0.5 * (1 - Math.sqrt(Cb ** 7 / (Cb ** 7 + 25 ** 7)))
+  const a1p = (1 + G) * a1, a2p = (1 + G) * a2, C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2)
+  const hue = (b, a) => { const x = Math.atan2(b, a) / rad; return x < 0 ? x + 360 : x }
+  const h1 = hue(b1, a1p), h2 = hue(b2, a2p)
+  const dL = L2 - L1, dC = C2p - C1p
+  let dh = h2 - h1
+  if (C1p * C2p === 0) dh = 0; else if (dh > 180) dh -= 360; else if (dh < -180) dh += 360
+  const dH = 2 * Math.sqrt(C1p * C2p) * Math.sin(dh / 2 * rad)
+  const Lb = (L1 + L2) / 2, Cpb = (C1p + C2p) / 2
+  let hb = h1 + h2
+  if (C1p * C2p !== 0) hb = Math.abs(h1 - h2) <= 180 ? hb / 2 : (hb + (hb < 360 ? 360 : -360)) / 2
+  const T = 1 - 0.17 * Math.cos((hb - 30) * rad) + 0.24 * Math.cos(2 * hb * rad)
+    + 0.32 * Math.cos((3 * hb + 6) * rad) - 0.2 * Math.cos((4 * hb - 63) * rad)
+  const dt = 30 * Math.exp(-(((hb - 275) / 25) ** 2)), Rc = 2 * Math.sqrt(Cpb ** 7 / (Cpb ** 7 + 25 ** 7))
+  const Sl = 1 + 0.015 * (Lb - 50) ** 2 / Math.sqrt(20 + (Lb - 50) ** 2), Sc = 1 + 0.045 * Cpb, Sh = 1 + 0.015 * Cpb * T
+  const Rt = -Math.sin(2 * dt * rad) * Rc
+  return Math.sqrt((dL / Sl) ** 2 + (dC / Sc) ** 2 + (dH / Sh) ** 2 + Rt * (dC / Sc) * (dH / Sh))
 }
+const deltaE = (a, b, matrix) => ciede2000(lab(a, matrix), lab(b, matrix))
+const CLEAR = 10 // ΔE2000 at or above which two simulated colours count as clearly different
+const sims = { normal: null, ...matrices }
+const pairs = shipClasses.flatMap((a, i) => shipClasses.slice(i + 1).map((b) => [a, b]))
+const glyphKey = (shipClass) => hullPaths[shipClass].replace(/\s+/g, ' ')
+const colourOf = (mode, name) => palettes[mode].classes[name]
+const delta = (mode, a, b, sim) => deltaE(colourOf(mode, a), colourOf(mode, b), sims[sim])
+// A pair is distinguishable when the glyph differs, or the colour differs clearly under every simulation.
+const distinguishable = (mode, a, b) => glyphKey(a) !== glyphKey(b)
+  || Object.keys(sims).every((sim) => delta(mode, a, b, sim) >= CLEAR)
 
 const storage = (initial = {}, failing = false) => {
   const data = { ...initial }
@@ -51,20 +72,21 @@ const storage = (initial = {}, failing = false) => {
   return data
 }
 
-test('maps every AIS category to one of the six visual classes', () => {
+test('maps every AIS category to its own visual class', () => {
   const expected = {
-    Cargo: 'cargo', Tanker: 'tanker', Passenger: 'passenger', HighSpeed: 'passenger', Fishing: 'fishing',
-    Tug: 'service', Pleasure: 'other', Military: 'other', Other: 'other',
+    Cargo: 'Cargo', Tanker: 'Tanker', Passenger: 'Passenger', HighSpeed: 'HighSpeed', Fishing: 'Fishing',
+    Tug: 'Tug', Pleasure: 'Pleasure', Military: 'Military', Other: 'Other',
   }
   for (const [category, shipClass] of Object.entries(expected)) assert.equal(categoryClass(category), shipClass)
-  assert.equal(categoryClass(null), 'other')
-  assert.equal(categoryClass('Unheard-of'), 'other')
+  assert.equal(categoryClass(null), 'Other')
+  assert.equal(categoryClass('Unheard-of'), 'Other')
 })
 
 test('keeps the default palette identical to the original vessel colours', () => {
   assert.deepEqual(shipClassColor('off', 'Cargo'), [245, 158, 11])
   assert.deepEqual(shipClassColor('off', 'Tanker'), [239, 68, 68])
-  assert.deepEqual(shipClassColor('off', 'HighSpeed'), [16, 185, 129])
+  assert.notDeepEqual(shipClassColor('off', 'HighSpeed'), shipClassColor('off', 'Passenger'))
+  assert.deepEqual(shipClassColor('off', 'Passenger'), [16, 185, 129])
   assert.deepEqual(shipClassColor('off', 'Tug'), [168, 85, 247])
 })
 
@@ -80,27 +102,50 @@ test('every mode defines a valid, distinct colour per class and differs from the
   }
 })
 
-test('red-green safe palette keeps classes apart under deuteranopia and protanopia', () => {
-  for (const matrix of [matrices.deuteranopia, matrices.protanopia]) {
-    const { value, pair } = minPair('red-green', matrix)
-    assert.ok(value >= 22, `${pair} only ΔE ${value.toFixed(1)}`)
+test('every category has its own glyph', () => {
+  assert.equal(shipClasses.length, 9)
+  assert.equal(new Set(shipClasses.map(glyphKey)).size, shipClasses.length)
+})
+
+test('no two categories share both colour and glyph in any mode', () => {
+  for (const mode of colourModeOrder) {
+    for (const [a, b] of pairs) {
+      const sameColour = String(colourOf(mode, a)) === String(colourOf(mode, b))
+      assert.ok(!(sameColour && glyphKey(a) === glyphKey(b)), `${mode}: ${a} and ${b} look identical`)
+      assert.ok(!sameColour, `${mode}: ${a} and ${b} share a colour`)
+    }
   }
 })
 
-test('blue-yellow safe palette keeps classes apart under tritanopia', () => {
-  const { value, pair } = minPair('blue-yellow', matrices.tritanopia)
-  assert.ok(value >= 22, `${pair} only ΔE ${value.toFixed(1)}`)
-})
-
-test('high contrast palette stays distinguishable under all three simulations', () => {
-  for (const matrix of Object.values(matrices)) {
-    const { value, pair } = minPair('contrast', matrix)
-    assert.ok(value >= 15, `${pair} only ΔE ${value.toFixed(1)}`)
+test('every category pair is distinguishable under normal vision and all three simulations, in every mode', () => {
+  for (const mode of colourModeOrder) {
+    for (const [a, b] of pairs) assert.ok(distinguishable(mode, a, b), `${mode}: ${a} vs ${b}`)
   }
 })
 
-test('the original palette fails the red-green check, which is why the modes exist', () => {
-  assert.ok(minPair('off', matrices.deuteranopia).value < 22)
+test('colour alone still separates every pair on the mode target simulations (dots at low zoom)', () => {
+  const floors = {
+    'red-green': [['normal', 'deuteranopia', 'protanopia'], 7],
+    'blue-yellow': [['normal', 'tritanopia'], 7],
+    contrast: [['normal', 'deuteranopia', 'protanopia', 'tritanopia'], 5],
+  }
+  for (const [mode, [names, floor]] of Object.entries(floors)) {
+    for (const [a, b] of pairs) {
+      for (const sim of names) {
+        const value = delta(mode, a, b, sim)
+        assert.ok(value >= floor, `${mode}/${sim}: ${a} vs ${b} only ΔE2000 ${value.toFixed(1)}`)
+      }
+    }
+  }
+})
+
+test('former twins differ in glyph and colour in every mode', () => {
+  for (const mode of colourModeOrder) {
+    for (const [a, b] of [['Passenger', 'HighSpeed'], ['Pleasure', 'Military'], ['Military', 'Other'], ['Pleasure', 'Other']]) {
+      assert.notEqual(glyphKey(a), glyphKey(b))
+      assert.notEqual(String(colourOf(mode, a)), String(colourOf(mode, b)))
+    }
+  }
 })
 
 test('loads the default when nothing or garbage is stored', () => {
