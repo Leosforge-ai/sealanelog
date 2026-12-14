@@ -1,3 +1,5 @@
+import { replayOffered } from './utils/tabActivity'
+
 const env = import.meta.env
 
 // Dev falls back to the local API; production defaults to the page's own origin so
@@ -15,3 +17,4 @@ function defaultWsUrl(): string {
 
 export const WS_URL = configured(env.VITE_WS_URL) || defaultWsUrl()
 export const R2_PUBLIC_URL = env.VITE_R2_PUBLIC_URL || ''
+export const REPLAY_OFFERED = replayOffered(env)

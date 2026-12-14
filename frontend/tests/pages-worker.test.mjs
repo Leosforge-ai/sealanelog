@@ -88,3 +88,12 @@ test('missing HTML routes use the SPA while assets retain their status', async (
   assert.equal(await page.text(), 'SPA')
   assert.equal((await worker.fetch(request('/missing.js'), { ASSETS })).status, 404)
 })
+
+test('_routes.json sends only /api and /ws to the worker and ships in dist', async () => {
+  const read = path => readFile(new URL(path, import.meta.url), 'utf8')
+  const built = JSON.parse(await read('../dist/_routes.json'))
+  assert.deepEqual(built, JSON.parse(await read('../public/_routes.json')))
+  assert.equal(built.version, 1)
+  assert.deepEqual(built.include, ['/api/*', '/ws/*'])
+  assert.deepEqual(built.exclude, [])
+})

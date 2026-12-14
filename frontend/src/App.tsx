@@ -15,6 +15,7 @@ import { useColourMode } from './hooks/useColourMode'
 import { useIsMobile } from './hooks/useMediaQuery'
 import { useLiveVessels } from './hooks/useLiveVessels'
 import { badgeStyle } from './utils/shipColors'
+import { createVisibilityGate } from './utils/tabActivity'
 import {
   validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type VesselDetail,
 } from './types/maritime'
@@ -126,10 +127,24 @@ export default function App() {
         if (!controller.signal.aborted) setDetailRequest({ mmsi, replay: replayActive, data: null, status: 'Vessel details unavailable.' })
       }
     }
-    void loadDetail()
-    const timer = window.setInterval(loadDetail, replayActive ? 2_000 : 30_000)
-    return () => {
+    const period = replayActive ? 2_000 : 30_000
+    let timer: number | undefined
+    const start = () => {
+      void loadDetail()
+      timer = window.setInterval(loadDetail, period)
+    }
+    const stop = () => {
       window.clearInterval(timer)
+      timer = undefined
+    }
+    // Hidden tabs stop polling; returning refreshes immediately.
+    const gate = createVisibilityGate(document, {
+      onHidden: stop, onLongHidden: () => {}, onVisible: start,
+    })
+    if (!gate.isHidden()) start()
+    return () => {
+      gate.dispose()
+      stop()
       controller.abort()
     }
   }, [selectedMmsi, replayActive])

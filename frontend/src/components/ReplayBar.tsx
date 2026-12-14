@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { API_BASE_URL } from '../config'
+import { API_BASE_URL, REPLAY_OFFERED } from '../config'
 import { createReplayPoller } from '../utils/replayPoller'
 import type { LiveVessel } from '../types/maritime'
 
@@ -46,7 +46,7 @@ export default function ReplayBar({ open, onVessels, onStatus }: {
       onUnavailable: () => setState(undefined),
     })
     poller.current = instance
-    void instance.probe()
+    if (REPLAY_OFFERED) void instance.probe()
     return () => {
       instance.stop()
       poller.current = undefined
