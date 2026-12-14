@@ -1,4 +1,4 @@
-import { replayOffered } from './utils/tabActivity'
+import { recognitionOffered, replayOffered } from './utils/tabActivity'
 
 const env = import.meta.env
 
@@ -18,3 +18,4 @@ function defaultWsUrl(): string {
 export const WS_URL = configured(env.VITE_WS_URL) || defaultWsUrl()
 export const R2_PUBLIC_URL = env.VITE_R2_PUBLIC_URL || ''
 export const REPLAY_OFFERED = replayOffered(env)
+export const RECOGNITION_OFFERED = recognitionOffered(env)

@@ -1,7 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
+
+const productName = /PRODUCT_NAME\s*=\s*'([^']+)'/.exec(readFileSync(new URL('./src/brand.ts', import.meta.url), 'utf8'))![1]
 
 export default defineConfig(({ mode }) => {
   const envDir = fileURLToPath(new URL('../', import.meta.url))
@@ -9,7 +12,10 @@ export default defineConfig(({ mode }) => {
   const port = Number(env.VITE_PORT ?? 5173)
   return {
     envDir,
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), {
+      name: 'product-name',
+      transformIndexHtml: (html: string) => html.replaceAll('%PRODUCT_NAME%', productName),
+    }],
     server: { port, strictPort: true },
     build: {
       sourcemap: true,

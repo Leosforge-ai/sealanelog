@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { build, transform } from 'esbuild'
 import worker from '../dist/_worker.js'
@@ -9,6 +9,7 @@ async function load(path) {
   return import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 }
 const { pageForPath, dockIsCollapsed } = await load('../src/utils/routes.ts')
+const { recognitionOffered } = await load('../src/utils/tabActivity.ts')
 
 // Server-render the page modules (React bundled in) to check what a reader would see.
 const bundle = await build({
@@ -17,7 +18,8 @@ const bundle = await build({
       export { createElement } from 'react'
       export { default as About, sources } from './src/pages/About'
       export { default as Impressum } from './src/pages/Impressum'
-      export { default as Datenschutz, thirdPartyHosts, storageKeys } from './src/pages/Datenschutz'`,
+      export { default as Datenschutz, thirdPartyHosts, storageKeys } from './src/pages/Datenschutz'
+      export { PRODUCT_NAME } from './src/brand'`,
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'tsx',
   },
@@ -73,12 +75,62 @@ test('the entry page does not preload the map libraries, so the legal pages stay
   assert.doesNotMatch(index, /(deck|maplibre)-[\w-]+\.(js|css)/)
 })
 
-test('the Impressum carries every operator placeholder and no invented details', () => {
+const text = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ')
+
+test('the Impressum shows the operator details and no placeholders', () => {
   const page = html(pages.Impressum)
-  for (const field of ['[NAME]', '[STREET]', '[POSTCODE CITY]', '[EMAIL]', '[PHONE optional]']) assert.ok(page.includes(field), field)
+  for (const part of ['Operator Name', 'c/o Example Office', 'Example Street 1', '12345 Example City', 'contact@leosforge.xyz']) {
+    assert.ok(page.includes(part), part)
+  }
+  assert.match(page, /mailto:contact@leosforge\.xyz/)
   assert.match(page, /§ 5 DDG/)
-  assert.match(page, /Template, not yet publishable/)
-  assert.doesNotMatch(page, /@[a-z0-9-]+\.[a-z]{2,}/i)
+  assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]/)
+  assert.doesNotMatch(page, /Template, not yet publishable|placeholder|Telefon/i)
+  // About is informational, so there is no editorial-responsibility block.
+  assert.doesNotMatch(page, /§ 18/)
+  assert.ok(page.includes(pages.PRODUCT_NAME))
+})
+
+test('the privacy notice names the controller, the Cloudflare cookies and services, and removal and authority details', () => {
+  const page = html(pages.Datenschutz)
+  assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]|Template, not yet publishable|placeholder/i)
+  for (const part of ['Operator Name', 'contact@leosforge.xyz', 'cf_clearance', 'CF_Authorization', 'cloudflareinsights',
+    'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
+    'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE MMSI', 'Stresemann-Ring 1', '65189 Wiesbaden',
+    'Art. 77', 'Stand: 14. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten']) assert.ok(page.includes(part), part)
+  for (const part of ['30 days', 'not offered', 'Class B', 'REMOVE MMSI', 'Art. 77 GDPR']) assert.ok(page.includes(part), part)
+  assert.match(page, /href="\/about#sources"/)
+  // The old claims that no longer match reality must be gone.
+  assert.doesNotMatch(text(page), /__cf_bm|POST an|Without access protection it does not exist\. Recognize/)
+})
+
+test('the photo-recognition button is hidden in production builds unless the flag is set', async () => {
+  assert.equal(recognitionOffered({ DEV: false }), false)
+  assert.equal(recognitionOffered({ DEV: false, VITE_RECOGNITION_OFFERED: 'false' }), false)
+  assert.equal(recognitionOffered({ DEV: false, VITE_RECOGNITION_OFFERED: '' }), false)
+  assert.equal(recognitionOffered({ DEV: false, VITE_RECOGNITION_OFFERED: 'true' }), true)
+  assert.equal(recognitionOffered({ DEV: true }), true)
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /RECOGNITION_OFFERED \? \(\) => setRecognitionOpen\(true\) : undefined/)
+  assert.match(app, /RECOGNITION_OFFERED && recognitionOpen/)
+})
+
+test('no user-facing text mentions the downstream carbon agents', async () => {
+  const pattern = /carbon[\s_-]*agents?/i
+  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz]) assert.doesNotMatch(html(Page), pattern)
+  const walk = async (dir) => {
+    const found = []
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+      if (entry.isDirectory()) found.push(...await walk(path))
+      else if (!/_worker\.js$|\.(png|ico|svg)$/.test(entry.name)) found.push(path)
+    }
+    return found
+  }
+  for (const root of ['../src/', '../public/']) {
+    for (const file of await walk(new URL(root, import.meta.url))) assert.doesNotMatch(await readFile(file, 'utf8'), pattern, file.pathname)
+  }
+  assert.doesNotMatch(await readFile(new URL('../index.html', import.meta.url), 'utf8'), pattern)
 })
 
 test('the privacy notice lists every external host and storage key the code uses', async () => {
@@ -93,7 +145,7 @@ test('the privacy notice lists every external host and storage key the code uses
   const storage = (await readFile(new URL('../src/utils/colourMode.ts', import.meta.url), 'utf8')) + basemaps
   const used = new Set([...storage.matchAll(/'(osw_[a-z_]+)'/g)].map((m) => m[1]))
   assert.deepEqual([...used].sort(), pages.storageKeys.map((entry) => entry.key).sort())
-  for (const topic of ['CF_Authorization', 'cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize/image', '403']) {
+  for (const topic of ['CF_Authorization', 'cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {
     assert.ok(page.includes(topic), topic)
   }
   assert.ok(page.includes('Art. 6 Abs. 1 lit. f DSGVO') && page.includes('Art. 6(1)(f) GDPR'))

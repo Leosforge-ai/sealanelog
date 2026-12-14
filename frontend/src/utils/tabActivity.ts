@@ -71,6 +71,12 @@ export function shouldProbeHealth(state: {
   return state.now - state.lastFrameAt > (state.silenceMs ?? STREAM_SILENCE_MS)
 }
 
+// Photo recognition is hidden in production builds, because the public proxy blocks /api/recognize.
+// Local dev always shows it; a deployment that serves the endpoint sets VITE_RECOGNITION_OFFERED=true.
+export function recognitionOffered(env: { DEV?: boolean; VITE_RECOGNITION_OFFERED?: string }): boolean {
+  return Boolean(env.DEV) || env.VITE_RECOGNITION_OFFERED === 'true'
+}
+
 // Replay is probed in local dev, where the API allows it. Production builds only probe
 // when the deployment explicitly offers replay, so a page load makes no 403 call.
 export function replayOffered(env: { DEV?: boolean; VITE_REPLAY_OFFERED?: string }): boolean {

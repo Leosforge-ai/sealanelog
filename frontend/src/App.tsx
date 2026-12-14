@@ -12,11 +12,12 @@ import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
 import { basemaps, loadBasemap, saveBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
-import { API_BASE_URL } from './config'
+import { API_BASE_URL, RECOGNITION_OFFERED } from './config'
 import { useColourMode } from './hooks/useColourMode'
 import { useCompactDock, useIsMobile } from './hooks/useMediaQuery'
 import { useLiveVessels } from './hooks/useLiveVessels'
 import { badgeStyle } from './utils/shipColors'
+import { PRODUCT_NAME } from './brand'
 import { dockIsCollapsed } from './utils/routes'
 import { createVisibilityGate } from './utils/tabActivity'
 import {
@@ -224,10 +225,10 @@ export default function App() {
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(28rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
         <h1 className="flex-none text-sm font-bold tracking-tight text-white">
-          <a href="/about" title="About Nautigraph"
+          <a href="/about" title={`About ${PRODUCT_NAME}`}
             className="flex items-center gap-1.5 rounded-lg pl-1 pr-1 hover:text-cyan-100 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
             <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
-            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>Nautigraph</span>
+            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>{PRODUCT_NAME}</span>
           </a>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {
@@ -270,7 +271,7 @@ export default function App() {
           </div>
           {!drawerOpen && (
             <MobileToolbar panel={mobilePanel} onPanel={setMobilePanel} filters={categories.length}
-              onRecognize={() => setRecognitionOpen(true)} replay={replayControls} />
+              onRecognize={RECOGNITION_OFFERED ? () => setRecognitionOpen(true) : undefined} replay={replayControls} />
           )}
           {!drawerOpen && mobilePanel === 'legend' && (
             <BottomSheet label="Legend" title="Legend" snaps={[0.5]} onClose={() => setMobilePanel(null)}>
@@ -307,7 +308,7 @@ export default function App() {
       ) : (
         <>
           <CategoryLegend categories={categories} onCategories={setCategories}
-            onRecognize={() => setRecognitionOpen(true)} replay={replayControls} />
+            onRecognize={RECOGNITION_OFFERED ? () => setRecognitionOpen(true) : undefined} replay={replayControls} />
         </>
       )}
       <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
@@ -322,7 +323,7 @@ export default function App() {
           </a>
         </span>
       </p>
-      {recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
+      {RECOGNITION_OFFERED && recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}
     </main>
   )
 }

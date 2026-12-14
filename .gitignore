@@ -237,3 +237,6 @@ data/
 # Local tooling and runtime leftovers
 .wrangler/
 openseawatch_log.txt
+
+# Private legal documents (kept outside git)
+legal-private/

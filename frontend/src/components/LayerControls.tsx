@@ -170,7 +170,7 @@ export function LegendList({ categories: selected, onCategories, dense = false }
 }
 
 interface DesktopLegendProps extends LegendProps {
-  onRecognize: () => void
+  onRecognize?: () => void
   replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
 }
 
@@ -189,7 +189,7 @@ export function CategoryLegend({ categories: selected, onCategories, onRecognize
             <button type="button" className={`${action} ${replay.open || replay.active ? chipOn : ''}`}
               aria-pressed={replay.open} onClick={replay.toggle}>Replay</button>
           )}
-          <button type="button" className={action} onClick={onRecognize}>Recognize</button>
+          {onRecognize && <button type="button" className={action} onClick={onRecognize}>Recognize</button>}
         </div>
       </div>
       {open && <div className="mt-2"><LegendList dense categories={selected} onCategories={onCategories} /></div>}
@@ -212,7 +212,7 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
   panel: MobilePanel
   onPanel: (panel: MobilePanel) => void
   filters: number
-  onRecognize: () => void
+  onRecognize?: () => void
   replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
 }) {
   const item = 'relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-medium text-slate-100 hover:bg-white/10'
@@ -226,7 +226,7 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
       </button>
       <button type="button" className={`${item} ${panel === 'layers' ? on : ''}`} aria-expanded={panel === 'layers'}
         onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}Layers</button>
-      <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}Recognize</button>
+      {onRecognize && <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}Recognize</button>}
       {replay.available && (
         <button type="button" className={`${item} ${replay.open || replay.active ? on : ''}`} aria-pressed={replay.open}
           onClick={replay.toggle}>{toolbarIcons.replay}Replay</button>

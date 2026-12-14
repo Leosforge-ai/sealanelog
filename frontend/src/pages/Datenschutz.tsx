@@ -1,5 +1,6 @@
+import { PRODUCT_NAME } from '../brand'
 import PageShell from './PageShell'
-import { ContactEmail, Fill, TemplateNotice, operator } from './operator'
+import { ContactEmail, addressLine, operator } from './operator'
 
 /** Every host the browser contacts directly (not through this site's own origin). Kept in step with basemaps.ts by a test. */
 export const thirdPartyHosts = [
@@ -37,215 +38,277 @@ function Keys({ lang }: { lang: 'de' | 'en' }) {
   )
 }
 
+export const authority = {
+  name: 'Der Hessische Beauftragte für Datenschutz und Informationsfreiheit (HBDI)',
+  address: 'Gustav-Stresemann-Ring 1, 65189 Wiesbaden',
+  href: 'https://datenschutz.hessen.de/',
+}
+
+export const removalSubject = 'REMOVE MMSI <number>'
+
 export default function Datenschutz() {
   return (
     <PageShell title="Datenschutzerklärung" path="/datenschutz">
       <h1>Datenschutzerklärung</h1>
-      <p className="lang">Privacy notice (GDPR). The German text is the binding version; an <a href="#en">English version</a> follows below. Stand: Dezember 2026.</p>
-      <TemplateNotice />
+      <p className="lang">Privacy notice (GDPR). The German text is the binding version; an <a href="#en">English version</a> follows below. Stand: 14. Dezember 2026.</p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
-        <Fill>{operator.name}</Fill>, <Fill>{operator.street}</Fill>, <Fill>{operator.city}</Fill>, Deutschland.
-        E-Mail: <ContactEmail />. Siehe auch das <a href="/impressum">Impressum</a>.
+        {operator.name}, {addressLine}, {operator.country}. E-Mail: <ContactEmail />. Diese Adresse ist auch die Anlaufstelle für
+        alle Datenschutzanfragen. Siehe auch das <a href="/impressum">Impressum</a>.
       </p>
 
       <h2>2. Kurzfassung</h2>
       <ul>
         <li>Es gibt keine Benutzerkonten und keine Registrierung.</li>
-        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert zwei Einstellungen im lokalen Speicher Ihres Browsers (Abschnitt 8).</li>
-        <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Reichweitenmessung) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 7).</li>
-        <li>Schiffsdaten stammen aus öffentlichen AIS-Quellen, nicht von Besuchern.</li>
+        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert zwei Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
+        <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Sicherheit, Reichweitenmessung) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 8). Cloudflare setzt ein Sicherheits-Cookie (Abschnitt 4).</li>
+        <li>Mein eigener Server speichert keine IP-Adressen und keine User-Agents von Besuchern; Zugriffsprotokolle sind abgeschaltet.</li>
+        <li>Schiffsdaten stammen aus öffentlichen AIS-Quellen, nicht von Besuchern. Es werden nur Berufsschiffe verarbeitet (Abschnitt 11).</li>
       </ul>
 
       <h2>3. Hosting und Auslieferung über Cloudflare</h2>
       <p>
-        Die Website wird über Cloudflare Pages ausgeliefert und läuft über den Proxy und das Netzwerk von Cloudflare, Inc.
-        (101 Townsend St, San Francisco, CA 94107, USA). Bei jedem Aufruf verarbeitet
+        Die Website wird über Cloudflare Pages ausgeliefert und läuft über Cloudflare Workers, Cloudflare Tunnel und, solange
+        aktiviert, Cloudflare Zero Trust Access (Anbieter: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA). Bei jedem Aufruf verarbeitet
         Cloudflare technisch notwendige Daten: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse (URL), Referrer, Browser- und
         Gerätekennung (User-Agent), übertragene Datenmenge und Statuscode. Das dient der Auslieferung, der Sicherheit
-        (Abwehr von Angriffen und Missbrauch) und der Stabilität. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes
-        Interesse an einem sicheren und funktionierenden Betrieb). Mit Cloudflare besteht ein Auftragsverarbeitungsvertrag;
-        eine Übermittlung in die USA stützt sich auf den EU-US Data Privacy Framework beziehungsweise Standardvertragsklauseln.
-        Cloudflare kann zur Absicherung Sicherheits-Cookies setzen (z. B. <code>__cf_bm</code> bei aktivem Bot-Schutz); diese
-        werden nicht von der Anwendung gesetzt und dienen nur der Gefahrenabwehr.
+        (Abwehr von Angriffen und automatisiertem Missbrauch) und der Stabilität. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes
+        Interesse an einem sicheren und funktionierenden Betrieb). Cloudflare handelt als Auftragsverarbeiter auf Grundlage eines
+        Auftragsverarbeitungsvertrags (DPA). Eine Übermittlung von Daten in die USA ist möglich; sie stützt sich auf den EU-US Data
+        Privacy Framework, soweit Cloudflare zertifiziert ist, im Übrigen auf Standardvertragsklauseln.
       </p>
 
-      <h2>4. Cloudflare Web Analytics</h2>
-      <p>
-        Cloudflare fügt der Seite ein kleines Skript zur Reichweitenmessung ein (<code>static.cloudflareinsights.com</code>, Meldungen an
-        <code> cloudflareinsights.com</code>). Es misst Seitenaufrufe und Ladezeiten (Web Vitals) sowie grobe Angaben wie Land, Browser und
-        Betriebssystem. Nach Angaben von Cloudflare verwendet Web Analytics keine Cookies und keinen lokalen Speicher und
-        verfolgt Besucher nicht seitenübergreifend. Wir nutzen die Auswertung nur, um Leistung und Nutzung der Seite
-        zu verstehen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Dem können Sie jederzeit unter der oben genannten
-        Adresse widersprechen (Art. 21 DSGVO).
-      </p>
+      <h2>4. Cookies von Cloudflare</h2>
+      <p>Die Anwendung selbst setzt keine Cookies. Cloudflare setzt folgende Cookies:</p>
+      <ul>
+        <li>
+          <code>cf_clearance</code>: Sicherheits-Cookie des Bot-Schutzes. Es schützt die Seite vor automatisiertem Missbrauch und merkt sich,
+          dass Ihr Browser eine Prüfung bestanden hat. Laufzeit etwa ein Jahr. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO und
+          § 25 Abs. 2 Nr. 2 TDDDG (unbedingt erforderlich, um den von Ihnen aufgerufenen Dienst sicher bereitzustellen).
+        </li>
+        <li>
+          <code>CF_Authorization</code>: nur nach einer Anmeldung bei Cloudflare Zero Trust Access und nur, solange der Zugriffsschutz
+          aktiviert ist. Das Cookie enthält ein signiertes Anmelde-Token und ist technisch notwendig (Art. 6 Abs. 1 lit. f DSGVO, § 25 Abs. 2 Nr. 2 TDDDG).
+          Ohne Zugriffsschutz entsteht es nicht.
+        </li>
+      </ul>
 
-      <h2>5. Zugriffsschutz (Cloudflare Access)</h2>
+      <h2>5. Cloudflare Web Analytics und Fehlerberichte</h2>
       <p>
-        Ist der Zugang zur Seite oder zu Teilen davon mit Cloudflare Zero Trust Access geschützt, setzt Cloudflare nach der
-        Anmeldung ein technisch notwendiges Sitzungs-Cookie (<code>CF_Authorization</code>). Es enthält ein signiertes Anmelde-Token
-        und wird nur für die Dauer der Sitzung benötigt. Ohne Zugriffsschutz entsteht dieses Cookie nicht.
-        Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO und § 25 Abs. 2 Nr. 2 TDDDG.
+        <strong>Web Analytics.</strong> Cloudflare misst die Reichweite der Seite mit Cloudflare Web Analytics (Skript <code>static.cloudflareinsights.com</code>,
+        Meldungen an <code>cloudflareinsights.com</code>). Es erzeugt aggregierte Statistiken über Seitenaufrufe, Ladezeiten (Web Vitals) und grobe Angaben wie
+        Land, Browser und Betriebssystem. Cloudflare verarbeitet dafür Ihre IP-Adresse, um Seitenaufrufe zu zählen. Nach Angaben von Cloudflare arbeitet
+        Web Analytics ohne Cookies und ohne lokalen Speicher und verfolgt Besucher nicht seitenübergreifend. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO
+        (Interesse, Leistung und Nutzung der Seite zu verstehen). Dem können Sie jederzeit widersprechen (Art. 21 DSGVO, Abschnitt 14).
+      </p>
+      <p>
+        <strong>Network Error Logging (NEL).</strong> Wenn das Laden der Seite fehlschlägt, kann Ihr Browser einen Fehlerbericht mit der aufgerufenen URL, der
+        Fehlerart und Ihrer IP-Adresse an Cloudflare senden (<code>a.nel.cloudflare.com</code>). Das dient dazu, Ausfälle und Verbindungsprobleme zu erkennen.
+        Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Mit Cloudflare besteht der in Abschnitt 3 beschriebene Auftragsverarbeitungsvertrag.
       </p>
 
       <h2>6. Datenabruf über den eigenen Server (Cloudflare Tunnel)</h2>
       <p>
         Positionen, Häfen und Fahrzeugdetails holt Ihr Browser <em>nicht</em> direkt, sondern über die eigene Adresse dieser Seite
-        (<code>/api/…</code> und <code>/ws/live</code>). Ein Cloudflare-Worker leitet nur eine feste Liste lesender Abfragen an den
-        selbst betriebenen Server des Betreibers weiter, der über einen Cloudflare Tunnel erreichbar ist. Dabei werden nur wenige
-        Kopfzeilen (z. B. Accept, Origin) weitergegeben, keine Cookies und nicht Ihre IP-Adresse. Der Server erhält die
-        Koordinaten des sichtbaren Kartenausschnitts, ggf. die MMSI eines angeklickten Schiffs und Ihre Suchbegriffe. Diese
-        Angaben können in technischen Protokollen des Servers erscheinen und sind nicht mit Ihrer Person verknüpft.
-        Optional kann die Seite bei Ausfall des Servers einen älteren Schnappschuss (<code>latest_snapshot.json</code>) aus einem
-        Cloudflare-R2-Speicher des Betreibers laden, falls dieser eingerichtet ist.
+        (<code>/api/…</code> und <code>/ws/live</code>). Ein Cloudflare-Worker leitet nur eine feste Liste lesender Abfragen an meinen
+        selbst betriebenen Server weiter, der über einen Cloudflare Tunnel erreichbar ist. Dabei werden nur wenige
+        Kopfzeilen weitergegeben, keine Cookies und nicht Ihre IP-Adresse. <strong>Der Server speichert keine IP-Adressen und keine User-Agents
+        von Besuchern; Zugriffsprotokolle sind abgeschaltet.</strong> Der Server erhält die Koordinaten des sichtbaren Kartenausschnitts,
+        gegebenenfalls die MMSI eines angeklickten Schiffs und Ihre Suchbegriffe, verknüpft sie aber nicht mit Ihnen und speichert sie nicht.
+        Bei Ausfall des Servers kann die Seite einen älteren Schnappschuss (<code>latest_snapshot.json</code>) aus einem Cloudflare-R2-Speicher laden.
       </p>
 
       <h2>7. Kartenkacheln von Drittanbietern</h2>
       <p>
-        Die Kartenebenen lädt Ihr Browser <strong>direkt</strong> von den folgenden Anbietern. Dabei erhalten diese zwangsläufig
-        Ihre IP-Adresse, Browser-Kennung, den Referrer und die Koordinaten der angeforderten Kacheln (also grob den
+        Die Kartenebenen lädt Ihr Browser <strong>direkt</strong> von den folgenden Anbietern: OpenFreeMap, GEBCO, OpenSeaMap und EOX. Dabei erhalten diese zwangsläufig
+        Ihre IP-Adresse, Ihren User-Agent, den Referrer und die Koordinaten der angeforderten Kacheln (also grob den
         betrachteten Kartenausschnitt). Welche Anbieter kontaktiert werden, hängt von Ihrer Auswahl ab. Rechtsgrundlage ist
         Art. 6 Abs. 1 lit. f DSGVO (Darstellung der von Ihnen angeforderten Karte). Einige Anbieter können außerhalb der EU/des EWR sitzen;
-        auf deren Verarbeitung haben wir keinen Einfluss, bitte beachten Sie ihre Datenschutzhinweise.
+        auf deren Verarbeitung habe ich keinen Einfluss, bitte beachten Sie ihre Datenschutzhinweise.
       </p>
       <Hosts lang="de" />
       <p>Weitere Drittanbieter-Ressourcen (Schriftarten-Dienste, CDNs, Werbe- oder Tracking-Dienste) werden nicht eingebunden.</p>
 
-      <h2>8. Lokaler Speicher im Browser</h2>
+      <h2>8. Zugriffsschutz</h2>
       <p>
-        Die Anwendung speichert ausschließlich auf Ihrem Gerät und ohne Übertragung an uns:
+        Ist der Zugang zur Seite oder zu Teilen davon mit Cloudflare Zero Trust Access geschützt, verarbeitet Cloudflare bei der Anmeldung die
+        dafür nötigen Daten (z. B. E-Mail-Adresse, IP-Adresse) und setzt das Cookie <code>CF_Authorization</code> (Abschnitt 4).
+        Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (Schutz des Angebots vor unberechtigtem Zugriff).
+      </p>
+
+      <h2>9. Lokaler Speicher im Browser</h2>
+      <p>
+        Die Anwendung speichert ausschließlich auf Ihrem Gerät und ohne Übertragung an mich, und nur dann, wenn Sie eine Einstellung ändern:
       </p>
       <Keys lang="de" />
       <p>
         Die Einträge enthalten keine personenbezogenen Daten, werden nur gelesen, um Ihre Einstellungen beim nächsten Besuch
         wiederherzustellen, und sind für die gewünschte Darstellung erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Sie können sie jederzeit in
-        den Browser-Einstellungen löschen. Es werden keine Cookies, kein Session Storage und keine IndexedDB-Datenbank der Anwendung angelegt.
+        den Browser-Einstellungen löschen. Die Anwendung legt keine Cookies, keinen Session Storage und keine IndexedDB-Datenbank an.
       </p>
 
-      <h2>9. Bilderkennung („Recognize“)</h2>
+      <h2>10. Bilderkennung</h2>
       <p>
-        Mit der Funktion „Recognize“ wählen Sie auf Ihrem Gerät ein Foto (JPEG oder PNG, höchstens 10 MiB) und senden es per
-        POST an <code>/api/recognize/image</code>. Auf der öffentlichen Seite lässt der Cloudflare-Worker nur lesende (GET) Abfragen
-        einer festen Liste zu und beantwortet diese POST-Anfrage mit „403 Forbidden“, ohne sie an den Server des Betreibers weiterzuleiten.
-        Das Bild wird dabei zwar als Teil der verschlüsselten Anfrage an Cloudflare übertragen (Abschnitt 3), aber vom Betreiber weder
-        gespeichert noch ausgewertet, und die Seite meldet, dass die Erkennung nicht verfügbar ist. Bitte laden Sie keine Bilder hoch, die Personen zeigen.
-        In einer selbst betriebenen Installation verarbeitet das Backend das Bild nur im Arbeitsspeicher und speichert es nicht.
+        Die Funktion zur Schiffserkennung per Foto wird auf der öffentlichen Seite <strong>nicht angeboten</strong>. Es werden dort keine Bilder
+        hochgeladen oder verarbeitet. Anfragen an die zugehörige Schnittstelle (<code>/api/recognize</code>) weist der Cloudflare-Worker mit „403 Forbidden“ ab,
+        ohne sie an meinen Server weiterzuleiten.
       </p>
 
-      <h2>10. Schiffsdaten (AIS)</h2>
+      <h2>11. Schiffsdaten (AIS)</h2>
       <p>
-        Die Karte zeigt AIS-Daten, die Schiffe offen senden (Name, MMSI, Position, Kurs, Geschwindigkeit, Ziel), aus den auf
-        der Seite <a href="/about#sources">Über Nautigraph</a> genannten öffentlichen Quellen. Bei Sportbooten oder kleinen Schiffen kann
-        ein Personenbezug möglich sein. Wir verarbeiten diese Daten auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO (Information
-        der Öffentlichkeit über den Schiffsverkehr). Wenn Sie als Eigner oder Betroffener eine Korrektur oder Entfernung
-        wünschen, schreiben Sie an <ContactEmail />.
+        Die Karte zeigt AIS-Daten, die Schiffe offen senden (u. a. Name, MMSI, IMO-Nummer, Rufzeichen, Flagge, Abmessungen, Position, Kurs, Geschwindigkeit, Ziel),
+        aus öffentlichen Quellen. Die Quellen und ihre Lizenzen stehen auf der Seite <a href="/about#sources">Über {PRODUCT_NAME}</a>.
+        Aus den Positionen werden Hafenanläufe, Reisen, Distanzen und Tank-to-Wheel-CO₂-Schätzungen je Schiff abgeleitet.
       </p>
+      <ul>
+        <li><strong>Nur Berufsschifffahrt:</strong> Es werden nur gewerblich betriebene Schiffe verarbeitet. Sport- und Freizeitboote, Segelschiffe, Militärschiffe und Schiffe mit AIS-Class-B-Transponder werden bereits bei der Aufnahme verworfen und nie gespeichert.</li>
+        <li><strong>Speicherdauer:</strong> Rohpositionen werden 30 Tage gespeichert. Hafenanläufe, Reisen und Schiffsstammdaten werden so lange gespeichert, wie es für den Dienst erforderlich ist; es gibt dafür keine feste Frist, sie werden aber gelöscht, wenn sie nicht mehr gebraucht werden oder ein Entfernungsantrag vorliegt.</li>
+        <li><strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1 lit. f DSGVO (Information der Öffentlichkeit über den Schiffsverkehr). Ein Personenbezug ist nur mittelbar möglich, etwa über den Eigner oder Kapitän eines Schiffs.</li>
+        <li>
+          <strong>Entfernung auf Antrag:</strong> Schiffseigner können per E-Mail an <ContactEmail /> mit dem Betreff „{removalSubject}“ und einem Eigentumsnachweis
+          die Entfernung eines Schiffs verlangen. Das Schiff wird dann bei der Aufnahme gesperrt und in der monatlichen Löschung aus allen Beständen entfernt.
+        </li>
+      </ul>
 
-      <h2>11. Speicherdauer</h2>
+      <h2>12. Speicherdauer</h2>
       <p>
-        Cloudflare speichert Protokoll- und Analysedaten nach den eigenen Aufbewahrungsfristen. Die Anwendung selbst legt keine
-        Besucherprofile an. Lokal gespeicherte Einstellungen bleiben bis zur Löschung durch Sie.
+        Cloudflare speichert Protokoll- und Analysedaten nach den eigenen Aufbewahrungsfristen. Mein Server legt keine
+        Besucherprofile an und speichert keine Besucherdaten. Die Speicherdauer der Schiffsdaten steht in Abschnitt 11. Lokal gespeicherte Einstellungen bleiben bis zur Löschung durch Sie.
       </p>
 
-      <h2>12. Ihre Rechte</h2>
+      <h2>13. Empfänger</h2>
+      <p>
+        Empfänger sind Cloudflare als Auftragsverarbeiter (Abschnitte 3 bis 6 und 8) sowie die Kartenanbieter als eigenständige Verantwortliche (Abschnitt 7). Eine Weitergabe zu
+        Werbezwecken findet nicht statt.
+      </p>
+
+      <h2>14. Ihre Rechte</h2>
       <p>
         Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung
-        (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO). Wenden Sie sich dazu an <ContactEmail />. Sie können
-        sich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. bei der für Ihren Wohnort oder den Sitz des Betreibers
-        zuständigen. Eine automatisierte Entscheidungsfindung einschließlich Profiling findet nicht statt. Wir
-        passen diese Erklärung an, wenn sich die Technik der Seite ändert.
+        (Art. 18), Mitteilung (Art. 19), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO), insbesondere gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.
+        Wenden Sie sich dazu an <ContactEmail />. Sie haben außerdem das Recht, sich bei einer Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). Zuständig ist für mich:{' '}
+        <a href={authority.href}>{authority.name}</a>, {authority.address}. Sie können sich auch an die Behörde an Ihrem Wohnort wenden. Eine automatisierte Entscheidungsfindung
+        einschließlich Profiling findet nicht statt. Ich passe diese Erklärung an, wenn sich die Technik der Seite ändert.
       </p>
 
       <h2 id="en" lang="en">Privacy notice (English version)</h2>
       <div lang="en">
-        <p className="lang">Courtesy translation. If the two versions differ, the German text applies.</p>
+        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 14 December 2026.</p>
         <h3>1. Controller</h3>
         <p>
-          <Fill>{operator.name}</Fill>, <Fill>{operator.street}</Fill>, <Fill>{operator.city}</Fill>, Germany. Email: <ContactEmail />.
+          {operator.name}, {addressLine}, {operator.countryEn}. Email: <ContactEmail />. The same address handles all privacy requests.
         </p>
 
         <h3>2. In short</h3>
         <ul>
           <li>No user accounts or registration.</li>
-          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps two settings in your browser&rsquo;s local storage (section 8).</li>
-          <li>Cloudflare (hosting, proxy, traffic statistics) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 7).</li>
-          <li>Ship data comes from public AIS sources, not from visitors.</li>
+          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps two settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
+          <li>Cloudflare (hosting, proxy, security, traffic statistics) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 8). Cloudflare sets a security cookie (section 4).</li>
+          <li>My own server stores no visitor IP addresses or user agents, and access logs are off.</li>
+          <li>Ship data comes from public AIS sources, not from visitors. Only commercial vessels are processed (section 11).</li>
         </ul>
 
         <h3>3. Hosting and delivery through Cloudflare</h3>
         <p>
-          The site is served by Cloudflare Pages through Cloudflare&rsquo;s proxy and network. For each request Cloudflare processes your
-          IP address, date and time, requested URL, referrer, user agent, data volume and status code, to deliver the site and keep it
-          secure and stable (Art. 6(1)(f) GDPR, legitimate interest). A data processing agreement is in place; transfers to the USA rely on
-          the EU-US Data Privacy Framework or standard contractual clauses. Cloudflare may set security cookies (for example <code>__cf_bm</code>
-          when bot protection is on); the application does not set them.
+          The site is served by Cloudflare Pages and runs through Cloudflare Workers, Cloudflare Tunnel and, while enabled, Cloudflare Zero Trust Access (provider: Cloudflare, Inc.,
+          101 Townsend St, San Francisco, CA 94107, USA). For each request Cloudflare processes your IP address, date and time, requested URL, referrer, user agent, data volume and status
+          code, to deliver the site and keep it secure (defence against attacks and automated abuse) and stable (Art. 6(1)(f) GDPR, legitimate interest). Cloudflare acts as a processor
+          under a data processing agreement (DPA). Data may be transferred to the USA; this relies on the EU-US Data Privacy Framework where Cloudflare is certified, and otherwise on
+          standard contractual clauses (SCCs).
         </p>
 
-        <h3>4. Cloudflare Web Analytics</h3>
+        <h3>4. Cookies set by Cloudflare</h3>
+        <p>The application itself sets no cookies. Cloudflare sets:</p>
+        <ul>
+          <li>
+            <code>cf_clearance</code>: a security cookie of the bot protection. It protects the site against automated abuse and remembers that your browser passed a check.
+            Lifetime about one year. Legal basis: Art. 6(1)(f) GDPR and § 25(2) no. 2 TDDDG (strictly necessary to provide the service you requested securely).
+          </li>
+          <li>
+            <code>CF_Authorization</code>: only after you sign in through Cloudflare Zero Trust Access, and only while access protection is enabled. It holds a signed sign-in token and is
+            strictly necessary (Art. 6(1)(f) GDPR, § 25(2) no. 2 TDDDG). Without access protection it does not exist.
+          </li>
+        </ul>
+
+        <h3>5. Cloudflare Web Analytics and error reports</h3>
         <p>
-          Cloudflare adds a small measurement script to the page (<code>static.cloudflareinsights.com</code>, reporting to <code>cloudflareinsights.com</code>).
-          It records page views, load performance and coarse details such as country, browser and operating system. According to Cloudflare it uses
-          no cookies or local storage and does not track visitors across sites. We use it only to understand performance and usage (Art. 6(1)(f) GDPR).
-          You may object at any time (Art. 21 GDPR).
+          <strong>Web Analytics.</strong> Cloudflare measures the site&rsquo;s reach with Cloudflare Web Analytics (script <code>static.cloudflareinsights.com</code>, reporting to
+          <code> cloudflareinsights.com</code>). It produces aggregated statistics on page views, load performance (web vitals) and coarse details such as country, browser and operating
+          system. Cloudflare processes your IP address to count page views. According to Cloudflare, it uses no cookies or local storage and does not track visitors across sites.
+          Legal basis: Art. 6(1)(f) GDPR (understanding performance and usage). You may object at any time (Art. 21 GDPR, section 14).
         </p>
-
-        <h3>5. Access protection (Cloudflare Access)</h3>
         <p>
-          If the site or parts of it are protected by Cloudflare Zero Trust Access, Cloudflare sets a strictly necessary session cookie
-          (<code>CF_Authorization</code>) after sign-in. Without access protection it does not exist.
+          <strong>Network Error Logging (NEL).</strong> If loading the page fails, your browser may send an error report with the requested URL, the error type and your IP address to
+          Cloudflare (<code>a.nel.cloudflare.com</code>). This helps detect outages and connection problems. Legal basis: Art. 6(1)(f) GDPR. The processing agreement described in
+          section 3 applies.
         </p>
 
-        <h3>6. Data from the operator&rsquo;s own server (Cloudflare Tunnel)</h3>
+        <h3>6. Data from my own server (Cloudflare Tunnel)</h3>
         <p>
           Your browser does not fetch positions, ports or vessel details directly. It asks this site&rsquo;s own address (<code>/api/…</code> and <code>/ws/live</code>);
-          a Cloudflare Worker passes only a fixed list of read-only requests on to the operator&rsquo;s self-hosted server, which is reached through a Cloudflare Tunnel.
-          Only a few headers (such as Accept and Origin) are passed on, no cookies and not your IP address. The server receives the visible map area, the MMSI of a
-          vessel you click and your search terms; these may appear in technical server logs and are not linked to you. If set up, the site can also load an older
-          snapshot (<code>latest_snapshot.json</code>) from the operator&rsquo;s Cloudflare R2 storage when the server is down.
+          a Cloudflare Worker passes only a fixed list of read-only requests on to my self-hosted server, which is reached through a Cloudflare Tunnel.
+          Only a few headers are passed on, no cookies and not your IP address. <strong>The server stores no visitor IP addresses or user agents, and access logs are off.</strong> It receives
+          the visible map area, the MMSI of a vessel you click and your search terms, but does not link them to you and does not store them. If the server is down, the site can load an older
+          snapshot (<code>latest_snapshot.json</code>) from a Cloudflare R2 bucket.
         </p>
 
         <h3>7. Map tiles from third parties</h3>
         <p>
-          Your browser loads the map layers <strong>directly</strong> from the providers below, which therefore receive your IP address, browser identifier,
+          Your browser loads the map layers <strong>directly</strong> from OpenFreeMap, GEBCO, OpenSeaMap and EOX, which therefore receive your IP address, user agent,
           referrer and the coordinates of the tiles requested (roughly the area you are viewing). Which providers are contacted depends on your choices
-          (Art. 6(1)(f) GDPR). Some may be located outside the EU/EEA and we do not control their processing; please see their own privacy information.
+          (Art. 6(1)(f) GDPR). Some may be located outside the EU/EEA and I do not control their processing; please see their own privacy information.
         </p>
         <Hosts lang="en" />
         <p>No font services, CDNs, advertising or tracking services are embedded.</p>
 
-        <h3>8. Local storage in your browser</h3>
-        <p>The application stores only on your device and never sends it to us:</p>
+        <h3>8. Access protection</h3>
+        <p>
+          If the site or parts of it are protected by Cloudflare Zero Trust Access, Cloudflare processes the data needed for sign-in (for example email address and IP address) and sets the
+          <code> CF_Authorization</code> cookie (section 4). Legal basis: Art. 6(1)(f) GDPR (protecting the service against unauthorised access).
+        </p>
+
+        <h3>9. Local storage in your browser</h3>
+        <p>The application stores only on your device, never sends it to me, and writes only when you change a setting:</p>
         <Keys lang="en" />
         <p>
           These entries contain no personal data, are read only to restore your settings, and are necessary for the display you asked for (§ 25(2) no. 2 TDDDG).
           Delete them in your browser settings at any time. The application creates no cookies, session storage or IndexedDB data.
         </p>
 
-        <h3>9. Image recognition (&ldquo;Recognize&rdquo;)</h3>
+        <h3>10. Image recognition</h3>
         <p>
-          You pick a photo (JPEG or PNG, up to 10 MiB) on your device; the browser sends it by POST to <code>/api/recognize/image</code>. On the public site the
-          Cloudflare Worker allows only a fixed list of read-only (GET) requests and answers this POST with &ldquo;403 Forbidden&rdquo; without forwarding it to the
-          operator&rsquo;s server. The image is therefore transmitted to Cloudflare as part of the encrypted request (section 3) but is neither stored nor analysed by the operator,
-          and the page reports that recognition is unavailable. Please do not upload images showing people. In a self-hosted installation the backend processes the
-          image in memory only and does not save it.
+          Photo-based vessel recognition is <strong>not offered</strong> on the public site. No images are uploaded or processed there. Requests to the matching interface
+          (<code>/api/recognize</code>) are rejected by the Cloudflare Worker with &ldquo;403 Forbidden&rdquo; and are not forwarded to my server.
         </p>
 
-        <h3>10. Vessel data (AIS)</h3>
+        <h3>11. Vessel data (AIS)</h3>
         <p>
-          The map shows AIS data that ships broadcast openly (name, MMSI, position, course, speed, destination) from the public sources listed under{' '}
-          <a href="/about#sources">About</a>. For leisure craft or small vessels this can relate to a person. We process it under Art. 6(1)(f) GDPR (informing the
-          public about shipping). If you are an owner or otherwise affected and want a correction or removal, write to <ContactEmail />.
+          The map shows AIS data that ships broadcast openly (among others name, MMSI, IMO number, call sign, flag, dimensions, position, course, speed, destination) from public sources.
+          The sources and their licences are listed under <a href="/about#sources">About</a>. Port calls, voyages, distances and tank-to-wheel CO₂ estimates per vessel are derived from the positions.
         </p>
+        <ul>
+          <li><strong>Commercial shipping only:</strong> only commercially operated vessels are processed. Leisure craft, sailing vessels, military vessels and vessels with an AIS Class B transponder are dropped at ingestion and never stored.</li>
+          <li><strong>Retention:</strong> raw positions are kept for 30 days. Port calls, voyages and vessel reference data are kept as long as needed for the service; there is no fixed period, but they are deleted when no longer needed or when a removal request applies.</li>
+          <li><strong>Legal basis:</strong> Art. 6(1)(f) GDPR (informing the public about shipping). A link to a person is only indirect, for example through a vessel&rsquo;s owner or master.</li>
+          <li>
+            <strong>Removal on request:</strong> vessel owners can ask by email to <ContactEmail /> with the subject &ldquo;{removalSubject}&rdquo; and proof of ownership. Listed vessels are blocked
+            at ingestion and purged from all stores monthly.
+          </li>
+        </ul>
 
-        <h3>11. Retention</h3>
-        <p>Cloudflare keeps log and analytics data under its own retention rules. The application creates no visitor profiles. Local settings stay until you delete them.</p>
+        <h3>12. Retention</h3>
+        <p>Cloudflare keeps log and analytics data under its own retention rules. My server creates no visitor profiles and stores no visitor data. Vessel data retention is in section 11. Local settings stay until you delete them.</p>
 
-        <h3>12. Your rights</h3>
+        <h3>13. Recipients</h3>
+        <p>Recipients are Cloudflare as processor (sections 3 to 6 and 8) and the map providers as independent controllers (section 7). Nothing is passed on for advertising.</p>
+
+        <h3>14. Your rights</h3>
         <p>
-          You have the rights of access (Art. 15), rectification (16), erasure (17), restriction (18), portability (20) and objection (21 GDPR); contact <ContactEmail />.
-          You may also complain to a data protection authority, for example the one responsible for your place of residence or the operator&rsquo;s seat. There is no automated
-          decision-making or profiling. We will update this notice if the site&rsquo;s technology changes.
+          You have the rights of access (Art. 15), rectification (16), erasure (17), restriction (18), notification (19), portability (20) and objection (21 GDPR), in particular against processing
+          based on Art. 6(1)(f) GDPR. Contact <ContactEmail />. You may also lodge a complaint with a supervisory authority (Art. 77 GDPR). The one responsible for me is{' '}
+          <a href={authority.href}>{authority.name}</a>, {authority.address}. You can also contact the authority where you live. There is no automated decision-making or profiling.
+          I will update this notice if the site&rsquo;s technology changes.
         </p>
       </div>
     </PageShell>

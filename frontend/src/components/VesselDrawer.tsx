@@ -6,6 +6,7 @@ import { portCallRows } from '../utils/portCalls'
 import { badgeStyle, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
 import ClassGlyph from './ClassGlyph'
+import { PRODUCT_NAME } from '../brand'
 
 const tabs = ['Specs', 'Emissions', 'Port Calls', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
@@ -189,7 +190,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
                   ))}</tbody>
                 </table>
               </div>
-              <p className="muted mt-2 text-xs">Calls within the history Nautigraph has stored, so older calls may be missing.</p>
+              <p className="muted mt-2 text-xs">Calls within the history {PRODUCT_NAME} has stored, so older calls may be missing.</p>
             </>
           ) : <p className="muted">No port calls in the stored history window.</p>
         )}

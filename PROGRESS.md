@@ -85,3 +85,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Fixes: Pages worker returns `new Response(null, { status: 101, webSocket })` (no upstream Set-Cookie), uvicorn `access_log=False`, CORS regex narrowed to `openseawatch.pages.dev` previews and `openseawatch.leosforge.xyz` (the `.env` value overrides the default, so the systemd unit also sets `CORS_ORIGIN_REGEX`), `.wrangler/` and `openseawatch_log.txt` ignored, `osw_*` localStorage keys written only when the user changes a setting.
 - Rebuild: fresh DuckDB from migrations, ports from WPI + 3 UN/LOCODE parts, THETIS-MRV 2025, port calls and voyages filtered from the production copy plus `merged.parquet`; raw `ais_positions` not copied. Old DB moved aside, then deleted after verification. R2: all `ais/` partitions deleted, `reference/*`, `events/*` and `live/latest_snapshot.json` rewritten from the fresh DB.
 - Limitations: Class B in the old data was recognised by Open Waters position reports without a navigation status; vessels with no ship type were dropped (they return when static data arrives). The drift pipeline is still not wired in. No new required `.env` keys (optional `LAKE_RETENTION_DAYS`, `BLOCKLIST_SPOOL_DIR`).
+
+## Legal pages and recognition flag (2026-12-14)
+- Filled `frontend/src/pages/operator.tsx`; rewrote Impressum (no § 18 MStV block, the site is informational) and Datenschutzerklärung (DE binding, EN below); removed the template banner.
+- Product name lives in `frontend/src/brand.ts` (`PRODUCT_NAME`); `index.html` takes it through a Vite plugin.
+- `VITE_RECOGNITION_OFFERED` (default false, always on in dev) hides the Recognize button and modal in production builds.
+- Tests in `frontend/tests/pages.test.mjs`: operator fields, no placeholders, flag, no carbon-agents text. `make test` exit 0.
+- The record of processing activities is kept outside git in `legal-private/`.
