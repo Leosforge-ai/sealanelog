@@ -95,6 +95,16 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
     """,
         [mmsi],
     )
+    port_ids = sorted({row["port_id"] for row in calls})
+    ports = {
+        row["port_id"]: row
+        for row in read_rows(
+            db,
+            "SELECT port_id, name, country_code FROM ports "
+            f"WHERE port_id IN ({','.join('?' * len(port_ids))})",
+            port_ids,
+        )
+    } if port_ids else {}
     anomalies = read_rows(
         db,
         """
@@ -114,7 +124,14 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
         else []
     )
     return (
-        [PortCall(**row).model_dump(mode="json") for row in calls],
+        [
+            {
+                **PortCall(**row).model_dump(mode="json"),
+                "port_name": ports.get(row["port_id"], {}).get("name"),
+                "port_country": ports.get(row["port_id"], {}).get("country_code"),
+            }
+            for row in calls
+        ],
         [VesselAnomaly(**row).model_dump(mode="json") for row in anomalies],
         [VesselEmissionsMRV(**row).model_dump(mode="json") for row in mrv],
     )
