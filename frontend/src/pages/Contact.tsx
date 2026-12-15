@@ -79,7 +79,7 @@ export default function Contact() {
       <h1>{t('Contact')}</h1>
       <p>
         {t('Questions, corrections or reports about the data: write here or directly to')} <ContactEmail />.
-        {' '}{t('Removal requests for a vessel: write “REMOVE MMSI” and the number in the message.')}
+        {' '}{t('To have a vessel removed, write “REMOVE”, its MMSI or IMO number, and since when or for which period you ask.')}
       </p>
       {!SITE_KEY ? (
         <p role="status">{t('The contact form is not available right now. Please write to')} <ContactEmail />.</p>

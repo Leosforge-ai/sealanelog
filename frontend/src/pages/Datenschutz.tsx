@@ -46,7 +46,7 @@ export const authority = {
   href: 'https://www.datenschutz-berlin.de/',
 }
 
-export const removalSubject = 'REMOVE MMSI <number>'
+export const removalSubject = 'REMOVE <MMSI or IMO>'
 
 function DatenschutzDe() {
   return (
@@ -162,7 +162,7 @@ function DatenschutzDe() {
         <li><strong>Speicherdauer:</strong> Rohpositionen werden 30 Tage gespeichert. Hafenanläufe, Reisen und Schiffsstammdaten werden so lange gespeichert, wie es für den Dienst erforderlich ist; es gibt dafür keine feste Frist, sie werden aber gelöscht, wenn sie nicht mehr gebraucht werden oder ein Entfernungsantrag vorliegt.</li>
         <li><strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1 lit. f DSGVO (Information der Öffentlichkeit über den Schiffsverkehr). Ein Personenbezug ist nur mittelbar möglich, etwa über den Eigner oder Kapitän eines Schiffs.</li>
         <li>
-          <strong>Entfernung auf Antrag:</strong> Schiffseigner können per E-Mail an <ContactEmail /> mit dem Betreff „{removalSubject}“ und einem Eigentumsnachweis
+          <strong>Entfernung auf Antrag:</strong> Schiffseigner können per E-Mail an <ContactEmail /> mit dem Betreff „{removalSubject}“, der MMSI- oder IMO-Nummer, dem Zeitraum (ab wann oder von–bis) und einem Eigentumsnachweis
           die Entfernung eines Schiffs verlangen. Das Schiff wird dann bei der Aufnahme gesperrt und in der monatlichen Löschung aus allen Beständen entfernt.
         </li>
       </ul>
@@ -299,7 +299,7 @@ function DatenschutzEn() {
           <li><strong>Retention:</strong> raw positions are kept for 30 days. Port calls, voyages and vessel reference data are kept as long as needed for the service; there is no fixed period, but they are deleted when no longer needed or when a removal request applies.</li>
           <li><strong>Legal basis:</strong> Art. 6(1)(f) GDPR (informing the public about shipping). A link to a person is only indirect, for example through a vessel&rsquo;s owner or master.</li>
           <li>
-            <strong>Removal on request:</strong> vessel owners can ask by email to <ContactEmail /> with the subject &ldquo;{removalSubject}&rdquo; and proof of ownership. Listed vessels are blocked
+            <strong>Removal on request:</strong> vessel owners can ask by email to <ContactEmail /> with the subject &ldquo;{removalSubject}&rdquo;, the MMSI or IMO number, the period (since when, or from and to) and proof of ownership. Listed vessels are blocked
             at ingestion and purged from all stores monthly.
           </li>
         </ul>
