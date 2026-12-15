@@ -2,6 +2,8 @@
 
 ``python -m app.blocklist add --mmsi N --reason TEXT --source TEXT`` and
 ``python -m app.blocklist purge`` (``make block-mmsi`` / ``make purge-blocklist``).
+A justified removal adds ``--mode``, a justification category, ``--imo`` and a period
+(``--since``, ``--until``); see ``app/db/removal.py``.
 DuckDB allows one process, so while the API runs the CLI cannot open the database: it drops a
 request file into ``BLOCKLIST_SPOOL_DIR`` and the service applies it within a minute through the
 single writer. There is deliberately no HTTP endpoint for this.
@@ -19,7 +21,16 @@ import duckdb
 
 from app.config import Settings
 from app.db.lake_flusher import LakeFlusher
-from app.db.writer import BatchWriter
+from app.db.removal import (
+    JUSTIFICATION_CATEGORIES,
+    MODES,
+    apply_removal,
+    prepare_removal,
+    purge_request,
+    validate_removal,
+)
+from app.db.removal import blocklist_rows as removal_blocklist_rows
+from app.db.writer import BatchWriter, removal_windows
 from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
@@ -28,15 +39,29 @@ SYNC_SECONDS = 30
 MIN_MMSI, MAX_MMSI = 100_000_000, 999_999_999
 
 
-def make_entry(mmsi: int, reason: str, source: str, requested_at: datetime | None = None) -> dict:
-    if not MIN_MMSI <= mmsi <= MAX_MMSI:
+def make_entry(
+    mmsi: int | None, reason: str, source: str, requested_at: datetime | None = None,
+    removal: dict | None = None,
+) -> dict:
+    if mmsi is None and not (removal and removal.get("imo")):
+        raise ValueError("A request needs an MMSI or an IMO")
+    if mmsi is not None and not MIN_MMSI <= mmsi <= MAX_MMSI:
         raise ValueError("MMSI must have nine digits")
-    return {
+    entry = {
         "mmsi": mmsi,
         "reason": reason,
         "source": source,
         "requested_at": (requested_at or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None),
     }
+    if removal:  # a justified removal also goes into the register and the Gold handling
+        entry["removal"] = validate_removal(removal)
+    return entry
+
+
+def blocklist_rows(entries: list[dict]) -> list[dict]:
+    """The columns of ``mmsi_blocklist`` only; the removal details go to the register."""
+    return [{key: entry[key] for key in ("mmsi", "reason", "source", "requested_at")}
+            for entry in entries]
 
 
 def _spool_write(settings: Settings, name: str, content: str) -> None:
@@ -49,7 +74,13 @@ def _spool_write(settings: Settings, name: str, content: str) -> None:
 
 def spool_entry(settings: Settings, entry: dict) -> None:
     payload = {**entry, "requested_at": entry["requested_at"].isoformat()}
-    _spool_write(settings, f"{entry['mmsi']}-{uuid.uuid4().hex}.json", json.dumps(payload))
+    if "removal" in payload:
+        payload["removal"] = {
+            key: value.isoformat() if isinstance(value, datetime) else value
+            for key, value in payload["removal"].items()
+        }
+    name = entry["mmsi"] or f"imo{entry['removal']['imo']}"
+    _spool_write(settings, f"{name}-{uuid.uuid4().hex}.json", json.dumps(payload))
 
 
 def spool_purge(settings: Settings) -> None:
@@ -72,8 +103,10 @@ def drain_spool(settings: Settings) -> tuple[list[dict], bool]:
                 raw = json.loads(path.read_text())
                 entries.append(
                     make_entry(
-                        int(raw["mmsi"]), raw.get("reason") or "", raw.get("source") or "",
+                        int(raw["mmsi"]) if raw.get("mmsi") else None,
+                        raw.get("reason") or "", raw.get("source") or "",
                         datetime.fromisoformat(raw["requested_at"]).replace(tzinfo=UTC),
+                        raw.get("removal"),
                     )
                 )
         except (OSError, ValueError, KeyError, TypeError):
@@ -87,7 +120,20 @@ def run_purge(writer: BatchWriter, settings: Settings, *, lake: bool = True) -> 
     blocked = writer.blocklisted()
     result = {"blocklisted": len(blocked), "deleted": writer.purge_blocklist()}
     if lake and blocked:
-        result["lake_partitions_rewritten"] = LakeFlusher(writer, settings).purge_mmsis(blocked)
+        windows = writer.serialized(lambda db: removal_windows(db, blocked)) or None
+        result["lake_partitions_rewritten"] = LakeFlusher(writer, settings).purge_mmsis(
+            blocked, windows
+        )
+    return result
+
+
+def purge_removal(writer: BatchWriter, settings: Settings, prep: dict) -> dict:
+    """Purge one granted request inside its period: database rows and raw lake partitions."""
+    window = (prep["since"], prep["until"])
+    result = {"deleted": writer.serialized(lambda db: purge_request(db, prep))}
+    result["lake_partitions_rewritten"] = LakeFlusher(writer, settings).purge_mmsis(
+        prep["mmsis"], {mmsi: [window] for mmsi in prep["mmsis"]}
+    )
     return result
 
 
@@ -97,14 +143,32 @@ async def sync(store: LiveStore, settings: Settings, stop: asyncio.Event) -> Non
     while not stop.is_set():
         try:
             entries, purge = await asyncio.to_thread(drain_spool, settings)
-            if entries:
-                await asyncio.to_thread(writer.add_blocklist, entries)
-            if entries or purge:
+            plain = [entry for entry in entries if "removal" not in entry]
+            preps = []
+            for entry in entries:
+                if "removal" in entry:
+                    prep = await asyncio.to_thread(
+                        writer.serialized, lambda db, e=entry: prepare_removal(db, e)
+                    )
+                    preps.append((entry, prep))
+            rows = blocklist_rows(plain) + [
+                row for entry, prep in preps for row in removal_blocklist_rows(entry, prep)
+            ]
+            if rows:
+                await asyncio.to_thread(writer.add_blocklist, rows)
+            if rows or purge:
                 store.apply_blocklist(await asyncio.to_thread(writer.blocklisted))
                 result = await asyncio.to_thread(
-                    run_purge, writer, settings, lake=purge,
+                    run_purge, writer, settings, lake=purge or bool(rows),
                 )
                 logger.warning("Blocklist applied: %s", result)
+            for entry, prep in preps:
+                purged = await asyncio.to_thread(purge_removal, writer, settings, prep)
+                done = await asyncio.to_thread(
+                    writer.serialized,
+                    lambda db, p=prep: apply_removal(db, settings.lake_base_uri, p),
+                )
+                logger.warning("Removal request recorded: %s %s", done, purged)
         except (duckdb.Error, OSError):
             logger.exception("Blocklist sync failed")
         try:
@@ -113,16 +177,50 @@ async def sync(store: LiveStore, settings: Settings, stop: asyncio.Event) -> Non
             pass
 
 
+def _when(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    moment = datetime.fromisoformat(value)
+    return moment.astimezone(UTC).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def _removal(args) -> dict | None:
+    if not args.mode:
+        if args.imo or args.since or args.until:
+            raise ValueError("--imo, --since and --until need --mode (a justified removal)")
+        return None
+    if not args.justification_category:
+        raise ValueError("--justification-category is required with --mode")
+    return {
+        "mode": args.mode, "justification_category": args.justification_category,
+        "justification_text": args.justification, "verification_method": args.verification,
+        "requester_contact": args.requester_contact, "imo": args.imo,
+        "since": _when(args.since), "until": _when(args.until),
+    }
+
+
 def _add(settings: Settings, args) -> str:
-    entry = make_entry(args.mmsi, args.reason, args.source)
+    if args.mmsi is None and not args.imo:
+        raise ValueError("Give --mmsi or --imo")
+    entry = make_entry(args.mmsi, args.reason, args.source, removal=_removal(args))
     try:
         writer = BatchWriter.open(settings)
     except duckdb.IOException:
         spool_entry(settings, entry)
         return "The API service holds the database; request queued, applies within a minute."
     try:
-        writer.add_blocklist([entry])
-        return f"Blocked. Rows deleted: {writer.purge_blocklist()}"
+        if "removal" not in entry:
+            writer.add_blocklist(blocklist_rows([entry]))
+            return f"Blocked. Rows deleted: {writer.purge_blocklist()}"
+        prep = writer.serialized(lambda db: prepare_removal(db, entry))
+        rows = removal_blocklist_rows(entry, prep)
+        if rows:
+            writer.add_blocklist(rows)
+        purged = purge_removal(writer, settings, prep)
+        done = writer.serialized(lambda db: apply_removal(db, settings.lake_base_uri, prep))
+        covered = "until further notice" if rows else "period closed, no ingestion block"
+        return (f"Removal recorded ({covered}): {json.dumps(done, default=str)} "
+                f"Rows deleted: {purged['deleted']}")
     finally:
         writer.db.close()
 
@@ -143,9 +241,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="block an MMSI and purge its stored data")
-    add.add_argument("--mmsi", type=int, required=True)
+    add.add_argument("--mmsi", type=int, help="nine digits; give this or --imo")
     add.add_argument("--reason", required=True)
     add.add_argument("--source", default="operator")
+    add.add_argument("--mode", choices=MODES, help="justified removal: record it and handle Gold")
+    add.add_argument("--justification-category", choices=JUSTIFICATION_CATEGORIES)
+    add.add_argument("--justification", help="free text; cleared after three years")
+    add.add_argument("--verification", help="how ownership was verified, no document copies")
+    add.add_argument("--requester-contact", help="cleared after three years")
+    add.add_argument("--imo", type=int, help="IMO number of the vessel; give this or --mmsi")
+    add.add_argument("--since", help="UTC date or time the request starts; default: from the start")
+    add.add_argument("--until", help="UTC date or time it ends; default: ongoing")
     commands.add_parser("purge", help="delete stored rows of all blocklisted MMSIs")
     args = parser.parse_args()
     try:

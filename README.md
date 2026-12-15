@@ -38,7 +38,7 @@ Bronze, Silver and Gold:
 - **Silver** is the cleaned track (drift removed, berth jitter collapsed), kept 90 days (`SILVER_RETENTION_DAYS`).
 - **Gold** is a small star made of views over the event tables: `fact_port_call`, `fact_stay`, `fact_voyage` with `dim_vessel`, `dim_port` and `dim_source`. It has no fixed end. `dim_vessel` leaves out owner names, and `dim_source` carries each source's licence flag so rows that are not cleared for commercial use can be filtered later.
 - A removal request deletes the vessel from every layer.
-- The planned Gold design (versioned vessel dimension, weekly dated snapshots) is in the [diagram](docs/diagrams/gold-star.png) and the runbook.
+- Gold keeps a versioned vessel dimension and immutable event facts, written weekly as dated Parquet snapshots; see the [diagram](docs/diagrams/gold-star.png) and the runbook. A removal request is recorded in a register and handled as a tombstone (identity emptied, index kept) or a delete.
 - The Silver and Gold job (`SILVER_GOLD_ENABLED`) is built and tested but **off in production** until the privacy notice describes it; see [docs/SILVER_GOLD_RUNBOOK.md](docs/SILVER_GOLD_RUNBOOK.md).
 
 ## How it is built with AI agents

@@ -134,3 +134,16 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - The removal purge now also deletes from Silver and Gold when those tables exist; `dim_vessel` omits `owner_name` (no code fills it anyway); `dim_source` carries `commercial_safe`.
 - Tests: `backend/tests/test_gold.py` (purge with and without Silver/Gold tables, 90-day prune that keeps Gold, view content without owner names, empty-buffer and normal job runs). `make test` exit 0, 256 backend tests.
 - Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` has the checklist and the notice text. Known gap: Gold lives only in the local DuckDB file until a lake export is added.
+
+## Gold history, snapshots, prune guard and removal register (2026-12-15, branch `feature/gold-history-snapshots`)
+
+- Built: `vessel_history` and the versioned `dim_vessel` view; fact tables (closed events, no MMSI/IMO, hashed ids); weekly dated Parquet snapshots with the `gold_snapshot` manifest; Silver prune guard (nothing deleted without a recorded snapshot); `removal_requests` register with tombstone and delete modes, snapshot rewriting and the `app.blocklist add --mode ...` flags (also through the spool); requester-data retention function (3 years, not scheduled). Setting `GOLD_SNAPSHOT_INTERVAL_DAYS` (7). No existing table or column changed; all new objects are created by `ensure_gold_schema`.
+- Verified: `backend/tests/test_gold.py` (isolated in-memory and temporary databases and lake paths), ruff clean, `make test` exit 0.
+- Not enabled: `SILVER_GOLD_ENABLED` stays false; privacy notice and About page unchanged. R2 snapshot writing is untested against a real bucket. See `docs/SILVER_GOLD_RUNBOOK.md` for the limits.
+
+## Gold review decisions: uniform keys, stubs, scoped removals (2026-12-15)
+
+- Owner decisions applied to PR #2: every dimension and fact has one kind of hashed surrogate key (`vessel_key`, `port_key`, `source_key`, `port_call_key`, `stay_key`, `voyage_key`); a tombstone keeps flag, type and size; no invented 1900 start (first seen, with `vessel_match` on every fact); stub versions instead of empty keys; weekly static-data backfill from Digitraffic's open vessels endpoint (no scraping); removal requests with MMSI and/or IMO and a period.
+- Code: `app/db/gold.py`, `app/db/removal.py`, `app/blocklist.py`, `purge_mmsis(..., windows)` and `removal_windows` in `app/db/writer.py`, `LakeFlusher.purge_mmsis(..., windows)`, `app/ingestion/vessel_backfill.py`, new settings `ENRICH_BACKFILL_*`; new tables `removal_requests` (period and resolved MMSIs added), `enrichment_attempts`, `vessel_history` (hashed key, size columns, `is_stub`). No existing table or column changed. The tables of this branch were never deployed, so their first shape was replaced.
+- Tests: `backend/tests/test_gold.py` (49 tests; temporary databases and lake folders, `.env` never read, the HTTP client mocked). `make test` exit 0, 297 backend tests.
+- Not enabled: `SILVER_GOLD_ENABLED` stays false; the privacy notice, About page and Contact page are not changed by this branch. Decisions the owner must confirm are listed in the pull request.

@@ -2,69 +2,78 @@ erDiagram
   dim_vessel ||--o{ fact_port_call : "vessel_key"
   dim_vessel ||--o{ fact_stay : "vessel_key"
   dim_vessel ||--o{ fact_voyage : "vessel_key"
-  dim_port ||--o{ fact_port_call : "port_id"
-  dim_port ||--o{ fact_stay : "port_id"
+  dim_port ||--o{ fact_port_call : "port_key"
+  dim_port ||--o{ fact_stay : "port_key"
   dim_port ||--o{ fact_voyage : "origin and dest"
-  dim_source ||--o{ fact_port_call : "backfill_source"
-  vessel_history ||--o{ dim_vessel : "builds versions"
+  dim_source ||--o{ fact_port_call : "source_key"
+  vessel_history ||--o{ dim_vessel : "is the version log"
+  removal_requests ||--o{ vessel_history : "redaction_id"
+  enrichment_attempts }o--o{ vessel_history : "fills stubs by MMSI"
 
   dim_vessel {
-    bigint vessel_key PK "one per version"
-    bigint imo "stable identity when known"
-    bigint mmsi "can change with the flag"
-    string name
-    string callsign
-    string flag_iso2
-    string vessel_category
-    string glec_vessel_class
-    timestamp valid_from
+    string vessel_key PK "16 hex, hash"
+    bigint imo "empty after a removal"
+    bigint mmsi "empty after a removal"
+    string name "empty after a removal"
+    string callsign "empty after a removal"
+    string flag_iso2 "kept"
+    string vessel_category "kept"
+    string glec_vessel_class "kept"
+    double length_m "kept"
+    double beam_m "kept"
+    int gross_tonnage "kept"
+    double draught_m "kept"
+    boolean is_stub "MMSI only"
+    timestamp valid_from "first seen"
     timestamp valid_to "NULL while current"
     boolean is_current
+    string redaction_id
   }
   vessel_history {
-    bigint imo
-    bigint mmsi
-    string name
-    string flag_iso2
-    string callsign
-    string vessel_category
+    string vessel_key PK
+    string identity_key "imo or mmsi"
+    boolean is_stub
     timestamp observed_at "append only, on change"
+    string redaction_id
   }
   dim_port {
-    string port_id PK
+    string port_key PK "16 hex, hash"
+    string port_id "natural id"
     string unlocode
     string name
     string country_code
-    double latitude
-    double longitude
   }
   dim_source {
-    string source PK
+    string source_key PK "16 hex, hash"
+    string source "natural name"
     boolean commercial_safe
   }
   fact_port_call {
-    string call_id PK
-    bigint vessel_key FK
-    string port_id FK
+    string port_call_key PK "16 hex, hash"
+    string vessel_key FK
+    string vessel_match "exact, earliest_known, stub"
+    string port_key FK
+    string source_key FK
     timestamp arrival_ts
     timestamp departure_ts
     double dwell_hours
     string detection_source
-    string backfill_source FK
   }
   fact_stay {
-    string stay_id PK
-    bigint vessel_key FK
-    string port_id FK
+    string stay_key PK "16 hex, hash"
+    string vessel_key FK
+    string vessel_match
+    string port_key FK
     timestamp entered_at
     timestamp departed_at
     string stay_type
   }
   fact_voyage {
-    string voyage_id PK
-    bigint vessel_key FK
-    string origin_port_id FK
-    string dest_port_id FK
+    string voyage_key PK "16 hex, hash"
+    string vessel_key FK
+    string vessel_match
+    string origin_port_key FK
+    string dest_port_key FK
     timestamp departure_ts
     timestamp arrival_ts
     double actual_sailed_nm
@@ -77,4 +86,20 @@ erDiagram
     timestamp built_at
     timestamp data_through
     string row_counts
+  }
+  removal_requests {
+    string request_id PK
+    bigint mmsi "as given, or empty"
+    bigint imo "as given or resolved"
+    string resolved_mmsis
+    timestamp period_start "empty = from the beginning"
+    timestamp period_end "empty = ongoing"
+    string decision
+    string justification_category
+  }
+  enrichment_attempts {
+    bigint mmsi PK
+    string source PK
+    timestamp attempted_at
+    string outcome
   }
