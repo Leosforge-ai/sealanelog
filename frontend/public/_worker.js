@@ -13,7 +13,7 @@ const emailPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 
 const jsonReply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
-// Contact form: Turnstile check, then one email through the Cloudflare Email Service REST API.
+// Contact form (upstream failures use 424/408, not 5xx: the edge swaps worker 5xx replies for its own error page): Turnstile check, then one email through the Cloudflare Email Service REST API.
 // Nothing is stored or logged here; the message only travels to the operator's mailbox.
 async function handleContact(request, env) {
   if (request.method !== 'POST') return jsonReply({ error: 'Method not allowed' }, 405)
@@ -69,11 +69,11 @@ async function handleContact(request, env) {
     if (!send.ok) {
       // Only the numeric Cloudflare error code is returned, so a failure can be traced without exposing details.
       const code = (await send.json().catch(() => null))?.errors?.[0]?.code
-      return jsonReply({ error: 'Message could not be sent', stage, upstream: send.status, code }, 502)
+      return jsonReply({ error: 'Message could not be sent', stage, upstream: send.status, code }, 424)
     }
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError'
-    return jsonReply({ error: 'Message could not be sent', stage, kind: error?.name, timeout: timedOut }, timedOut ? 504 : 502)
+    return jsonReply({ error: 'Message could not be sent', stage, kind: error?.name, timeout: timedOut }, timedOut ? 408 : 424)
   }
   return jsonReply({ ok: true }, 200)
 }

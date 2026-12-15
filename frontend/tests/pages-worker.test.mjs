@@ -178,10 +178,10 @@ test('the contact form rejects bad requests without sending anything', async t =
   assert.equal(upstream.mock.callCount(), 1)
 })
 
-test('the contact form reports a failing email service as a 502', async t => {
+test('the contact form reports a failing email service as a 424, not a 5xx the edge would replace', async t => {
   t.mock.method(globalThis, 'fetch', async url => String(url).includes('siteverify')
     ? Response.json({ success: true, hostname: 'map.example' }) : Response.json({ success: false }, { status: 403 }))
-  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 502)
+  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 424)
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('network') })
-  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 502)
+  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 424)
 })
