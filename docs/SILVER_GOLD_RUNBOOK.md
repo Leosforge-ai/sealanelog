@@ -19,6 +19,14 @@ Diagram: `docs/diagrams/gold-star.png` (source `gold-star.mmd`).
 - **Silver prune guard.** Silver positions are deleted only if they are older than 90 days **and** a successful Gold snapshot already covers them (same idea as the Bronze rule: no deletion before the export is recorded).
 - **Removal requests (when justified).** The purge also rewrites the affected snapshot files without that vessel, like it already does for raw lake partitions.
 
+## Decisions added later the same day
+
+- **Owner (companies only).** Companies such as Maersk or MSC may be tracked, natural persons may not. No current source provides owners: the 2025 THETIS-MRV public report has no owner or company column (its names are the verifiers). Owners stay empty until a licensed source is chosen. When one is added: store `owner_company` only when the name carries a legal-form marker (A/S, AG, GmbH, Ltd, SA, Pte, Inc and similar) and is not a sole-trader form (e.K., Einzelunternehmen); ambiguous names are left empty and listed for review. Changes go through `vessel_history` like any other attribute.
+- **History starts when recording starts.** Bought historical data can later be loaded with back-dated `valid_from`, its own `dim_source` row and its own licence limits.
+- **Gold changes only when legally required, and the index stays.** The default is a tombstone: identifying columns (MMSI, IMO, name, call sign, owner) are nulled, the keys (`vessel_key`, `call_id`, `voyage_id`, `stay_id`), the timing and the port stay, and a `redaction_id` points at the register. A tombstoned event is pseudonymised, not proven anonymous (time, port and distance could be matched against public AIS). A full row deletion is used when the request or the law calls for it. Bronze and Silver positions of the vessel are always deleted.
+- **Silver prune.** Yes, with the snapshot guard described above.
+- **Removal register.** A new append-only table `removal_requests` (request id, MMSI and IMO, received and decided dates, decision, justification category, how ownership was verified, redaction run). `mmsi_blocklist` keeps enforcing. Keep indefinitely: the blocked MMSI/IMO, the dates, the decision and the reason category, because dropping them would let the vessel come back in. Keep for a limited time only (suggestion: three years, the German regular limitation period): the requester's name and contact data and the free-text justification. Do not keep copies of proof-of-ownership documents; record only "verified". Describe the register in the privacy notice. Confirm the retention period with the data protection authority if in doubt; this is not legal advice.
+
 ## What exists today
 
 - The cleaning job (`app/db/drift_pipeline.py`) and the Gold views (`app/db/gold.py`) are built and tested, **off by default**. Production has no Silver or Gold tables yet.
