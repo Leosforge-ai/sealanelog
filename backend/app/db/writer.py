@@ -232,30 +232,113 @@ def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -
     return deleted
 
 
-def purge_mmsis(db: duckdb.DuckDBPyConnection, mmsis: list[int]) -> dict[str, int]:
-    """Delete every stored row of these vessels. A privacy removal, not retention pruning.
+# Table and the time column a removal period is compared with. None: the row describes the
+# vessel as it is now, so it goes only when the period covers the present.
+PURGE_TIME = (
+    ("port_call_provenance", None),
+    ("port_calls", "arrival_ts"),
+    ("voyages", "departure_ts"),
+    ("vessel_anomalies", "detected_ts"),
+    ("vessel_latest_state", None),
+    ("vessels", None),
+    ("ais_positions", "ts"),
+)
+SILVER_GOLD_TIME = (
+    ("silver_ais_positions", "ts"),
+    ("silver_stay_state", "as_of"),
+    ("gold_stationary_stays", "entered_at"),
+)
 
-    Runs inside the caller's single-writer context. Returns rows deleted per table.
+Window = tuple[datetime | None, datetime | None]
+
+
+def _in_window(alias: str, column: str | None) -> str:
+    """SQL: row ``alias`` of a purge is inside a window of ``purge_windows``."""
+    if column is None:
+        return "(w.w_end IS NULL OR w.w_end > $now)"
+    return (
+        f"(w.w_start IS NULL OR {alias}.{column} >= w.w_start) "
+        f"AND (w.w_end IS NULL OR {alias}.{column} < w.w_end)"
+    )
+
+
+def purge_mmsis(
+    db: duckdb.DuckDBPyConnection, mmsis: list[int],
+    windows: dict[int, list[Window]] | None = None, now: datetime | None = None,
+) -> dict[str, int]:
+    """Delete stored rows of these vessels. A privacy removal, not retention pruning.
+
+    Without ``windows`` every row goes. With them, an MMSI's rows go only inside its periods
+    ``(since, until)`` (None = unbounded); rows that describe the vessel as it is now (the vessel
+    and its latest state) go only when a period covers the present. Runs inside the caller's
+    single-writer context. Returns rows deleted per table.
     """
     deleted = {}
     if not mmsis:
         return deleted
+    now = now or datetime.now(UTC).replace(tzinfo=None)
     db.begin()
     try:
-        for statement in PURGE_STATEMENTS:
-            table = statement.split("FROM ")[1].split(" ")[0]
-            deleted[table] = db.execute(statement, [mmsis]).fetchone()[0]
-        for table in SILVER_GOLD_TABLES:
-            if table_exists(db, table):
+        if windows is None:
+            for statement in PURGE_STATEMENTS:
+                table = statement.split("FROM ")[1].split(" ")[0]
+                deleted[table] = db.execute(statement, [mmsis]).fetchone()[0]
+            for table in SILVER_GOLD_TABLES:
+                if table_exists(db, table):
+                    deleted[table] = db.execute(
+                        f"DELETE FROM {table} WHERE mmsi IN (SELECT unnest(?))", [mmsis]
+                    ).fetchone()[0]
+        else:
+            db.execute(
+                "CREATE OR REPLACE TEMP TABLE purge_windows "
+                "(mmsi BIGINT, w_start TIMESTAMP, w_end TIMESTAMP)"
+            )
+            rows = [(mmsi, *window) for mmsi in mmsis
+                    for window in windows.get(mmsi) or [(None, None)]]
+            db.executemany("INSERT INTO purge_windows VALUES (?, ?, ?)", rows)
+            for table, column in (*PURGE_TIME, *SILVER_GOLD_TIME):
+                if not table_exists(db, table):
+                    continue
+                if table == "port_call_provenance":
+                    condition = (
+                        "call_id IN (SELECT t.call_id FROM port_calls t JOIN purge_windows w "
+                        f"ON w.mmsi = t.mmsi WHERE {_in_window('t', 'arrival_ts')})"
+                    )
+                    sql = f"DELETE FROM {table} WHERE {condition}"
+                else:
+                    sql = (
+                        f"DELETE FROM {table} t WHERE EXISTS (SELECT 1 FROM purge_windows w "
+                        f"WHERE w.mmsi = t.mmsi AND {_in_window('t', column)})"
+                    )
                 deleted[table] = db.execute(
-                    f"DELETE FROM {table} WHERE mmsi IN (SELECT unnest(?))", [mmsis]
+                    sql, {"now": now} if "$now" in sql else None
                 ).fetchone()[0]
+            db.execute("DROP TABLE purge_windows")
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.commit()
     except Exception:
         db.rollback()
         raise
     return deleted
+
+
+def removal_windows(
+    db: duckdb.DuckDBPyConnection, mmsis: list[int]
+) -> dict[int, list[Window]] | None:
+    """The periods granted removal requests cover, per MMSI; None when there is no register.
+
+    An MMSI that is blocklisted without a request in the register is removed without limit.
+    """
+    if not table_exists(db, "removal_requests"):
+        return None
+    windows: dict[int, list[Window]] = {}
+    for resolved, start, end in db.execute(
+        "SELECT resolved_mmsis, period_start, period_end FROM removal_requests "
+        "WHERE decision LIKE 'granted%'"
+    ).fetchall():
+        for mmsi in (int(part) for part in resolved.split(",") if part):
+            windows.setdefault(mmsi, []).append((start, end))
+    return {mmsi: windows[mmsi] for mmsi in mmsis if mmsi in windows}
 
 
 BACKFILL_NO_OVERLAP = """
@@ -449,7 +532,11 @@ class BatchWriter:
 
     def purge_blocklist(self) -> dict[str, int]:
         """Delete stored rows of every blocklisted MMSI from all tables."""
-        return self.serialized(lambda db: purge_mmsis(db, self.blocklisted()))
+        def purge(db):
+            blocked = self.blocklisted()
+            return purge_mmsis(db, blocked, removal_windows(db, blocked) or None)
+
+        return self.serialized(purge)
 
     async def _flush(self) -> None:
         if not any(self._pending.values()) and not self._purge:

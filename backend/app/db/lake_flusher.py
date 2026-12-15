@@ -155,32 +155,50 @@ class LakeFlusher:
             self.delete_partitions(stale)
         return len(stale)
 
-    def purge_mmsis(self, mmsis: list[int]) -> int:
-        """Rewrite raw position partitions that contain these MMSIs without them."""
+    def purge_mmsis(self, mmsis: list[int], windows: dict | None = None) -> int:
+        """Rewrite raw position partitions that contain these MMSIs without them.
+
+        ``windows`` limits it to periods ``{mmsi: [(since, until), ...]}`` (None = unbounded);
+        without it every row of these vessels goes.
+        """
         rewritten = 0
+        rows = [(mmsi, *window) for mmsi in mmsis
+                for window in (windows or {}).get(mmsi) or [(None, None)]]
         for key, _ in self.partitions():
             uri = f"{self.base}/{key}"
 
             def rewrite(db, uri=uri):
-                hit = db.execute(
-                    "SELECT 1 FROM read_parquet(?) WHERE mmsi IN (SELECT unnest(?)) LIMIT 1",
-                    [uri, mmsis],
-                ).fetchone()
-                if not hit:
-                    return False
                 db.execute(
-                    "CREATE OR REPLACE TEMP TABLE purge_rows AS SELECT * FROM read_parquet(?) "
-                    "WHERE mmsi NOT IN (SELECT unnest(?))",
-                    [uri, mmsis],
+                    "CREATE OR REPLACE TEMP TABLE lake_purge_windows "
+                    "(mmsi BIGINT, w_start TIMESTAMP, w_end TIMESTAMP)"
+                )
+                db.executemany("INSERT INTO lake_purge_windows VALUES (?, ?, ?)", rows)
+                gone = (
+                    "EXISTS (SELECT 1 FROM lake_purge_windows w WHERE w.mmsi = r.mmsi "
+                    "AND (w.w_start IS NULL OR r.ts >= w.w_start) "
+                    "AND (w.w_end IS NULL OR r.ts < w.w_end))"
                 )
                 try:
-                    _copy(
-                        db, uri,
-                        "SELECT * FROM purge_rows ORDER BY mmsi, ts, source", [],
+                    hit = db.execute(
+                        f"SELECT 1 FROM read_parquet(?) r WHERE {gone} LIMIT 1", [uri]
+                    ).fetchone()
+                    if not hit:
+                        return False
+                    db.execute(
+                        "CREATE OR REPLACE TEMP TABLE purge_rows AS "
+                        f"SELECT * FROM read_parquet(?) r WHERE NOT {gone}",
+                        [uri],
                     )
+                    try:
+                        _copy(
+                            db, uri,
+                            "SELECT * FROM purge_rows ORDER BY mmsi, ts, source", [],
+                        )
+                    finally:
+                        db.execute("DROP TABLE IF EXISTS purge_rows")
+                    return True
                 finally:
-                    db.execute("DROP TABLE IF EXISTS purge_rows")
-                return True
+                    db.execute("DROP TABLE IF EXISTS lake_purge_windows")
 
             try:
                 rewritten += self.writer.serialized(rewrite)

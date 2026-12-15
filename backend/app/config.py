@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     silver_retention_days: int = Field(default=90, gt=0)  # Silver positions; Gold has no fixed end
     gold_snapshot_interval_days: int = Field(default=7, gt=0)
     silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
+    # Weekly static-data backfill by MMSI (open API only); runs with Silver/Gold when enabled.
+    enrich_backfill_interval_days: int = Field(default=7, gt=0)
+    enrich_backfill_batch: int = Field(default=200, gt=0)
+    enrich_backfill_delay_s: float = Field(default=1.0, ge=0, allow_inf_nan=False)
+    enrich_backfill_retry_days: int = Field(default=28, gt=0)
     blocklist_spool_dir: Path = Path("data/blocklist_spool")
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
     snapshot_interval_min: float = Field(default=5, gt=0, allow_inf_nan=False)
