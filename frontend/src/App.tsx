@@ -5,7 +5,7 @@ import BottomSheet from './components/BottomSheet'
 import MaritimeMap from './components/MaritimeMap'
 import LegalLinks from './components/LegalLinks'
 import LayerControls, {
-  CategoryLegend, LegendList, MapSettings, MobileToolbar, ZoomButtons, type MobilePanel,
+  CategoryLegend, DocsLink, LegendList, MapSettings, MobileToolbar, ZoomButtons, type MobilePanel,
 } from './components/LayerControls'
 import ReplayBar from './components/ReplayBar'
 import RecognitionModal from './components/RecognitionModal'
@@ -222,7 +222,7 @@ export default function App() {
           track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
           basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors}
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
-      <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(28rem,calc(100vw-1.5rem))] ${
+      <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
         <h1 className="flex-none text-sm font-bold tracking-tight text-white">
           <a href="/about" title={`About ${PRODUCT_NAME}`}
@@ -236,6 +236,7 @@ export default function App() {
           setTarget({ latitude: hit.latitude, longitude: hit.longitude })
         }} />
         {statusPill}
+        <DocsLink />
       </header>
       {/* Details follow the header in tab order so keyboard users reach them straight after search. */}
       {isMobile ? (

@@ -126,11 +126,15 @@ button { touch-action: manipulation; }
 /* Static pages (About, Impressum, Datenschutz): the app shell locks scrolling, so the page scrolls itself. */
 .page { height: 100%; overflow-y: auto; background: #071526; scroll-padding-top: 4rem; }
 .page-bar { position: sticky; top: 0; z-index: 5; background: var(--glass); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-.doc { max-width: 46rem; margin: 0 auto; padding: 1.5rem max(1rem, var(--sar)) 3rem max(1rem, var(--sal)); font-size: 15px; line-height: 1.65; }
+.doc { max-width: 50rem; margin: 0 auto; padding: 1.5rem max(1rem, var(--sar)) 3rem max(1rem, var(--sal)); font-size: 15px; line-height: 1.65; }
 .doc h1 { font-size: 1.9rem; font-weight: 700; line-height: 1.2; color: #fff; margin-bottom: .5rem; }
 .doc h2 { font-size: 1.25rem; font-weight: 700; color: #fff; margin: 2.2rem 0 .6rem; }
 .doc h3 { font-size: 1.02rem; font-weight: 600; color: #f1f5f9; margin: 1.4rem 0 .3rem; }
 .doc p, .doc ul, .doc ol, .doc table, .doc dl { margin: .7rem 0; }
+/* Running text stays at a readable measure; tables keep the full width. */
+.doc p, .doc ul, .doc ol, .doc dl, .doc .toc { max-width: 68ch; }
+.doc p { text-wrap: pretty; }
+.doc h1, .doc h2, .doc h3 { text-wrap: balance; }
 .doc ul { list-style: disc; padding-left: 1.3rem; }
 .doc li { margin: .25rem 0; }
 .doc a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }

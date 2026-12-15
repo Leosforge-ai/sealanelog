@@ -178,3 +178,9 @@ test('the contact page offers the email fallback and the privacy link without th
   assert.match(page, /not available right now/)
   assert.doesNotMatch(page, /challenges\.cloudflare\.com/)
 })
+
+test('every page header offers a visible Docs link to the About page', () => {
+  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) {
+    assert.match(html(Page), /<a href="\/about"[^>]*>\s*Docs\s*<\/a>/)
+  }
+})

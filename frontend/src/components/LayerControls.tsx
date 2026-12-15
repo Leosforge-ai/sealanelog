@@ -202,12 +202,13 @@ const toolbarIcons: Record<string, ReactNode> = {
   legend: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>,
   layers: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>,
   recognize: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z" /><circle cx="12" cy="13" r="3.5" /></svg>,
+  docs: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 1 2-2h13" /><path d="M9 8h6" /></svg>,
   replay: <svg aria-hidden="true" viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>,
 }
 
 export type MobilePanel = 'legend' | 'layers' | null
 
-/** Phone toolbar: legend, layers, recognize and replay collapsed into one thumb-reach row. */
+/** Phone toolbar: legend, layers, docs, recognize and replay collapsed into one thumb-reach row. */
 export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: {
   panel: MobilePanel
   onPanel: (panel: MobilePanel) => void
@@ -226,11 +227,22 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
       </button>
       <button type="button" className={`${item} ${panel === 'layers' ? on : ''}`} aria-expanded={panel === 'layers'}
         onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}Layers</button>
+      <a href="/about" className={item}>{toolbarIcons.docs}Docs</a>
       {onRecognize && <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}Recognize</button>}
       {replay.available && (
         <button type="button" className={`${item} ${replay.open || replay.active ? on : ''}`} aria-pressed={replay.open}
           onClick={replay.toggle}>{toolbarIcons.replay}Replay</button>
       )}
     </nav>
+  )
+}
+
+/** Visible way into the documentation (the About page) from the desktop map header. */
+export function DocsLink() {
+  return (
+    <a href="/about" title="Documentation: sources, coverage and limits"
+      className="hidden flex-none items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10 md:inline-flex">
+      {toolbarIcons.docs}Docs
+    </a>
   )
 }
