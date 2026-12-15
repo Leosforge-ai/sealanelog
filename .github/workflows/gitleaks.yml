@@ -19,9 +19,15 @@ jobs:
   gitleaks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # actions/checkout cannot fetch this SHA-256 repository (it talks SHA-1), so fetch with git directly.
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" fetch --quiet origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
       # The CLI is used directly: the gitleaks-action needs a paid licence for organisation repositories.
       - name: Install gitleaks
         run: |
