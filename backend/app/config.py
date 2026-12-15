@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     lake_retention_days: int = Field(default=30, gt=0)  # raw ais_positions partitions in the lake
+    # Silver and Gold stay off until the owner enables them (docs/SILVER_GOLD_RUNBOOK.md).
+    silver_gold_enabled: bool = False
+    silver_retention_days: int = Field(default=90, gt=0)  # Silver positions; Gold has no fixed end
+    silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
     blocklist_spool_dir: Path = Path("data/blocklist_spool")
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
     snapshot_interval_min: float = Field(default=5, gt=0, allow_inf_nan=False)

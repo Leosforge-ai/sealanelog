@@ -126,3 +126,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Removed the weekly gitleaks schedule (scheduled workflows on public repos are switched off after 60 days of inactivity); push and pull request triggers remain.
 - Public `/api/health` through the worker now returns only `status` and `live_vessel_count`; the full report stays on the API itself.
 - Finding: production has no Silver or Gold tables yet; the retention and removal-purge code do not cover them, so extend both and the privacy notice before the cleaning pipeline is run in production.
+
+## Silver 90 days and the Gold star (2026-12-15)
+
+- Owner decisions: Bronze 30 days, Silver 90 days, Gold no fixed end (to be reviewed). Gold is a logical star of views, not copied tables.
+- Code: `app/db/gold.py` (views `dim_vessel`, `dim_port`, `dim_source`, `fact_port_call`, `fact_stay`, `fact_voyage`; the optional periodic job), `prune_silver` and the extended `purge_mmsis` in `app/db/writer.py`, settings `SILVER_GOLD_ENABLED` (default false), `SILVER_RETENTION_DAYS` (90), `SILVER_GOLD_INTERVAL_MIN` (360). No existing table or column changed.
+- The removal purge now also deletes from Silver and Gold when those tables exist; `dim_vessel` omits `owner_name` (no code fills it anyway); `dim_source` carries `commercial_safe`.
+- Tests: `backend/tests/test_gold.py` (purge with and without Silver/Gold tables, 90-day prune that keeps Gold, view content without owner names, empty-buffer and normal job runs). `make test` exit 0, 256 backend tests.
+- Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` has the checklist and the notice text. Known gap: Gold lives only in the local DuckDB file until a lake export is added.

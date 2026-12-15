@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from threading import RLock
 
 import duckdb
@@ -193,6 +193,33 @@ PURGE_STATEMENTS = (
 )
 
 
+# Silver and Gold tables are created by the cleaning job, so they may not exist yet.
+SILVER_GOLD_TABLES = ("silver_ais_positions", "silver_stay_state", "gold_stationary_stays")
+
+
+def table_exists(db: duckdb.DuckDBPyConnection, name: str) -> bool:
+    return db.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]
+    ).fetchone()[0] > 0
+
+
+def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -> int:
+    """Delete Silver positions older than the retention; Gold has no fixed end and is kept."""
+    if not table_exists(db, "silver_ais_positions"):
+        return 0
+    cutoff = (now or datetime.now(UTC).replace(tzinfo=None)) - timedelta(days=retention_days)
+    db.begin()
+    try:
+        deleted = db.execute(
+            "DELETE FROM silver_ais_positions WHERE ts < ?", [cutoff]
+        ).fetchone()[0]
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return deleted
+
+
 def purge_mmsis(db: duckdb.DuckDBPyConnection, mmsis: list[int]) -> dict[str, int]:
     """Delete every stored row of these vessels. A privacy removal, not retention pruning.
 
@@ -206,6 +233,11 @@ def purge_mmsis(db: duckdb.DuckDBPyConnection, mmsis: list[int]) -> dict[str, in
         for statement in PURGE_STATEMENTS:
             table = statement.split("FROM ")[1].split(" ")[0]
             deleted[table] = db.execute(statement, [mmsis]).fetchone()[0]
+        for table in SILVER_GOLD_TABLES:
+            if table_exists(db, table):
+                deleted[table] = db.execute(
+                    f"DELETE FROM {table} WHERE mmsi IN (SELECT unnest(?))", [mmsis]
+                ).fetchone()[0]
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.commit()
     except Exception:

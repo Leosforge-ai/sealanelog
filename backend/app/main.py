@@ -16,6 +16,7 @@ from app.api.ws_live import router as live_router
 from app.blocklist import sync as sync_blocklist
 from app.config import Settings
 from app.db.connection import read_rows
+from app.db.gold import make_silver_gold_job
 from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
 from app.ingestion import barentswatch, digitraffic, enrichment, openwaters
@@ -54,6 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     run_periodic(lake.snapshot, stop, settings.snapshot_interval_min)
                 ),
             ]
+            if settings.silver_gold_enabled:
+                lake_tasks.append(asyncio.create_task(run_periodic(
+                    make_silver_gold_job(writer, settings), stop, settings.silver_gold_interval_min
+                )))
             feeds = [
                 asyncio.create_task(
                     supervise("openwaters", lambda: openwaters.run(store, settings))

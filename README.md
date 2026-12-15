@@ -32,9 +32,11 @@ Bronze, Silver and Gold:
 
 ![Bronze, Silver and Gold](docs/diagrams/medallion.svg)
 
-- **Bronze** is the raw position table. It is the only layer with a retention limit: 48 hours in the hot buffer and `LAKE_RETENTION_DAYS` (default 30) in the lake.
-- **Derived tables** (`port_calls`, `voyages`, `vessel_anomalies`, `vessel_emissions_mrv`, `vessels`, `ports`) are kept; they are what later projects build on.
-- **Silver and Gold** (`backend/app/db/silver_gold.sql`, `make clean-drift`) compress tracks and collapse berth jitter into stays. The pipeline is built and tested but is **not run in production yet**. Before it is, the removal purge and the retention notice must cover those tables, because Silver keeps underway positions.
+- **Bronze** is the raw position table, kept 30 days (48 hours in the hot buffer, `LAKE_RETENTION_DAYS` in the lake).
+- **Silver** is the cleaned track (drift removed, berth jitter collapsed), kept 90 days (`SILVER_RETENTION_DAYS`).
+- **Gold** is a small star made of views over the event tables: `fact_port_call`, `fact_stay`, `fact_voyage` with `dim_vessel`, `dim_port` and `dim_source`. It has no fixed end. `dim_vessel` leaves out owner names, and `dim_source` carries each source's licence flag so rows that are not cleared for commercial use can be filtered later.
+- A removal request deletes the vessel from every layer.
+- The Silver and Gold job (`SILVER_GOLD_ENABLED`) is built and tested but **off in production** until the privacy notice describes it; see [docs/SILVER_GOLD_RUNBOOK.md](docs/SILVER_GOLD_RUNBOOK.md).
 
 ## How it is built with AI agents
 
