@@ -72,3 +72,8 @@ If done, do it in one sitting: stop units, `mv`, repair worktrees, edit units, s
 ## .env keys
 
 No environment variable read from `.env` carried the old prefix. The only renamed variable is `OPENSEAWATCH_PUBLIC_ORIGIN` (now `SEALANELOG_PUBLIC_ORIGIN`), which lived in the systemd unit, not in `.env`; if you also set it in `.env`, rename it there. Phase B changes the value of `R2_BUCKET`, and possibly `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+
+## Status (2026-12-15)
+
+Done without the dashboard: Pages project `sealanelog` exists and has one deployment (no secrets yet, so its API calls fail); R2 bucket `sealanelog-data` exists but the backend's R2 token returns 403 on it (needs the token step); CORS regex allows `sealanelog.pages.dev`. Deploy to the new project with `PAGES_PROJECT=sealanelog make deploy-pages`. The tunnel run by `sealanelog-tunnel` is named `openseawatch-api` (ID `268a041a-de23-4742-b3a5-6eca7dba5eac`).
+Switch values still on the old names: `R2_BUCKET` / `R2_BUCKET_NAME`, `frontend/wrangler.toml` `name`, `API_ORIGIN`, `frontend/.env.production`, `SEALANELOG_PUBLIC_ORIGIN`.

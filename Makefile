@@ -4,7 +4,8 @@ SHELL := /bin/bash
 SPEED ?= 60
 export SPEED
 
-# Pages project name comes from frontend/wrangler.toml (single place to change).
+# Pages project defaults to the name in frontend/wrangler.toml; override per call,
+# e.g. PAGES_PROJECT=sealanelog make deploy-pages.
 PAGES_PROJECT ?= $(shell sed -n 's/^name *= *"\(.*\)"/\1/p' frontend/wrangler.toml)
 
 dev:
