@@ -14,7 +14,7 @@ The code is under the [PolyForm Noncommercial 1.0.0](LICENSE) licence: you can r
 | Ask for a vessel to be removed | Email contact@leosforge.xyz or use the [contact form](https://sealanelog.leosforge.xyz/contact). Do not open a public issue; write `REMOVE MMSI <number>` |
 | Report a security problem | See [SECURITY.md](SECURITY.md). Do not open a public issue |
 
-Please write in English or German.
+Please write in English or German, and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Writing a good issue
 
