@@ -1,4 +1,4 @@
-// Renders Sealanelog PNGs (app icons, comparison sheet) with headless Chrome.
+// Renders SeaLaneLog PNGs (app icons, comparison sheet) with headless Chrome.
 // Run from the repo root:  node docs/brand/render_sealanelog.mjs   (CHROME = Chrome binary; PLAYWRIGHT_RESOLVE_FROM = path with node_modules/playwright-core)
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -36,7 +36,7 @@ const row = async (bg) => {
   for (const s of sizes) cells.push(`<div class="c"><div class="px">${s}px</div>${await img(iconFile(s), s)}${await img(s <= 48 ? `mark-small-on-${bg}` : `mark-on-${bg}`, s)}</div>`)
   return `<div class="band ${bg}"><div class="row">${cells.join('')}</div></div>`
 }
-const html = `<!doctype html><meta charset="utf-8"><title>Sealanelog logo</title>
+const html = `<!doctype html><meta charset="utf-8"><title>SeaLaneLog logo</title>
 <style>
   body{margin:0;padding:28px 32px;width:1500px;box-sizing:border-box;background:#0b1220;color:#e2e8f0;font:14px/1.45 "Noto Sans",system-ui,sans-serif}
   h1{margin:0 0 4px;font-size:24px}.sub{color:#94a3b8;margin:0 0 18px}
@@ -44,7 +44,7 @@ const html = `<!doctype html><meta charset="utf-8"><title>Sealanelog logo</title
   .row{display:flex;align-items:flex-end;gap:34px}.c{display:flex;align-items:flex-end;gap:10px;position:relative;padding-top:18px}.px{position:absolute;top:0;left:0;font-size:11px;opacity:.7}
   .lock{display:flex;gap:24px;align-items:center}
 </style>
-<h1>Sealanelog, port gate (direction C)</h1>
+<h1>SeaLaneLog, port gate (direction C)</h1>
 <p class="sub">App icon and bare mark at 16, 32, 180 and 512 px on dark and light. 16 and 32 px use the simplified mark (heavier hexagon, one bold vessel head).</p>
 <div class="band dark"><div class="lock">${await img('lockup-on-dark', 56)}</div></div>
 <div class="band light"><div class="lock">${await img('lockup-on-light', 56)}</div></div>

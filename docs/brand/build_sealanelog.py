@@ -1,4 +1,4 @@
-"""Generates the Sealanelog logo files (direction C, port gate) as SVG.
+"""Generates the SeaLaneLog logo files (direction C, port gate) as SVG.
 
 Run:  uv run --with fonttools python docs/brand/build_sealanelog.py
 Wordmarks are converted to outlines (Noto Sans Bold, SIL OFL) so the SVGs render the same everywhere.
@@ -8,7 +8,7 @@ from pathlib import Path
 from build_brand import NAVY, THEMES, outline, svg
 
 HERE = Path(__file__).parent / "sealanelog"
-NAME = "Sealanelog"
+NAME = "SeaLaneLog"
 
 
 def mark(t):

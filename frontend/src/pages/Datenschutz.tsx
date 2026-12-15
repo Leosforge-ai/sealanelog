@@ -69,8 +69,7 @@ export default function Datenschutz() {
 
       <h2>3. Hosting und Auslieferung über Cloudflare</h2>
       <p>
-        Die Website wird über Cloudflare Pages ausgeliefert und läuft über Cloudflare Workers, Cloudflare Tunnel und, solange
-        aktiviert, Cloudflare Zero Trust Access (Anbieter: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA). Bei jedem Aufruf verarbeitet
+        Die Website wird über Cloudflare Pages ausgeliefert und läuft über Cloudflare Workers und Cloudflare Tunnel (Anbieter: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA). Bei jedem Aufruf verarbeitet
         Cloudflare technisch notwendige Daten: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse (URL), Referrer, Browser- und
         Gerätekennung (User-Agent), übertragene Datenmenge und Statuscode. Das dient der Auslieferung, der Sicherheit
         (Abwehr von Angriffen und automatisiertem Missbrauch) und der Stabilität. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes
@@ -86,11 +85,6 @@ export default function Datenschutz() {
           <code>cf_clearance</code>: Sicherheits-Cookie des Bot-Schutzes. Es schützt die Seite vor automatisiertem Missbrauch und merkt sich,
           dass Ihr Browser eine Prüfung bestanden hat. Laufzeit etwa ein Jahr. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO und
           § 25 Abs. 2 Nr. 2 TDDDG (unbedingt erforderlich, um den von Ihnen aufgerufenen Dienst sicher bereitzustellen).
-        </li>
-        <li>
-          <code>CF_Authorization</code>: nur nach einer Anmeldung bei Cloudflare Zero Trust Access und nur, solange der Zugriffsschutz
-          aktiviert ist. Das Cookie enthält ein signiertes Anmelde-Token und ist technisch notwendig (Art. 6 Abs. 1 lit. f DSGVO, § 25 Abs. 2 Nr. 2 TDDDG).
-          Ohne Zugriffsschutz entsteht es nicht.
         </li>
       </ul>
 
@@ -130,11 +124,11 @@ export default function Datenschutz() {
       <Hosts lang="de" />
       <p>Weitere Drittanbieter-Ressourcen (Schriftarten-Dienste, CDNs, Werbe- oder Tracking-Dienste) werden nicht eingebunden.</p>
 
-      <h2>8. Zugriffsschutz</h2>
+      <h2>8. Zugriffsschutz des Servers</h2>
       <p>
-        Ist der Zugang zur Seite oder zu Teilen davon mit Cloudflare Zero Trust Access geschützt, verarbeitet Cloudflare bei der Anmeldung die
-        dafür nötigen Daten (z. B. E-Mail-Adresse, IP-Adresse) und setzt das Cookie <code>CF_Authorization</code> (Abschnitt 4).
-        Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (Schutz des Angebots vor unberechtigtem Zugriff).
+        Der Zugang zu meinem Server ist mit Cloudflare Zero Trust Access gesichert. Dabei prüft Cloudflare ein Dienst-Token, das nur der
+        Cloudflare-Worker dieser Seite sendet. Besucher melden sich nirgends an, es wird kein Cookie gesetzt und es werden keine Daten von
+        Besuchern für diese Prüfung verarbeitet.
       </p>
 
       <h2>9. Lokaler Speicher im Browser</h2>
@@ -211,7 +205,7 @@ export default function Datenschutz() {
 
         <h3>3. Hosting and delivery through Cloudflare</h3>
         <p>
-          The site is served by Cloudflare Pages and runs through Cloudflare Workers, Cloudflare Tunnel and, while enabled, Cloudflare Zero Trust Access (provider: Cloudflare, Inc.,
+          The site is served by Cloudflare Pages and runs through Cloudflare Workers and Cloudflare Tunnel (provider: Cloudflare, Inc.,
           101 Townsend St, San Francisco, CA 94107, USA). For each request Cloudflare processes your IP address, date and time, requested URL, referrer, user agent, data volume and status
           code, to deliver the site and keep it secure (defence against attacks and automated abuse) and stable (Art. 6(1)(f) GDPR, legitimate interest). Cloudflare acts as a processor
           under a data processing agreement (DPA). Data may be transferred to the USA; this relies on the EU-US Data Privacy Framework where Cloudflare is certified, and otherwise on
@@ -224,10 +218,6 @@ export default function Datenschutz() {
           <li>
             <code>cf_clearance</code>: a security cookie of the bot protection. It protects the site against automated abuse and remembers that your browser passed a check.
             Lifetime about one year. Legal basis: Art. 6(1)(f) GDPR and § 25(2) no. 2 TDDDG (strictly necessary to provide the service you requested securely).
-          </li>
-          <li>
-            <code>CF_Authorization</code>: only after you sign in through Cloudflare Zero Trust Access, and only while access protection is enabled. It holds a signed sign-in token and is
-            strictly necessary (Art. 6(1)(f) GDPR, § 25(2) no. 2 TDDDG). Without access protection it does not exist.
           </li>
         </ul>
 
@@ -262,10 +252,10 @@ export default function Datenschutz() {
         <Hosts lang="en" />
         <p>No font services, CDNs, advertising or tracking services are embedded.</p>
 
-        <h3>8. Access protection</h3>
+        <h3>8. Access protection of the server</h3>
         <p>
-          If the site or parts of it are protected by Cloudflare Zero Trust Access, Cloudflare processes the data needed for sign-in (for example email address and IP address) and sets the
-          <code> CF_Authorization</code> cookie (section 4). Legal basis: Art. 6(1)(f) GDPR (protecting the service against unauthorised access).
+          Access to my server is secured with Cloudflare Zero Trust Access. Cloudflare checks a service token that only this site&rsquo;s Cloudflare Worker sends.
+          Visitors do not sign in anywhere, no cookie is set and no visitor data is processed for this check.
         </p>
 
         <h3>9. Local storage in your browser</h3>

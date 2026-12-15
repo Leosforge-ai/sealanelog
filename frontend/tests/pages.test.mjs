@@ -94,7 +94,7 @@ test('the Impressum shows the operator details and no placeholders', () => {
 test('the privacy notice names the controller, the Cloudflare cookies and services, and removal and authority details', () => {
   const page = html(pages.Datenschutz)
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]|Template, not yet publishable|placeholder/i)
-  for (const part of ['Operator Name', 'contact@leosforge.xyz', 'cf_clearance', 'CF_Authorization', 'cloudflareinsights',
+  for (const part of ['Operator Name', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
     'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE MMSI', 'Alt-Moabit 59-61', '10555 Berlin',
     'Art. 77', 'Stand: 14. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten']) assert.ok(page.includes(part), part)
@@ -145,7 +145,7 @@ test('the privacy notice lists every external host and storage key the code uses
   const storage = (await readFile(new URL('../src/utils/colourMode.ts', import.meta.url), 'utf8')) + basemaps
   const used = new Set([...storage.matchAll(/'(sln_[a-z_]+)'/g)].map((m) => m[1]))
   assert.deepEqual([...used].sort(), pages.storageKeys.map((entry) => entry.key).sort())
-  for (const topic of ['CF_Authorization', 'cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {
+  for (const topic of ['cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {
     assert.ok(page.includes(topic), topic)
   }
   assert.ok(page.includes('Art. 6 Abs. 1 lit. f DSGVO') && page.includes('Art. 6(1)(f) GDPR'))

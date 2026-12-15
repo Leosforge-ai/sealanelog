@@ -1,6 +1,6 @@
-# Sealanelog
+# SeaLaneLog
 
-Sealanelog maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
+SeaLaneLog maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
 
 ## Local quickstart
 
@@ -57,7 +57,7 @@ When the live API or WebSocket is unavailable, the map can show the last exporte
 
 ## Privacy filter, MMSI blocklist and retention
 
-Sealanelog holds no personal data. One filter (`backend/app/privacy.py`, applied inside `LiveStore`) runs on every intake path (Digitraffic MQTT and REST, BarentsWatch, Open Waters, replay) before anything reaches the hot buffer, the lake, the WebSocket stream or the API:
+SeaLaneLog holds no personal data. One filter (`backend/app/privacy.py`, applied inside `LiveStore`) runs on every intake path (Digitraffic MQTT and REST, BarentsWatch, Open Waters, replay) before anything reaches the hot buffer, the lake, the WebSocket stream or the API:
 
 - Class B transponders are dropped (AIS messages 18, 19 and 24; BarentsWatch `messageType` 18/19). Digitraffic carries no class flag, so a Digitraffic vessel is treated as Class B once any other feed has shown it to be.
 - Military (35), sailing (36) and leisure (37) ship types are dropped, plus non-vessel MMSIs (aids to navigation, SAR, beacons). These are the `historical_backfill.py` rules.
@@ -70,7 +70,7 @@ Retention: the hot buffer keeps 48 hours. The lake flusher deletes raw `ais/dt=â
 
 ## Data sources and attribution
 
-Sealanelog is built on openly published data. The same list, with the same credit text, is on the app's About page (`/about#sources`). Please follow each provider's terms if you reuse what you see here.
+SeaLaneLog is built on openly published data. The same list, with the same credit text, is on the app's About page (`/about#sources`). Please follow each provider's terms if you reuse what you see here.
 
 | Source | Used for | Licence and credit |
 | --- | --- | --- |

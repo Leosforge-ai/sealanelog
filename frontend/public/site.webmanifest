@@ -1,6 +1,6 @@
 {
-  "name": "Sealanelog",
-  "short_name": "Sealanelog",
+  "name": "SeaLaneLog",
+  "short_name": "SeaLaneLog",
   "description": "Free live vessel tracking, port calls and tank-to-wheel emissions activity for European waters.",
   "start_url": "/",
   "display": "standalone",

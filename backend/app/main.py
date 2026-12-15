@@ -88,7 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await asyncio.to_thread(writer.db.close)
 
-    app = FastAPI(title="Sealanelog", lifespan=lifespan)
+    app = FastAPI(title="SeaLaneLog", lifespan=lifespan)
     app.state.settings = settings
     app.add_middleware(
         CORSMiddleware,

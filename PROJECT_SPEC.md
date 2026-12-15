@@ -1,4 +1,4 @@
-# PROJECT_SPEC.md — Sealanelog (Free Maritime AIS, Port Call, Recognition & TTW Emissions Platform)
+# PROJECT_SPEC.md — SeaLaneLog (Free Maritime AIS, Port Call, Recognition & TTW Emissions Platform)
 
 ## 1. System Architecture
 
@@ -310,7 +310,7 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
   - Set `geofence_radius_m` by WPI `harbor_size`: `L -> 8000`, `M -> 5000`, `S -> 3000`, `V/NULL -> 2000`.
 
 ### 4.4 Enrichment Connectors (`enrichment.py`)
-- **OpenSanctions Maritime:** Download bulk targets CSV (`maritime` / `sanctions` entities with `imoNumber` or `mmsi`), match against `vessels.imo` / `vessels.mmsi`, set `sanctioned = TRUE` and log a `SANCTIONED_MATCH` anomaly for Sealanelog UI only.
+- **OpenSanctions Maritime:** Download bulk targets CSV (`maritime` / `sanctions` entities with `imoNumber` or `mmsi`), match against `vessels.imo` / `vessels.mmsi`, set `sanctioned = TRUE` and log a `SANCTIONED_MATCH` anomaly for SeaLaneLog UI only.
 
 ### 4.5 EU THETIS-MRV Importer (`thetis_mrv.py` — Phase 6)
 - **Source:** Official EMSA annual public `.xlsx` spreadsheets (`https://mrv.emsa.europa.eu/#public/emission-report`), loaded via CLI command `uv run python -m app.ingestion.thetis_mrv --file data/2025-v*-EU-MRV-Public-Report.xlsx --year 2025`.
