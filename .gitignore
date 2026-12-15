@@ -240,3 +240,6 @@ openseawatch_log.txt
 
 # Private legal documents (kept outside git)
 legal-private/
+
+# Local assistant tooling
+.gemini/

@@ -423,7 +423,7 @@ Dark maritime operations aesthetic, built as a pure static SPA for **Cloudflare 
 - **Cloudflare Pages Build & Routing:**
   - Build command: `npm run build` | Output directory: `dist` | Root directory: `frontend`.
   - `frontend/public/_redirects`: `/* /index.html 200` for SPA routing.
-  - `frontend/wrangler.toml`: `name = "openseawatch"`, `pages_build_output_dir = "dist"`.
+  - `frontend/wrangler.toml`: `name = "sealanelog"`, `pages_build_output_dir = "dist"`.
   - Environment config (`frontend/src/config.ts`):
     - `VITE_API_BASE_URL` (defaults to `http://localhost:8007` in dev)
     - `VITE_WS_URL` (defaults to `ws://localhost:8007/ws/live` in dev)

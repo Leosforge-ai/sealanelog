@@ -39,3 +39,14 @@ Every data source used by this project, with its licence, the credit text to sho
 ## Changing this file
 
 When a source is added or its terms change, update this file, the `sources` list in `frontend/src/pages/About.tsx` and the README table together.
+
+## Planned, not connected
+
+| Source | Status | Terms read on 2026-12-15 |
+| --- | --- | --- |
+| [AISHub](https://www.aishub.net/terms) | No connector exists; no AISHub data is collected, stored or shown. Listed on the About page as planned. | Access needs an operational receiver feed that meets quality standards (no access without contributing). One API request per minute. Public display and commercial use are allowed with the visible credit "Data: AISHub contributors" linking to aishub.net. Passing raw positions on to others is forbidden. Re-read before connecting. |
+
+## What is never ingested
+
+Leisure and sailing craft, military vessels, Class B transponders and non-vessel MMSIs are dropped at ingestion (`backend/app/privacy.py`). The About page states this under "Coverage and what is left out".
+

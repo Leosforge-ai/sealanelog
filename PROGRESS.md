@@ -101,3 +101,12 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - New host `sealanelog.leosforge.xyz`: CORS regex default, `.env.example` and the user unit allow both it and `openseawatch.leosforge.xyz` (transition). `frontend/.env.production` now uses same-origin API/WebSocket and `VITE_R2_PUBLIC_URL=https://sealanelog.leosforge.xyz`. `_worker.js` and `_routes.json` hold no host name.
 - Unchanged internal names: systemd units, Python package, env vars, R2 bucket, Pages project `openseawatch`, `osw_*` keys. GitHub repo renamed to `Leosforge-ai/sealanelog`.
 - If `CORS_ORIGIN_REGEX` is set in `.env`, it must also include `sealanelog\.leosforge\.xyz`.
+
+## Rename switch, repo preparation and disclosures (2026-12-15)
+
+- Phase B switched: Pages project `sealanelog`, API host `sealanelog-api.leosforge.xyz` (tunnel `openseawatch-api`), R2 bucket `sealanelog-data` (copy verified, 50 objects, 104,827,603 bytes; API restart took about 9 s). Details and owner clean-up list in `docs/RENAME_PHASE_B.md`.
+- Fix: the root `.env.production` still held the old hostnames (Vite `envDir` is the repo root), so the live websocket pointed at a dead host; now `sealanelog.leosforge.xyz`.
+- Legend and filters no longer list Pleasure or Military (never ingested); About page gained "Coverage and what is left out" (live positions stored since 13 December 2026, port calls since 1 December 2026, 30-day raw retention, exclusions) and an "AISHub planned, not connected" note.
+- AISHub terms read: no access without contributing a receiver feed; raw positions must not be passed on. No connector exists. See `docs/DATA_SOURCES.md`.
+- Repo preparation: `.github/workflows/ci.yml` (backend pytest and ruff, frontend typecheck, build and node tests), `.github/workflows/gitleaks.yml` (pinned gitleaks 8.21.2 CLI with checksum, full history, weekly), `.gemini/` ignored. Local gitleaks scan of all 47 commits: no leaks. Tracked files hold no `.env`, keys or data files.
+- Limitations: the workflows have not run on GitHub yet; the repository must be opened on GitHub and pushed by the owner. No new `.env` keys.
