@@ -78,7 +78,7 @@ No environment variable read from `.env` carried the old prefix. The only rename
 Phase B is switched over; only the retirement of the old resources remains.
 
 - Pages project `sealanelog` serves `sealanelog.leosforge.xyz` and `sealanelog.pages.dev`; deploy with `make deploy-pages` (`PAGES_PROJECT=openseawatch make deploy-pages` still reaches the old project).
-- API hostname `sealanelog-api.leosforge.xyz` runs through the tunnel `openseawatch-api` (ID `268a041a-de23-4742-b3a5-6eca7dba5eac`, run by the `sealanelog-tunnel` unit). Pages reaches it through the secrets `API_ORIGIN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
+- API hostname `sealanelog-api.leosforge.xyz` runs through the tunnel `openseawatch-api` (run by the `sealanelog-tunnel` unit; ID in the Cloudflare dashboard). Pages reaches it through the secrets `API_ORIGIN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
 - R2: the backend writes to `sealanelog-data` (`R2_BUCKET_NAME`, `.env` `R2_BUCKET`). The final delta copy matched 50 objects, 104,827,603 bytes. `openseawatch-data` is no longer written to.
 - The CORS regex still allows the `openseawatch` names during the waiting period.
 - Lesson: Vite reads env files from the repository root (`envDir` in `frontend/vite.config`), so the root `.env.production` sets `VITE_API_BASE_URL`, `VITE_WS_URL` and `VITE_R2_PUBLIC_URL`, not `frontend/.env.production`. A stale value there sent the websocket to the old host.
