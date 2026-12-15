@@ -147,3 +147,9 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Code: `app/db/gold.py`, `app/db/removal.py`, `app/blocklist.py`, `purge_mmsis(..., windows)` and `removal_windows` in `app/db/writer.py`, `LakeFlusher.purge_mmsis(..., windows)`, `app/ingestion/vessel_backfill.py`, new settings `ENRICH_BACKFILL_*`; new tables `removal_requests` (period and resolved MMSIs added), `enrichment_attempts`, `vessel_history` (hashed key, size columns, `is_stub`). No existing table or column changed. The tables of this branch were never deployed, so their first shape was replaced.
 - Tests: `backend/tests/test_gold.py` (49 tests; temporary databases and lake folders, `.env` never read, the HTTP client mocked). `make test` exit 0, 297 backend tests.
 - Not enabled: `SILVER_GOLD_ENABLED` stays false; the privacy notice, About page and Contact page are not changed by this branch. Decisions the owner must confirm are listed in the pull request.
+
+## Diagrams and data model documents (2026-12-15)
+
+- Diagrams are now drawn by `docs/diagrams/build_diagrams.py` (hand-set layouts, brand colours, light and dark SVG and PNG): architecture, Bronze/Silver/Gold, AI workflow, source tables, Gold star (full and key columns). The Mermaid sources and exports were removed.
+- New `docs/DATA_MODEL.md` with the layer table, the twelve source tables and a column table for every Gold table; README uses the new images with dark-mode variants.
+- Verification: images checked by eye at full size (no crossings through tables, legible text); `make test` exit 0.
