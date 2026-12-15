@@ -102,7 +102,7 @@ export const de: Record<string, string> = {
   'Recognize': 'Erkennen',
   'Reconnecting': 'Verbinde neu',
   'Red-green safe': 'Rot-Grün-sicher',
-  'Removal requests for a vessel: write “REMOVE MMSI” and the number in the message.': 'Löschwunsch für ein Schiff: schreiben Sie „REMOVE MMSI“ und die Nummer in die Nachricht.',
+  'To have a vessel removed, write “REMOVE”, its MMSI or IMO number, and since when or for which period you ask.': 'Soll ein Schiff entfernt werden, schreiben Sie „REMOVE“, seine MMSI- oder IMO-Nummer und ab wann oder für welchen Zeitraum.',
   'Replay': 'Wiedergabe',
   'Replay action failed.': 'Aktion der Wiedergabe fehlgeschlagen.',
   'Replay speed': 'Wiedergabe-Geschwindigkeit',
