@@ -114,3 +114,74 @@ test('_routes.json sends only /api and /ws to the worker and ships in dist', asy
   assert.deepEqual(built.include, ['/api/*', '/ws/*'])
   assert.deepEqual(built.exclude, [])
 })
+
+const contactEnv = {
+  ...env,
+  TURNSTILE_SECRET_KEY: 'ts-secret', EMAIL_API_TOKEN: 'mail-token', EMAIL_ACCOUNT_ID: 'acct1',
+  CONTACT_FROM: 'noreply@example.org', CONTACT_TO: 'owner@example.org',
+}
+const contactRequest = (body, headers = {}) => request('/api/contact', {
+  method: 'POST',
+  headers: { origin: 'https://map.example', 'content-type': 'application/json', ...headers },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+})
+const goodForm = { name: 'Ada', email: 'ada@example.com', message: 'Hello, a question about a port.', website: '', token: 'tok' }
+
+test('the contact form checks the bot token, then sends one email and stores nothing', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([String(url), options])
+    if (String(url).includes('siteverify')) return Response.json({ success: true, hostname: 'map.example' })
+    return Response.json({ success: true, result: { message_id: 'm1' } })
+  })
+  const response = await worker.fetch(contactRequest(goodForm), contactEnv)
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0][0], 'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+  const verify = new URLSearchParams(String(calls[0][1].body))
+  assert.equal(verify.get('secret'), 'ts-secret')
+  assert.equal(verify.get('response'), 'tok')
+  assert.equal(verify.has('remoteip'), false)
+  assert.equal(calls[1][0], 'https://api.cloudflare.com/client/v4/accounts/acct1/email/sending/send')
+  assert.equal(calls[1][1].headers.authorization, 'Bearer mail-token')
+  const mail = JSON.parse(calls[1][1].body)
+  assert.equal(mail.from, 'noreply@example.org')
+  assert.equal(mail.to, 'owner@example.org')
+  assert.match(mail.text, /Email: ada@example\.com/)
+  assert.match(mail.text, /a question about a port/)
+  assert.doesNotMatch(mail.subject, /[\r\n]/)
+})
+
+test('the contact form rejects bad requests without sending anything', async t => {
+  const upstream = t.mock.method(globalThis, 'fetch', async url =>
+    String(url).includes('siteverify') ? Response.json({ success: false }) : Response.json({ success: true }))
+  const status = async (req, e = contactEnv) => (await worker.fetch(req, e)).status
+
+  assert.equal(await status(request('/api/contact')), 405)
+  assert.equal(await status(contactRequest(goodForm, { origin: 'https://evil.example' })), 403)
+  assert.equal(await status(contactRequest(goodForm, { 'content-type': 'text/plain' })), 415)
+  assert.equal(await status(contactRequest('not json')), 400)
+  assert.equal(await status(contactRequest({ ...goodForm, email: 'nope' })), 400)
+  assert.equal(await status(contactRequest({ ...goodForm, message: 'short' })), 400)
+  assert.equal(await status(contactRequest({ ...goodForm, token: '' })), 400)
+  assert.equal(await status(contactRequest({ ...goodForm, message: 'x'.repeat(9000) })), 413)
+  assert.equal(await status(contactRequest(goodForm), env), 503)
+  assert.equal(upstream.mock.callCount(), 0)
+
+  // A failed bot check never reaches the email API.
+  assert.equal(await status(contactRequest(goodForm)), 403)
+  assert.equal(upstream.mock.callCount(), 1)
+
+  // The hidden honeypot field looks like success but sends nothing.
+  assert.equal(await status(contactRequest({ ...goodForm, website: 'http://spam.example' })), 200)
+  assert.equal(upstream.mock.callCount(), 1)
+})
+
+test('the contact form reports a failing email service as a 502', async t => {
+  t.mock.method(globalThis, 'fetch', async url => String(url).includes('siteverify')
+    ? Response.json({ success: true, hostname: 'map.example' }) : Response.json({ success: false }, { status: 403 }))
+  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 502)
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('network') })
+  assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 502)
+})

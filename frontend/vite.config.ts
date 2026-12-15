@@ -13,6 +13,15 @@ export default defineConfig(({ mode }) => {
   return {
     envDir,
     plugins: [react(), tailwindcss(), {
+      // The Impressum needs the operator's name and address, which are not in git: fail the build without them.
+      name: 'operator-details',
+      buildStart() {
+        const missing = ['NAME', 'CARE_OF', 'STREET', 'CITY'].map((key) => `VITE_OPERATOR_${key}`).filter((key) => !env[key]?.trim())
+        if (missing.length && env.VITE_ALLOW_PLACEHOLDER_OPERATOR !== '1') {
+          throw new Error(`Missing ${missing.join(', ')}. Set them in .env.production.local (or VITE_ALLOW_PLACEHOLDER_OPERATOR=1 for CI).`)
+        }
+      },
+    }, {
       name: 'product-name',
       transformIndexHtml: (html: string) => html.replaceAll('%PRODUCT_NAME%', productName),
     }],

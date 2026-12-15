@@ -58,5 +58,8 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+        env:
+          # The real Impressum details are not in git; CI builds with placeholders.
+          VITE_ALLOW_PLACEHOLDER_OPERATOR: "1"
       - run: node --test "tests/*.test.mjs"
         working-directory: frontend

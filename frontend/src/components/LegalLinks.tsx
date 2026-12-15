@@ -2,6 +2,7 @@ export const legalLinks = [
   { href: '/about', label: 'About' },
   { href: '/impressum', label: 'Impressum' },
   { href: '/datenschutz', label: 'Datenschutz' },
+  { href: '/contact', label: 'Contact' },
 ] as const
 
 /** About, Impressum and privacy: reachable from the map view, the mobile Layers sheet and every page. */

@@ -1,9 +1,15 @@
-/** Operator details for the Impressum and the privacy notice. */
+/**
+ * Operator details for the Impressum and the privacy notice. The personal fields come from the build
+ * environment (`VITE_OPERATOR_*`, set in the untracked `.env.production.local`), so they never live in git.
+ */
+const env = import.meta.env
+const field = (value: string | undefined) => value?.trim() ?? ''
+
 export const operator = {
-  name: 'Operator Name',
-  careOf: 'c/o Example Office',
-  street: 'Example Street 1',
-  city: '12345 Example City',
+  name: field(env.VITE_OPERATOR_NAME),
+  careOf: field(env.VITE_OPERATOR_CARE_OF),
+  street: field(env.VITE_OPERATOR_STREET),
+  city: field(env.VITE_OPERATOR_CITY),
   country: 'Deutschland',
   countryEn: 'Germany',
   email: 'contact@leosforge.xyz',
@@ -14,4 +20,4 @@ export function ContactEmail() {
 }
 
 /** One-line address, used in running text. */
-export const addressLine = `${operator.careOf}, ${operator.street}, ${operator.city}`
+export const addressLine = [operator.careOf, operator.street, operator.city].filter(Boolean).join(', ')

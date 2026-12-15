@@ -11,6 +11,12 @@ async function load(path) {
 const { pageForPath, dockIsCollapsed } = await load('../src/utils/routes.ts')
 const { recognitionOffered } = await load('../src/utils/tabActivity.ts')
 
+// The real operator details are not in git; the pages are rendered with these fixture values.
+const operatorEnv = {
+  VITE_OPERATOR_NAME: 'Erika Mustermann', VITE_OPERATOR_CARE_OF: 'c/o Beispiel Büro 123',
+  VITE_OPERATOR_STREET: 'Musterstraße 1', VITE_OPERATOR_CITY: '12345 Musterstadt',
+}
+
 // Server-render the page modules (React bundled in) to check what a reader would see.
 const bundle = await build({
   stdin: {
@@ -18,12 +24,14 @@ const bundle = await build({
       export { createElement } from 'react'
       export { default as About, sources } from './src/pages/About'
       export { default as Impressum } from './src/pages/Impressum'
+      export { default as Contact } from './src/pages/Contact'
       export { default as Datenschutz, thirdPartyHosts, storageKeys } from './src/pages/Datenschutz'
       export { PRODUCT_NAME } from './src/brand'`,
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'tsx',
   },
   bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic',
+  define: { 'import.meta.env': JSON.stringify(operatorEnv) },
   external: ['react', 'react-dom', 'react/jsx-runtime'],
 })
 // Written under node_modules so the bundle resolves react from this package.
@@ -37,6 +45,7 @@ test('static pages resolve from their pathnames', () => {
   assert.equal(pageForPath('/about'), 'about')
   assert.equal(pageForPath('/impressum'), 'impressum')
   assert.equal(pageForPath('/datenschutz'), 'datenschutz')
+  assert.equal(pageForPath('/contact'), 'contact')
   assert.equal(pageForPath('/Impressum/'), 'impressum')
   for (const path of ['/', '', '/index.html', '/api/health', '/ws/live', '/impressum/x', '/aboutus', '/__proto__', '/constructor']) {
     assert.equal(pageForPath(path), null, path)
@@ -55,7 +64,7 @@ test('direct loads of the legal pages stay off the worker and fall back to the S
   const routes = JSON.parse(await readFile(new URL('../dist/_routes.json', import.meta.url), 'utf8'))
   const matches = (path) => routes.include.some((rule) => path.startsWith(rule.replace(/\*$/, ''))) 
     && !routes.exclude.some((rule) => path.startsWith(rule.replace(/\*$/, '')))
-  for (const path of ['/about', '/impressum', '/datenschutz', '/impressum/', '/']) assert.equal(matches(path), false, path)
+  for (const path of ['/about', '/impressum', '/datenschutz', '/contact', '/impressum/', '/']) assert.equal(matches(path), false, path)
   assert.equal(matches('/api/vessels'), true)
   assert.equal(matches('/ws/live'), true)
   assert.match(await readFile(new URL('../dist/_redirects', import.meta.url), 'utf8'), /^\/\*\s+\/index\.html\s+200/m)
@@ -64,7 +73,7 @@ test('direct loads of the legal pages stay off the worker and fall back to the S
   // If a request does reach the worker, an HTML navigation to these paths gets the shell, not a 403 or 404.
   const shell = new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
   const env = { ASSETS: { fetch: (request) => new URL(request.url).pathname === '/index.html' ? shell : new Response('', { status: 404 }) } }
-  for (const path of ['/about', '/impressum', '/datenschutz']) {
+  for (const path of ['/about', '/impressum', '/datenschutz', '/contact']) {
     const response = await worker.fetch(new Request('https://map.example' + path, { headers: { accept: 'text/html' } }), env)
     assert.equal(response, shell, path)
   }
@@ -79,7 +88,7 @@ const text = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g
 
 test('the Impressum shows the operator details and no placeholders', () => {
   const page = html(pages.Impressum)
-  for (const part of ['Operator Name', 'c/o Example Office', 'Example Street 1', '12345 Example City', 'contact@leosforge.xyz']) {
+  for (const part of ['Erika Mustermann', 'c/o Beispiel Büro 123', 'Musterstraße 1', '12345 Musterstadt', 'contact@leosforge.xyz']) {
     assert.ok(page.includes(part), part)
   }
   assert.match(page, /mailto:contact@leosforge\.xyz/)
@@ -94,11 +103,11 @@ test('the Impressum shows the operator details and no placeholders', () => {
 test('the privacy notice names the controller, the Cloudflare cookies and services, and removal and authority details', () => {
   const page = html(pages.Datenschutz)
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]|Template, not yet publishable|placeholder/i)
-  for (const part of ['Operator Name', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
+  for (const part of ['Erika Mustermann', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
     'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE MMSI', 'Alt-Moabit 59-61', '10555 Berlin',
-    'Art. 77', 'Stand: 14. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten']) assert.ok(page.includes(part), part)
-  for (const part of ['30 days', 'not offered', 'Class B', 'REMOVE MMSI', 'Art. 77 GDPR']) assert.ok(page.includes(part), part)
+    'Art. 77', 'Stand: 15. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten', 'Kontaktformular', 'challenges.cloudflare.com']) assert.ok(page.includes(part), part)
+  for (const part of ['30 days', 'not offered', 'Class B', 'REMOVE MMSI', 'Art. 77 GDPR', 'Contact form', 'Turnstile']) assert.ok(page.includes(part), part)
   assert.match(page, /href="\/about#sources"/)
   // The old claims that no longer match reality must be gone.
   assert.doesNotMatch(text(page), /__cf_bm|POST an|Without access protection it does not exist\. Recognize/)
@@ -117,7 +126,7 @@ test('the photo-recognition button is hidden in production builds unless the fla
 
 test('no user-facing text mentions the downstream carbon agents', async () => {
   const pattern = /carbon[\s_-]*agents?/i
-  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz]) assert.doesNotMatch(html(Page), pattern)
+  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) assert.doesNotMatch(html(Page), pattern)
   const walk = async (dir) => {
     const found = []
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -160,4 +169,11 @@ test('About credits every licensed source the map uses', () => {
   assert.match(page, /Not for navigation/)
   assert.match(page, /AIS_PHYSICS/)
   assert.match(page, /MRV_CALIBRATED/)
+})
+
+test('the contact page offers the email fallback and the privacy link without the bot script', () => {
+  const page = html(pages.Contact)
+  assert.match(page, /mailto:contact@leosforge\.xyz/)
+  assert.match(page, /not available right now/)
+  assert.doesNotMatch(page, /challenges\.cloudflare\.com/)
 })

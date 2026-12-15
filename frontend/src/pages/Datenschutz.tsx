@@ -50,7 +50,7 @@ export default function Datenschutz() {
   return (
     <PageShell title="Datenschutzerklärung" path="/datenschutz">
       <h1>Datenschutzerklärung</h1>
-      <p className="lang">Privacy notice (GDPR). The German text is the binding version; an <a href="#en">English version</a> follows below. Stand: 14. Dezember 2026.</p>
+      <p className="lang">Privacy notice (GDPR). The German text is the binding version; an <a href="#en">English version</a> follows below. Stand: 15. Dezember 2026.</p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
@@ -94,7 +94,7 @@ export default function Datenschutz() {
         Meldungen an <code>cloudflareinsights.com</code>). Es erzeugt aggregierte Statistiken über Seitenaufrufe, Ladezeiten (Web Vitals) und grobe Angaben wie
         Land, Browser und Betriebssystem. Cloudflare verarbeitet dafür Ihre IP-Adresse, um Seitenaufrufe zu zählen. Nach Angaben von Cloudflare arbeitet
         Web Analytics ohne Cookies und ohne lokalen Speicher und verfolgt Besucher nicht seitenübergreifend. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO
-        (Interesse, Leistung und Nutzung der Seite zu verstehen). Dem können Sie jederzeit widersprechen (Art. 21 DSGVO, Abschnitt 14).
+        (Interesse, Leistung und Nutzung der Seite zu verstehen). Dem können Sie jederzeit widersprechen (Art. 21 DSGVO, Abschnitt 15).
       </p>
       <p>
         <strong>Network Error Logging (NEL).</strong> Wenn das Laden der Seite fehlschlägt, kann Ihr Browser einen Fehlerbericht mit der aufgerufenen URL, der
@@ -171,13 +171,23 @@ export default function Datenschutz() {
         Besucherprofile an und speichert keine Besucherdaten. Die Speicherdauer der Schiffsdaten steht in Abschnitt 11. Lokal gespeicherte Einstellungen bleiben bis zur Löschung durch Sie.
       </p>
 
-      <h2>13. Empfänger</h2>
+      <h2>13. Kontaktformular</h2>
       <p>
-        Empfänger sind Cloudflare als Auftragsverarbeiter (Abschnitte 3 bis 6 und 8) sowie die Kartenanbieter als eigenständige Verantwortliche (Abschnitt 7). Eine Weitergabe zu
+        Wenn Sie das Kontaktformular (<code>/contact</code>) nutzen, verarbeite ich Ihre E-Mail-Adresse, Ihre Nachricht und, wenn Sie ihn angeben, Ihren Namen, um Ihre Anfrage zu
+        beantworten (Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO). Die Seite speichert die Nachricht nicht: Ein Cloudflare-Worker prüft sie und leitet sie über den Cloudflare Email Service
+        als E-Mail an mein Postfach weiter. Anfragen lösche ich, sobald sie beantwortet sind und keine Aufbewahrungspflicht besteht. Die Angaben sind freiwillig; Sie können mir auch
+        direkt an <ContactEmail /> schreiben. Zum Schutz vor automatisiertem Missbrauch lädt nur die Kontaktseite Cloudflare Turnstile von <code>challenges.cloudflare.com</code>.
+        Dabei verarbeitet Cloudflare Ihre IP-Adresse und Merkmale Ihres Browsers, um Menschen von Programmen zu unterscheiden (Art. 6 Abs. 1 lit. f DSGVO). Mit Cloudflare besteht der in
+        Abschnitt 3 beschriebene Auftragsverarbeitungsvertrag.
+      </p>
+
+      <h2>14. Empfänger</h2>
+      <p>
+        Empfänger sind Cloudflare als Auftragsverarbeiter (Abschnitte 3 bis 6, 8 und 13) sowie die Kartenanbieter als eigenständige Verantwortliche (Abschnitt 7). Eine Weitergabe zu
         Werbezwecken findet nicht statt.
       </p>
 
-      <h2>14. Ihre Rechte</h2>
+      <h2>15. Ihre Rechte</h2>
       <p>
         Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung
         (Art. 18), Mitteilung (Art. 19), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO), insbesondere gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.
@@ -188,7 +198,7 @@ export default function Datenschutz() {
 
       <h2 id="en" lang="en">Privacy notice (English version)</h2>
       <div lang="en">
-        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 14 December 2026.</p>
+        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 15 December 2026.</p>
         <h3>1. Controller</h3>
         <p>
           {operator.name}, {addressLine}, {operator.countryEn}. Email: <ContactEmail />. The same address handles all privacy requests.
@@ -226,7 +236,7 @@ export default function Datenschutz() {
           <strong>Web Analytics.</strong> Cloudflare measures the site&rsquo;s reach with Cloudflare Web Analytics (script <code>static.cloudflareinsights.com</code>, reporting to
           <code> cloudflareinsights.com</code>). It produces aggregated statistics on page views, load performance (web vitals) and coarse details such as country, browser and operating
           system. Cloudflare processes your IP address to count page views. According to Cloudflare, it uses no cookies or local storage and does not track visitors across sites.
-          Legal basis: Art. 6(1)(f) GDPR (understanding performance and usage). You may object at any time (Art. 21 GDPR, section 14).
+          Legal basis: Art. 6(1)(f) GDPR (understanding performance and usage). You may object at any time (Art. 21 GDPR, section 15).
         </p>
         <p>
           <strong>Network Error Logging (NEL).</strong> If loading the page fails, your browser may send an error report with the requested URL, the error type and your IP address to
@@ -290,10 +300,19 @@ export default function Datenschutz() {
         <h3>12. Retention</h3>
         <p>Cloudflare keeps log and analytics data under its own retention rules. My server creates no visitor profiles and stores no visitor data. Vessel data retention is in section 11. Local settings stay until you delete them.</p>
 
-        <h3>13. Recipients</h3>
-        <p>Recipients are Cloudflare as processor (sections 3 to 6 and 8) and the map providers as independent controllers (section 7). Nothing is passed on for advertising.</p>
+        <h3>13. Contact form</h3>
+        <p>
+          If you use the contact form (<code>/contact</code>), I process your email address, your message and, if you give it, your name to answer your request (Art. 6(1)(b) or (f) GDPR). The
+          site does not store the message: a Cloudflare Worker checks it and forwards it as an email to my mailbox through Cloudflare Email Service. I delete requests once they are answered and
+          no retention duty applies. The details are voluntary; you can also write to me directly at <ContactEmail />. To protect against automated abuse, only the contact page loads Cloudflare
+          Turnstile from <code>challenges.cloudflare.com</code>. Cloudflare then processes your IP address and browser characteristics to tell people from programs (Art. 6(1)(f) GDPR). The processing
+          agreement described in section 3 applies.
+        </p>
 
-        <h3>14. Your rights</h3>
+        <h3>14. Recipients</h3>
+        <p>Recipients are Cloudflare as processor (sections 3 to 6, 8 and 13) and the map providers as independent controllers (section 7). Nothing is passed on for advertising.</p>
+
+        <h3>15. Your rights</h3>
         <p>
           You have the rights of access (Art. 15), rectification (16), erasure (17), restriction (18), notification (19), portability (20) and objection (21 GDPR), in particular against processing
           based on Art. 6(1)(f) GDPR. Contact <ContactEmail />. You may also lodge a complaint with a supervisory authority (Art. 77 GDPR). The one responsible for me is{' '}

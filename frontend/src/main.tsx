@@ -8,6 +8,7 @@ async function loadView() {
   const page = pageForPath(window.location.pathname)
   if (page === 'about') return (await import('./pages/About')).default
   if (page === 'impressum') return (await import('./pages/Impressum')).default
+  if (page === 'contact') return (await import('./pages/Contact')).default
   if (page === 'datenschutz') return (await import('./pages/Datenschutz')).default
   const [{ default: App }, { ColourModeProvider }] = await Promise.all([
     import('./App'), import('./hooks/useColourMode'),

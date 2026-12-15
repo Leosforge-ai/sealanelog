@@ -8,9 +8,71 @@ const forwardedHeaders = [
   'sec-websocket-protocol', 'sec-websocket-extensions',
 ]
 
+const contactLimits = { name: 100, email: 200, message: 2000, body: 8192 }
+const emailPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+
+const jsonReply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+
+// Contact form: Turnstile check, then one email through the Cloudflare Email Service REST API.
+// Nothing is stored or logged here; the message only travels to the operator's mailbox.
+async function handleContact(request, env) {
+  if (request.method !== 'POST') return jsonReply({ error: 'Method not allowed' }, 405)
+  if (request.headers.get('origin') !== new URL(request.url).origin) return jsonReply({ error: 'Forbidden' }, 403)
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return jsonReply({ error: 'Unsupported media type' }, 415)
+  }
+  if (!env.TURNSTILE_SECRET_KEY || !env.EMAIL_API_TOKEN || !env.EMAIL_ACCOUNT_ID
+      || !env.CONTACT_FROM || !env.CONTACT_TO) {
+    return jsonReply({ error: 'Contact form is not configured' }, 503)
+  }
+
+  const raw = await request.text()
+  if (raw.length > contactLimits.body) return jsonReply({ error: 'Message too long' }, 413)
+  let form
+  try { form = JSON.parse(raw) } catch { return jsonReply({ error: 'Invalid request' }, 400) }
+  const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : ''
+  const name = text(form?.name, contactLimits.name)
+  const email = text(form?.email, contactLimits.email)
+  const message = text(form?.message, contactLimits.message)
+  const token = text(form?.token, 2048)
+  // The hidden field is only ever filled by programs: answer as if it worked, send nothing.
+  if (text(form?.website, 200)) return jsonReply({ ok: true }, 200)
+  if (!emailPattern.test(email) || message.length < 10 || !token) return jsonReply({ error: 'Invalid request' }, 400)
+
+  try {
+    const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
+    })
+    const verdict = await check.json()
+    if (!verdict.success || (verdict.hostname && verdict.hostname !== new URL(request.url).hostname)) {
+      return jsonReply({ error: 'Bot check failed' }, 403)
+    }
+    const send = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${env.EMAIL_ACCOUNT_ID}/email/sending/send`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.EMAIL_API_TOKEN}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          from: env.CONTACT_FROM,
+          to: env.CONTACT_TO,
+          subject: 'Contact form message',
+          text: `Name: ${name || '(not given)'}\nEmail: ${email}\n\n${message}\n`,
+        }),
+      },
+    )
+    if (!send.ok) return jsonReply({ error: 'Message could not be sent' }, 502)
+  } catch {
+    return jsonReply({ error: 'Message could not be sent' }, 502)
+  }
+  return jsonReply({ ok: true }, 200)
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, search } = new URL(request.url)
+    if (pathname === '/api/contact') return handleContact(request, env)
     const isApi = pathname === '/api' || pathname.startsWith('/api/')
     const isSocket = pathname === '/ws/live'
     if (isApi || isSocket) {

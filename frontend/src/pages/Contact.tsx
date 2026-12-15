@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import PageShell from './PageShell'
+import { ContactEmail } from './operator'
+
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? ''
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+
+interface Turnstile {
+  render: (element: HTMLElement, options: { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void }) => string
+  reset: (widget?: string) => void
+}
+declare global { interface Window { turnstile?: Turnstile } }
+
+type Status = 'idle' | 'sending' | 'sent' | 'error'
+
+/** Contact form. The bot check script loads only on this page, never on the map or the other pages. */
+export default function Contact() {
+  const widget = useRef<HTMLDivElement>(null)
+  const widgetId = useRef<string | undefined>(undefined)
+  const [token, setToken] = useState('')
+  const [status, setStatus] = useState<Status>('idle')
+
+  useEffect(() => {
+    if (!SITE_KEY) return
+    const mount = () => {
+      if (widget.current && window.turnstile && !widgetId.current) {
+        widgetId.current = window.turnstile.render(widget.current, {
+          sitekey: SITE_KEY, callback: setToken, 'expired-callback': () => setToken(''),
+        })
+      }
+    }
+    if (window.turnstile) mount()
+    else {
+      const script = document.createElement('script')
+      script.src = TURNSTILE_SRC
+      script.async = true
+      script.onload = mount
+      document.head.appendChild(script)
+    }
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setStatus('sending')
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: form.get('name'), email: form.get('email'), message: form.get('message'),
+          website: form.get('website'), token,
+        }),
+      })
+      if (!response.ok) throw new Error(String(response.status))
+      setStatus('sent')
+    } catch {
+      setStatus('error')
+      setToken('')
+      if (widgetId.current) window.turnstile?.reset(widgetId.current)
+    }
+  }
+
+  return (
+    <PageShell title="Contact" path="/contact">
+      <h1>Contact</h1>
+      <p>
+        Questions, corrections or reports about the data: write here or directly to <ContactEmail />.
+        Removal requests for a vessel: write &ldquo;REMOVE MMSI&rdquo; and the number in the message.
+      </p>
+      {!SITE_KEY ? (
+        <p role="status">The contact form is not available right now. Please write to <ContactEmail />.</p>
+      ) : status === 'sent' ? (
+        <p role="status"><strong>Thank you, your message was sent.</strong> I answer to the email address you gave.</p>
+      ) : (
+        <form onSubmit={submit} className="grid max-w-xl gap-4">
+          <label className="grid gap-1">Name (optional)
+            <input name="name" maxLength={100} autoComplete="name" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+          </label>
+          <label className="grid gap-1">Email address (for the reply)
+            <input name="email" type="email" required maxLength={200} autoComplete="email" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+          </label>
+          <label className="grid gap-1">Message
+            <textarea name="message" required minLength={10} maxLength={2000} rows={7} className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+          </label>
+          {/* Honeypot: people never see or fill it. */}
+          <label aria-hidden="true" className="absolute left-[-9999px]">Website
+            <input name="website" tabIndex={-1} autoComplete="off" />
+          </label>
+          <div ref={widget} />
+          <p className="text-sm text-slate-300">
+            Your details are used only to answer you and are not stored on this site. See the <a href="/datenschutz">privacy notice</a> (section 13).
+          </p>
+          <button type="submit" disabled={!token || status === 'sending'}
+            className="min-h-[44px] w-fit rounded-full border border-white/30 px-5 py-2 font-medium text-white hover:bg-white/10 disabled:opacity-50">
+            {status === 'sending' ? 'Sending…' : 'Send'}
+          </button>
+          {status === 'error' && <p role="alert">The message could not be sent. Please try again or write to <ContactEmail />.</p>}
+        </form>
+      )}
+    </PageShell>
+  )
+}
