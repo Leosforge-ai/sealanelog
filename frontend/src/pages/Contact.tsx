@@ -55,8 +55,13 @@ export default function Contact() {
         }),
       })
       if (!response.ok) {
-        const detail = await response.json().catch(() => ({})) as { stage?: string; kind?: string; upstream?: number; code?: number; timeout?: boolean }
-        throw new Error([response.status, detail.stage, detail.kind, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean).join('/'))
+        const body = await response.text().catch(() => '')
+        let detail: { stage?: string; kind?: string; upstream?: number; code?: number; timeout?: boolean } = {}
+        try { detail = JSON.parse(body) } catch { /* not from the contact handler */ }
+        const known = [detail.stage, detail.kind, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean)
+        // A reply that is not the handler's JSON (an edge error page) shows a short sanitised excerpt instead.
+        const excerpt = known.length ? '' : body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+        throw new Error([response.status, ...known, excerpt].filter(Boolean).join('/'))
       }
       setStatus('sent')
     } catch (error) {
