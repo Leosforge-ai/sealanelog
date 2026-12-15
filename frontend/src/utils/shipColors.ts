@@ -1,7 +1,7 @@
 import { categoryClass, hullPaths, palettes, type ColourMode, type Rgb } from './colourMode'
 
 // AIS categories shown in the legend and offered as filters; colour comes from the active palette.
-export const categories = ['Cargo', 'Tanker', 'Passenger', 'HighSpeed', 'Fishing', 'Tug', 'Pleasure', 'Military', 'Other'] as const
+export const categories = ['Cargo', 'Tanker', 'Passenger', 'HighSpeed', 'Fishing', 'Tug', 'Other'] as const
 
 export { hullPaths }
 

@@ -76,11 +76,13 @@ const storage = (initial = {}, failing = false) => {
 test('maps every AIS category to its own visual class', () => {
   const expected = {
     Cargo: 'Cargo', Tanker: 'Tanker', Passenger: 'Passenger', HighSpeed: 'HighSpeed', Fishing: 'Fishing',
-    Tug: 'Tug', Pleasure: 'Pleasure', Military: 'Military', Other: 'Other',
+    Tug: 'Tug', Other: 'Other',
   }
   for (const [category, shipClass] of Object.entries(expected)) assert.equal(categoryClass(category), shipClass)
   assert.equal(categoryClass(null), 'Other')
   assert.equal(categoryClass('Unheard-of'), 'Other')
+  assert.equal(categoryClass('Pleasure'), 'Other')
+  assert.equal(categoryClass('Military'), 'Other')
 })
 
 test('keeps the default palette identical to the original vessel colours', () => {
@@ -104,7 +106,7 @@ test('every mode defines a valid, distinct colour per class and differs from the
 })
 
 test('every category has its own glyph', () => {
-  assert.equal(shipClasses.length, 9)
+  assert.equal(shipClasses.length, 7)
   assert.equal(new Set(shipClasses.map(glyphKey)).size, shipClasses.length)
 })
 
@@ -142,7 +144,7 @@ test('colour alone still separates every pair on the mode target simulations (do
 
 test('former twins differ in glyph and colour in every mode', () => {
   for (const mode of colourModeOrder) {
-    for (const [a, b] of [['Passenger', 'HighSpeed'], ['Pleasure', 'Military'], ['Military', 'Other'], ['Pleasure', 'Other']]) {
+    for (const [a, b] of [['Passenger', 'HighSpeed'], ['Tug', 'Other']]) {
       assert.notEqual(glyphKey(a), glyphKey(b))
       assert.notEqual(String(colourOf(mode, a)), String(colourOf(mode, b)))
     }

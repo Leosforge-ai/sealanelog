@@ -93,7 +93,7 @@ export default function About() {
         on the way. It is free and built on openly published data.
       </p>
       <nav aria-label="On this page" className="toc">
-        <a href="#what">What it is</a><a href="#sources">Data sources</a><a href="#processing">What we correct</a>
+        <a href="#what">What it is</a><a href="#sources">Data sources</a><a href="#coverage">Coverage</a><a href="#processing">What we correct</a>
         <a href="#emissions">CO₂ estimates</a><a href="#updates">Update frequency</a>
         <a href="#navigation">Not for navigation</a><a href="#contact">Contact</a>
       </nav>
@@ -123,6 +123,14 @@ export default function About() {
           </tbody>
         </table>
       </div>
+
+      <p><strong>Not connected yet:</strong> AISHub, a shared network of AIS receivers, is planned as a future source. No AISHub data is collected, stored or shown today.</p>
+
+      <h2 id="coverage">Coverage and what is left out</h2>
+      <ul>
+        <li><strong>Start of collection.</strong> Live AIS positions have been stored since 13 December 2026. Port calls derived from the historic Danish and Norwegian files reach back to 1 December 2026. Raw positions are kept for 30 days. There is no archive of older tracks, so earlier dates are not available here.</li>
+        <li><strong>Not ingested.</strong> Leisure and sailing craft (private vessels), military vessels, vessels with Class B transponders, and non-vessel stations (aids to navigation, search and rescue units and similar) are discarded on arrival. They are not stored, shown or counted in port calls or emission figures.</li>
+      </ul>
 
       <h2 id="processing">What we process and correct</h2>
       <p>AIS is a radio broadcast. It contains typing mistakes, faulty GPS fixes and placeholders. This is what we do about it.</p>
