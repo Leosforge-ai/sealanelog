@@ -1,4 +1,6 @@
-# OpenSeaWatch progress
+# Sealanelog progress
+
+> Formerly OpenSeaWatch. Entries below that describe past events keep the old name.
 
 ## Phases 1–6
 

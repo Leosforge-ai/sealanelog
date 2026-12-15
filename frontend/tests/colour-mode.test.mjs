@@ -67,6 +67,7 @@ const storage = (initial = {}, failing = false) => {
     localStorage: {
       getItem: (key) => { if (failing) throw new Error('blocked'); return key in data ? data[key] : null },
       setItem: (key, value) => { if (failing) throw new Error('blocked'); data[key] = String(value) },
+      removeItem: (key) => { if (failing) throw new Error('blocked'); delete data[key] },
     },
   }
   return data
@@ -155,14 +156,42 @@ test('loads the default when nothing or garbage is stored', () => {
   assert.equal(loadColourMode(), 'off')
 })
 
-test('persists and restores each mode under osw_colour_mode', () => {
-  assert.equal(COLOUR_MODE_KEY, 'osw_colour_mode')
+test('persists and restores each mode under sln_colour_mode', () => {
+  assert.equal(COLOUR_MODE_KEY, 'sln_colour_mode')
   for (const mode of colourModeOrder) {
     const data = storage()
     saveColourMode(mode)
-    assert.equal(data.osw_colour_mode, mode)
+    assert.equal(data.sln_colour_mode, mode)
     assert.equal(loadColourMode(), mode)
   }
+})
+
+test('migrates the pre-rename osw_colour_mode key once', () => {
+  const data = storage({ osw_colour_mode: 'contrast' })
+  assert.equal(loadColourMode(), 'contrast')
+  assert.equal(data.sln_colour_mode, 'contrast')
+  assert.ok(!('osw_colour_mode' in data))
+  assert.equal(loadColourMode(), 'contrast')
+})
+
+test('the new key wins over a stale legacy key', () => {
+  const data = storage({ sln_colour_mode: 'red-green', osw_colour_mode: 'contrast' })
+  assert.equal(loadColourMode(), 'red-green')
+  assert.equal(data.osw_colour_mode, 'contrast')
+})
+
+test('migrates the pre-rename osw_basemap key once', async () => {
+  const { build } = await import('esbuild')
+  const out = await build({
+    entryPoints: [new URL('../src/utils/basemaps.ts', import.meta.url).pathname],
+    bundle: true, write: false, format: 'esm', external: ['maplibre-gl'],
+  })
+  const { loadBasemap } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
+  const data = storage({ osw_basemap: 'satellite' })
+  assert.equal(loadBasemap(), 'satellite')
+  assert.equal(data.sln_basemap, 'satellite')
+  assert.ok(!('osw_basemap' in data))
+  assert.equal(loadBasemap(), 'satellite')
 })
 
 test('survives blocked storage on read and write', () => {

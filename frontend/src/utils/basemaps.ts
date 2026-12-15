@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
+import { readMigrated } from './colourMode'
 
 export type BasemapId = 'navy' | 'chart' | 'satellite'
 
@@ -9,7 +10,8 @@ export interface Basemap {
   attribution: { text: string; href: string }[]
 }
 
-const STORAGE_KEY = 'osw_basemap'
+const STORAGE_KEY = 'sln_basemap'
+const LEGACY_STORAGE_KEY = 'osw_basemap'
 export const SEAMARKS_URL = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'
 const GEBCO_URL = 'https://wms.gebco.net/mapserv?service=WMS&request=GetMap&version=1.3.0&layers=GEBCO_LATEST'
   + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256'
@@ -58,7 +60,7 @@ export const seamarkAttribution = openSeaMap
 
 export function loadBasemap(): BasemapId {
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY)
+    const value = readMigrated(STORAGE_KEY, LEGACY_STORAGE_KEY)
     if (value && value in basemaps) return value as BasemapId
   } catch {
     // Storage can be blocked; fall back to the default.

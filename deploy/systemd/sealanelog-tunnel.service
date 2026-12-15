@@ -1,0 +1,15 @@
+[Unit]
+Description=Sealanelog Cloudflare Tunnel
+After=network-online.target sealanelog-api.service
+Wants=sealanelog-api.service
+
+[Service]
+Type=simple
+# Token file (mode 600, not in git) holding the tunnel run token.
+LoadCredential=tunnel-token:%h/.config/sealanelog-tunnel/token
+ExecStart=/usr/local/bin/cloudflared tunnel run --token-file %d/tunnel-token
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

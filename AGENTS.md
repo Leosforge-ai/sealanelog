@@ -1,7 +1,7 @@
 # AGENTS.md — Operating Rules for Autonomous Implementation
 
 ## Mission
-Build **OpenSeaWatch**, a free, open-data maritime visualization, port-call tracking, vessel recognition, and TTW emissions activity platform defined in `PROJECT_SPEC.md` and `CONTRACT_CARBON_AGENTS.md`.
+Build **Sealanelog**, a free, open-data maritime visualization, port-call tracking, vessel recognition, and TTW emissions activity platform defined in `PROJECT_SPEC.md` and `CONTRACT_CARBON_AGENTS.md`.
 
 ## Tech Stack (Locked — Do Not Substitute)
 - **Backend:** Python 3.12+, `uv` for package management, FastAPI, Uvicorn, `httpx`, `websockets`, `aiomqtt`, `openpyxl` (for EU THETIS-MRV `.xlsx`), `pydantic` v2.
@@ -18,7 +18,7 @@ Build **OpenSeaWatch**, a free, open-data maritime visualization, port-call trac
 4. **Coordinate Order Discipline:** Always store and pass `latitude` and `longitude` as explicit named fields in Python/JSON. In Deck.gl and GeoJSON, enforce `[longitude, latitude]`. Validate `-90 <= lat <= 90` and `-180 <= lon <= 180`; discard AIS sentinel coordinates (`lat == 91` or `lon == 181`).
 5. **Single-Writer DuckDB Rule:** All DuckDB writes (including Parquet flushes and retention pruning) must route through `backend/app/db/writer.py`. API routes perform read-only queries or read from the live in-memory state cache.
 6. **Secrets & Config:** Read all credentials from `.env` via `pydantic-settings`. Commit `.env.example`, never `.env`.
-7. **Strict Emissions Boundary (No GLEC Math):** OpenSeaWatch computes and exposes **Tank-to-Wheel (TTW)** vessel-level emissions, actual sailed distances, port hubs, and audit provenance only. Do **NOT** implement Well-to-Wheel (WTT) fuel production uplifts, Shortest Feasible Distance (SFD) sea routing, cargo mass/TEU allocation, or reefer/hub accounting inside this repository; those belong exclusively to downstream GLEC carbon agents.
+7. **Strict Emissions Boundary (No GLEC Math):** Sealanelog computes and exposes **Tank-to-Wheel (TTW)** vessel-level emissions, actual sailed distances, port hubs, and audit provenance only. Do **NOT** implement Well-to-Wheel (WTT) fuel production uplifts, Shortest Feasible Distance (SFD) sea routing, cargo mass/TEU allocation, or reefer/hub accounting inside this repository; those belong exclusively to downstream GLEC carbon agents.
 8. **Hot-Buffer Pruning Safety:** Never `DELETE` expired rows from `ais_positions` in local DuckDB unless their hourly Parquet partition flush has succeeded and been recorded in `lake_watermarks`.
 
 ## Orca Parallel Worktree Rules
@@ -29,7 +29,7 @@ Build **OpenSeaWatch**, a free, open-data maritime visualization, port-call trac
 3. **Strict File Ownership (Merge-Conflict Prevention):**
    - Each worktree may only create/edit files scoped to its assigned phase.
    - When registering new FastAPI routers in `backend/app/main.py` or UI tabs in `VesselDrawer.tsx`, keep edits to minimal self-contained imports/blocks to make rebasing trivial.
-4. **Frozen Cross-Repo Contract:** `CONTRACT_CARBON_AGENTS.md` is the locked interface between OpenSeaWatch and the separate `Carbon-Agents` repository. Never rename fields, change units, or alter enum strings defined in that file.
+4. **Frozen Cross-Repo Contract:** `CONTRACT_CARBON_AGENTS.md` is the locked interface between Sealanelog and the separate `Carbon-Agents` repository. Never rename fields, change units, or alter enum strings defined in that file.
 
 ## Required Verification Commands
 Before reporting a phase complete, run and confirm exit code 0:

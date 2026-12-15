@@ -1,8 +1,9 @@
 import json
+import logging
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, field_validator
+from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.schemas import MMSI, Latitude, Longitude
@@ -11,20 +12,41 @@ ROOT = Path(__file__).resolve().parents[2]
 OpenWatersCorners = tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]]
 OpenWatersBox = tuple[Latitude, Longitude, Latitude, Longitude]
 
+# Cloudflare Pages project and R2 bucket names; phase B of the Sealanelog rename changes these.
+PAGES_PROJECT = "openseawatch"
+R2_BUCKET_NAME = "openseawatch-data"
+
+# Pre-rename environment names, still read when the SEALANELOG_ name is unset.
+LEGACY_ENV_NAMES = {"OPENSEAWATCH_PUBLIC_ORIGIN": "SEALANELOG_PUBLIC_ORIGIN"}
+_warned_legacy: set[str] = set()
+
+
+def warn_legacy_env(names) -> None:
+    """Log a one-time deprecation warning per legacy env name; never logs values."""
+    for legacy in sorted({str(n).upper() for n in names} & LEGACY_ENV_NAMES.keys()):
+        if legacy not in _warned_legacy:
+            _warned_legacy.add(legacy)
+            logging.getLogger(__name__).warning(
+                "Environment variable %s is deprecated; rename it to %s",
+                legacy, LEGACY_ENV_NAMES[legacy],
+            )
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8007, ge=1, le=65535)
-    cors_origins: str = "http://localhost:5173,https://openseawatch.pages.dev"
+    cors_origins: str = f"http://localhost:5173,https://{PAGES_PROJECT}.pages.dev"
     # The project's own Pages host (and its preview deployments) plus the production domain.
     cors_origin_regex: str | None = (
         r"https://([a-z0-9-]+\.)?openseawatch\.pages\.dev|https://(openseawatch|sealanelog)\.leosforge\.xyz"
     )
+    sealanelog_public_origin: str | None = None
+    openseawatch_public_origin: str | None = None  # deprecated fallback, see LEGACY_ENV_NAMES
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
-    log_file: Path | None = Path("data/logs/openseawatch.log")
+    log_file: Path | None = Path("data/logs/sealanelog.log")
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     lake_retention_days: int = Field(default=30, gt=0)  # raw ais_positions partitions in the lake
@@ -34,7 +56,7 @@ class Settings(BaseSettings):
     r2_account_id: str = ""
     r2_access_key_id: SecretStr = SecretStr("")
     r2_secret_access_key: SecretStr = SecretStr("")
-    r2_bucket: str = "openseawatch-data"
+    r2_bucket: str = R2_BUCKET_NAME
     r2_endpoint_url: AnyHttpUrl | None = None
     enable_digitraffic: bool = True
     barentswatch_enable: bool = True
@@ -58,6 +80,22 @@ class Settings(BaseSettings):
         "https://data.opensanctions.org/datasets/latest/maritime/maritime.csv"
     )
     replay_file: Path | None = None
+
+    @field_validator("sealanelog_public_origin", "openseawatch_public_origin", mode="before")
+    @classmethod
+    def empty_public_origin(cls, value):
+        return value or None
+
+    @model_validator(mode="after")
+    def use_legacy_public_origin(self):
+        if self.openseawatch_public_origin and not self.sealanelog_public_origin:
+            warn_legacy_env(["OPENSEAWATCH_PUBLIC_ORIGIN"])
+            self.sealanelog_public_origin = self.openseawatch_public_origin
+        return self
+
+    @property
+    def public_origin(self) -> str | None:
+        return self.sealanelog_public_origin
 
     @field_validator("r2_endpoint_url", mode="before")
     @classmethod

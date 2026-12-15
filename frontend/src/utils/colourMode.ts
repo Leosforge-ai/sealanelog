@@ -4,7 +4,23 @@ export type Rgb = [number, number, number]
 export type ColourMode = 'off' | 'red-green' | 'blue-yellow' | 'contrast'
 export type ShipClass = 'Cargo' | 'Tanker' | 'Passenger' | 'HighSpeed' | 'Fishing' | 'Tug' | 'Pleasure' | 'Military' | 'Other'
 
-export const COLOUR_MODE_KEY = 'osw_colour_mode'
+export const COLOUR_MODE_KEY = 'sln_colour_mode'
+const LEGACY_COLOUR_MODE_KEY = 'osw_colour_mode'
+
+// Reads `key`; when unset, takes the pre-rename `legacyKey` value once and moves it over.
+export function readMigrated(key: string, legacyKey: string): string | null {
+  const value = window.localStorage.getItem(key)
+  if (value !== null) return value
+  const legacy = window.localStorage.getItem(legacyKey)
+  if (legacy === null) return null
+  try {
+    window.localStorage.setItem(key, legacy)
+    window.localStorage.removeItem(legacyKey)
+  } catch {
+    // Migration is best effort; the legacy value still applies for this read.
+  }
+  return legacy
+}
 export const colourModeOrder: ColourMode[] = ['off', 'red-green', 'blue-yellow', 'contrast']
 export const colourModeLabels: Record<ColourMode, string> = {
   off: 'Off',
@@ -110,7 +126,7 @@ export const isColourMode = (value: unknown): value is ColourMode =>
 
 export function loadColourMode(): ColourMode {
   try {
-    const value = window.localStorage.getItem(COLOUR_MODE_KEY)
+    const value = readMigrated(COLOUR_MODE_KEY, LEGACY_COLOUR_MODE_KEY)
     return isColourMode(value) ? value : 'off'
   } catch {
     return 'off'

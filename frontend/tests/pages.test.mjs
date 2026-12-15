@@ -143,7 +143,7 @@ test('the privacy notice lists every external host and storage key the code uses
   for (const host of pages.thirdPartyHosts.map((entry) => entry.host)) assert.ok(hosts.has(host), `${host} is not used in the code`)
   for (const { key } of pages.storageKeys) assert.ok(page.includes(key), key)
   const storage = (await readFile(new URL('../src/utils/colourMode.ts', import.meta.url), 'utf8')) + basemaps
-  const used = new Set([...storage.matchAll(/'(osw_[a-z_]+)'/g)].map((m) => m[1]))
+  const used = new Set([...storage.matchAll(/'(sln_[a-z_]+)'/g)].map((m) => m[1]))
   assert.deepEqual([...used].sort(), pages.storageKeys.map((entry) => entry.key).sort())
   for (const topic of ['CF_Authorization', 'cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {
     assert.ok(page.includes(topic), topic)

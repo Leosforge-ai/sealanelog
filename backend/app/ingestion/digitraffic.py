@@ -14,7 +14,7 @@ from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
 HOST = "meri.digitraffic.fi"
-USER_HEADER = {"Digitraffic-User": "OpenSeaWatch/1.0"}
+USER_HEADER = {"Digitraffic-User": "Sealanelog/1.0"}
 API_URL = f"https://{HOST}/api/ais/v1/"
 TOPICS = [("vessels-v2/+/location", 0), ("vessels-v2/+/metadata", 0)]
 PositiveEpoch = Annotated[int, Field(strict=True, gt=0)]

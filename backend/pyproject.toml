@@ -1,5 +1,5 @@
 [project]
-name = "openseawatch"
+name = "sealanelog"
 version = "0.1.0"
 license = "LicenseRef-All-Rights-Reserved"
 classifiers = ["Private :: Do Not Upload"]

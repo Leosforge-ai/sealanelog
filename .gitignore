@@ -225,7 +225,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# OpenSeaWatch runtime data
+# Sealanelog runtime data
 data/
 *.duckdb
 *.duckdb.wal

@@ -1,5 +1,5 @@
 [Unit]
-Description=OpenSeaWatch MMSI blocklist purge
+Description=Sealanelog MMSI blocklist purge
 
 [Service]
 Type=oneshot

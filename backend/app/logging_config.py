@@ -5,7 +5,7 @@ from app.config import Settings
 
 FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 NOISY = ("httpx", "httpcore", "websockets", "uvicorn.access", "asyncio")
-_HANDLER_MARK = "_openseawatch"
+_HANDLER_MARK = "_sealanelog"
 LOG_FILE_BYTES = 5_000_000
 LOG_FILE_BACKUPS = 3
 

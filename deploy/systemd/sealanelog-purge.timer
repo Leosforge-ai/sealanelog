@@ -1,5 +1,5 @@
 [Unit]
-Description=Monthly OpenSeaWatch MMSI blocklist purge
+Description=Monthly Sealanelog MMSI blocklist purge
 
 [Timer]
 OnCalendar=monthly

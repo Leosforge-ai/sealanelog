@@ -10,7 +10,7 @@ import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app.config import Settings
+from app.config import R2_BUCKET_NAME, Settings
 from app.ingestion import barentswatch, openwaters
 from app.ingestion.source_licenses import COMMERCIAL_SAFE_SOURCES
 from app.ingestion.supervisor import supervise
@@ -257,7 +257,7 @@ def test_smoke_r2_cleanup_targets_eu_endpoint(smoke_module, monkeypatch):
     smoke_module.delete_r2_probe(settings, "_healthcheck/run/_healthcheck.parquet")
     assert seen == [
         ("DELETE", "fixture-id.eu.r2.cloudflarestorage.com",
-         "/openseawatch-data/_healthcheck/run/_healthcheck.parquet"),
+         f"/{R2_BUCKET_NAME}/_healthcheck/run/_healthcheck.parquet"),
     ]
 
 
@@ -283,7 +283,7 @@ def test_r2_probe_cleanup_after_success_or_partial_write(smoke_module, monkeypat
     assert probe_settings.database != settings.database
     assert probe_settings.r2_endpoint_url == settings.r2_endpoint_url
     _, uri, _, _ = copy.call_args.args
-    key = uri.removeprefix("r2://openseawatch-data/")
+    key = uri.removeprefix(f"r2://{R2_BUCKET_NAME}/")
     assert key.startswith("_healthcheck/") and key.endswith("/_healthcheck.parquet")
     delete.assert_called_once_with(settings, key)
     if not fail_copy:
@@ -521,7 +521,7 @@ def test_configure_logging_reenables_warnings_and_mutes_noisy_loggers(tmp_path):
         configure_logging(settings)
         assert logging.root.manager.disable == 0
         assert root.level == logging.WARNING
-        assert sum(getattr(h, "_openseawatch", False) for h in root.handlers) == 2
+        assert sum(getattr(h, "_sealanelog", False) for h in root.handlers) == 2
         logging.getLogger("app.fixture").warning("fixture warning")
         logging.getLogger("app.fixture").info("fixture info")
         logging.getLogger("httpx").warning("fixture httpx")
@@ -532,7 +532,7 @@ def test_configure_logging_reenables_warnings_and_mutes_noisy_loggers(tmp_path):
         assert "fixture info" not in text and "fixture httpx" not in text
     finally:
         for handler in root.handlers[:]:
-            if getattr(handler, "_openseawatch", False):
+            if getattr(handler, "_sealanelog", False):
                 root.removeHandler(handler)
                 handler.close()
         root.handlers[:] = saved[0]

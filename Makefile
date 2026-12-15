@@ -4,6 +4,9 @@ SHELL := /bin/bash
 SPEED ?= 60
 export SPEED
 
+# Pages project name comes from frontend/wrangler.toml (single place to change).
+PAGES_PROJECT ?= $(shell sed -n 's/^name *= *"\(.*\)"/\1/p' frontend/wrangler.toml)
+
 dev:
 	@set -m; \
 	(cd backend && exec uv run python -m app.main) & api=$$!; \
@@ -45,7 +48,7 @@ test:
 	cd frontend && npm run build && node --test "tests/*.test.mjs"
 
 deploy-pages:
-	cd frontend && npm run build && test -s dist/_worker.js && npx wrangler pages deploy dist --no-bundle
+	cd frontend && npm run build && test -s dist/_worker.js && npx wrangler pages deploy dist --no-bundle --project-name $(PAGES_PROJECT)
 
 # MMSI blocklist: removal requests (see backend/app/blocklist.py).
 block-mmsi:

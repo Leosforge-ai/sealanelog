@@ -7,7 +7,7 @@ import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
+from app.config import R2_BUCKET_NAME, Settings
 from app.db import lake_flusher
 from app.db.connection import read_rows
 from app.db.lake_flusher import LakeFlusher
@@ -426,7 +426,7 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
     template = Path(__file__).parents[2] / ".env.example"
     settings = Settings(_env_file=template, duckdb_path=tmp_path / "test.duckdb",
                         enable_digitraffic=False)
-    assert settings.r2_bucket == "openseawatch-data"
+    assert settings.r2_bucket == R2_BUCKET_NAME
     assert not settings.r2_enabled
     assert settings.openwaters_tier == "personal"
     assert {

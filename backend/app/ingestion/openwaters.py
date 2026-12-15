@@ -13,7 +13,7 @@ from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
 POSITION_TYPES = {1, 2, 3, 18, 19}
-USER_AGENT = "OpenSeaWatch/1.0 (https://github.com/Leosforge-ai/sealanelog)"
+USER_AGENT = "Sealanelog/1.0 (+https://sealanelog.leosforge.xyz; contact@leosforge.xyz)"
 
 
 def subscription(settings: Settings) -> dict:

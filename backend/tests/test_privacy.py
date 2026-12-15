@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import blocklist
-from app.config import Settings
+from app.config import R2_BUCKET_NAME, Settings
 from app.db import lake_flusher
 from app.db.connection import read_rows
 from app.db.lake_flusher import EVENTS, REFERENCES, LakeFlusher
@@ -589,7 +589,7 @@ def test_prune_on_r2_lists_and_deletes_through_the_r2_client(tmp_path, monkeypat
     settings = settings_for(
         tmp_path, r2_account_id="acct", r2_access_key_id="id", r2_secret_access_key="secret",
     )
-    assert settings.lake_base_uri == "r2://openseawatch-data"
+    assert settings.lake_base_uri == f"r2://{R2_BUCKET_NAME}"
     today = NOW.date()
     FakeR2.objects = {
         f"ais/dt={today - timedelta(days=40)}/hour=01.parquet",
@@ -630,7 +630,8 @@ def test_r2_client_signs_list_and_delete_requests_without_leaking_the_secret(tmp
     assert listed.url.host == "acct.r2.cloudflarestorage.com"
     assert dict(listed.url.params) == {"list-type": "2", "prefix": "ais/"}
     assert deleted.method == "DELETE"
-    assert deleted.url.raw_path == b"/openseawatch-data/ais/dt%3D2026-01-01/hour%3D00.parquet"
+    expected = f"/{R2_BUCKET_NAME}/ais/dt%3D2026-01-01/hour%3D00.parquet"
+    assert deleted.url.raw_path == expected.encode()
     for request in seen:
         assert request.headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKID/")
         assert "TOPSECRET" not in str(request.headers) and "TOPSECRET" not in str(request.url)
