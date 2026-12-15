@@ -1,4 +1,4 @@
-name = "openseawatch"
+name = "sealanelog"
 pages_build_output_dir = "dist"
 
 # Configure these runtime bindings in Pages Settings → Variables and secrets.

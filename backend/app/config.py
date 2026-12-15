@@ -13,8 +13,8 @@ OpenWatersCorners = tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]
 OpenWatersBox = tuple[Latitude, Longitude, Latitude, Longitude]
 
 # Cloudflare Pages project and R2 bucket names; phase B of the Sealanelog rename changes these.
-PAGES_PROJECT = "openseawatch"
-R2_BUCKET_NAME = "openseawatch-data"
+PAGES_PROJECT = "sealanelog"
+R2_BUCKET_NAME = "sealanelog-data"
 
 # Pre-rename environment names, still read when the SEALANELOG_ name is unset.
 LEGACY_ENV_NAMES = {"OPENSEAWATCH_PUBLIC_ORIGIN": "SEALANELOG_PUBLIC_ORIGIN"}
