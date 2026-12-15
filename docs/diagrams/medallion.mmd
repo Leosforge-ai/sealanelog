@@ -1,0 +1,21 @@
+flowchart LR
+  A["Live AIS feeds"] --> BR
+  subgraph BR["Bronze: raw positions"]
+    B1[("ais_positions<br/>hot 48 h, lake 30 days")]
+  end
+  BR -->|"cleaning job<br/>(built, not run in production)"| SI
+  subgraph SI["Silver: compressed tracks"]
+    S1[("silver_ais_positions<br/>silver_checkpoints")]
+  end
+  SI --> GO
+  subgraph GO["Gold: stays"]
+    G1[("gold_stationary_stays")]
+  end
+  BR -->|"geofence + rules"| DV
+  subgraph DV["Derived, kept"]
+    V1[("port_calls")]
+    V2[("voyages")]
+    V3[("vessel_anomalies")]
+  end
+  X["Removal request<br/>mmsi_blocklist"] -.->|"purge"| BR
+  X -.->|"purge"| DV

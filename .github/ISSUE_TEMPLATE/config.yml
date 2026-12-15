@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Remove a vessel or ask a private question
+    url: https://sealanelog.leosforge.xyz/contact
+    about: Use the contact form or email contact@leosforge.xyz. Do not post removal requests or personal details in a public issue.
+  - name: Report a security problem
+    url: https://github.com/Leosforge-ai/sealanelog/blob/main/SECURITY.md
+    about: Please read the security policy and report privately.

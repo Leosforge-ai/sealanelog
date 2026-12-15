@@ -1,0 +1,26 @@
+name: Data or map problem
+description: A wrong port, vessel type, number, port call or map display
+labels: ["data"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where did you see it?
+      description: Page or panel, for example "vessel panel > Port Calls"
+    validations: { required: true }
+  - type: textarea
+    id: saw
+    attributes:
+      label: What did you see?
+      description: Include the vessel name or MMSI, the port, and the date and time (UTC if you know it).
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A screenshot or a link to an official source. Please do not paste personal details.

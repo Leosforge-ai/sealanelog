@@ -118,3 +118,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - About, Impressum and Datenschutz have a full English and a full German version; the Impressum and Datenschutz stay German-binding. Map UI, vessel drawer, search, legend, layer settings and the contact form use `t()`.
 - Tests: every `t('…')` text needs a German entry, no stale entries, placeholders survive, both languages render with the switch and the Docs link. Not translated: the dev-only recognition dialog.
 - Brazilian Portuguese deferred by the owner; a German legal text is a translation of the same facts, not legal advice.
+
+## Repository polish for going public (2026-12-15)
+
+- Licence changed to PolyForm Noncommercial 1.0.0 (required notice kept); README gained the portfolio sections, architecture, entity relationship, Bronze/Silver/Gold and AI-workflow diagrams (`docs/diagrams/`, Mermaid sources plus SVG and PNG).
+- Added `CONTRIBUTING.md`, `SECURITY.md`, issue forms (data problem, bug, idea; blank issues off, removal requests go to email), a pull request template and `/.well-known/security.txt` (expires 2027-12-01; a test fails 30 days before expiry).
+- Removed the weekly gitleaks schedule (scheduled workflows on public repos are switched off after 60 days of inactivity); push and pull request triggers remain.
+- Public `/api/health` through the worker now returns only `status` and `live_vessel_count`; the full report stays on the API itself.
+- Finding: production has no Silver or Gold tables yet; the retention and removal-purge code do not cover them, so extend both and the privacy notice before the cleaning pipeline is run in production.

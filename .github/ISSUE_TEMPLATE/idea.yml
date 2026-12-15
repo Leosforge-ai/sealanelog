@@ -1,0 +1,14 @@
+name: Idea
+description: Suggest an improvement
+labels: ["idea"]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: What problem would it solve, and for whom?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: Rough idea
+      description: A sketch or a sentence is enough.

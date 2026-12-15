@@ -2,6 +2,50 @@
 
 SeaLaneLog maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
 
+**Live site:** https://sealanelog.leosforge.xyz · [Documentation](https://sealanelog.leosforge.xyz/about) · [Contact](https://sealanelog.leosforge.xyz/contact) · English and German
+
+> A free, open-data map of commercial shipping in European waters: live AIS positions, derived port calls and voyages, and auditable tank-to-wheel CO₂ estimates. Built as a portfolio project to show how a person can direct AI agents to acquire data, organise a database and ship a working product, with the rules, tests and decisions kept in the repository.
+
+Not for navigation or any safety-critical use. Best-effort, self-hosted, no uptime guarantee.
+
+## What it shows
+
+- **Data acquisition:** three open AIS feeds (MQTT, REST and WebSocket) with backoff, validation and dead-letter logging, plus reference data from NGA, UN/LOCODE, EMSA THETIS-MRV and OpenSanctions.
+- **Database design:** a single-writer DuckDB hot buffer, hourly Parquet exports to a Cloudflare R2 lake, and a Bronze, Silver and Gold layering ([data model](#data-model)).
+- **Privacy by design:** commercial vessels only; leisure, military and Class B are dropped before anything is stored; a blocklist for removal requests; 30-day retention for raw positions.
+- **Auditable emissions:** tank-to-wheel only, with the method (`AIS_PHYSICS` or `MRV_CALIBRATED`) and its limits shown next to every number.
+- **Working with AI agents:** phase-gated work under written rules, parallel worktrees, tests and CI as the gate ([workflow](#how-it-is-built-with-ai-agents)).
+
+## Architecture
+
+![Architecture](docs/diagrams/architecture.svg)
+
+Diagram sources are in [`docs/diagrams/`](docs/diagrams) (Mermaid `.mmd`, with SVG and PNG exports).
+
+## Data model
+
+Twelve tables in `backend/app/db/migrations.sql`. The relationships below are logical: the DDL declares primary keys but no foreign-key constraints, so the single writer stays fast and the lake exports stay independent.
+
+![Entity relationship diagram](docs/diagrams/erd.svg)
+
+Bronze, Silver and Gold:
+
+![Bronze, Silver and Gold](docs/diagrams/medallion.svg)
+
+- **Bronze** is the raw position table. It is the only layer with a retention limit: 48 hours in the hot buffer and `LAKE_RETENTION_DAYS` (default 30) in the lake.
+- **Derived tables** (`port_calls`, `voyages`, `vessel_anomalies`, `vessel_emissions_mrv`, `vessels`, `ports`) are kept; they are what later projects build on.
+- **Silver and Gold** (`backend/app/db/silver_gold.sql`, `make clean-drift`) compress tracks and collapse berth jitter into stays. The pipeline is built and tested but is **not run in production yet**. Before it is, the removal purge and the retention notice must cover those tables, because Silver keeps underway positions.
+
+## How it is built with AI agents
+
+![AI-assisted workflow](docs/diagrams/ai-workflow.svg)
+
+- [`AGENTS.md`](AGENTS.md) holds the written rules: locked stack, one phase at a time, no silent mocks in production paths, single-writer database rule, secrets only from the environment, and a strict emissions boundary.
+- [`PROJECT_SPEC.md`](PROJECT_SPEC.md) and the frozen interface [`CONTRACT_CARBON_AGENTS.md`](CONTRACT_CARBON_AGENTS.md) define what is built and what must not change.
+- [`PROGRESS.md`](PROGRESS.md) records, per phase, the files changed, the verification output and the known limits. [`docs/progress/`](docs/progress) keeps the earlier phase reports.
+- Gate: `make test` (backend tests, lint, frontend typecheck, build and tests) and GitHub CI with a secret scan on every push. Commits made with an assistant carry a `Co-Authored-By` trailer.
+- Human decisions stay with the maintainer: licences, privacy rules, retention, scope and every release.
+
 ## Local quickstart
 
 Install Python 3.12+, `uv`, and Node.js 22.12+. From the repository root:
@@ -90,6 +134,12 @@ SeaLaneLog is built on openly published data. The same list, with the same credi
 
 The full list with retrieval notes is in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
-## License
+## Licence
 
-All rights reserved. The source is visible for reference and evaluation only; no licence is granted to use, copy, modify, distribute or run it without written permission. See [LICENSE](LICENSE). Third-party data and dependencies keep their own licences, see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+[PolyForm Noncommercial 1.0.0](LICENSE). The source is free to read, run, modify and share for noncommercial purposes; commercial use needs written permission (contact@leosforge.xyz). Forks must keep the required notice in `LICENSE`.
+
+The licence covers the code only. Data and dependencies keep their own licences (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)); in particular OpenSanctions data (CC BY-NC) and the EOX Sentinel-2 basemap (CC BY-NC-SA) are noncommercial.
+
+## Contributing and security
+
+Issues are welcome; pull requests may not be merged. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to write an issue, and [SECURITY.md](SECURITY.md) to report a security problem.

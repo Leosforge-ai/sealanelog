@@ -186,3 +186,13 @@ test('the contact form reports a failing email service as a 424, not a 5xx the e
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('network') })
   assert.equal((await worker.fetch(contactRequest(goodForm), contactEnv)).status, 424)
 })
+
+test('the public health check hides the storage, feed and privacy details', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    status: 'ok', lake_mode: 'r2', lake_base_uri: 'r2://secret-bucket', live_vessel_count: 123,
+    active_feeds: ['barentswatch'], privacy_dropped: { military: 1 }, port_count: 5, mrv_vessel_count: 7,
+  }))
+  const response = await worker.fetch(request('/api/health'), env)
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { status: 'ok', live_vessel_count: 123 })
+})

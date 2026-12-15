@@ -260,3 +260,12 @@ test('every translated text in the code has a German entry, and no German entry 
   assert.equal(pages.translate('en', 'Last seen {n} min ago', { n: 5 }), 'Last seen 5 min ago')
   assert.equal(pages.translate('de', 'Some text without a German entry'), 'Some text without a German entry')
 })
+
+test('security.txt names a contact and has not expired (renew it before the date)', async () => {
+  const text = await readFile(new URL('../public/.well-known/security.txt', import.meta.url), 'utf8')
+  assert.match(text, /^Contact: mailto:contact@leosforge\.xyz$/m)
+  const expires = Date.parse(/^Expires: (.+)$/m.exec(text)?.[1] ?? '')
+  assert.ok(Number.isFinite(expires), 'Expires is missing')
+  assert.ok(expires > Date.now() + 30 * 24 * 3600 * 1000, 'security.txt expires within 30 days: renew it')
+  assert.ok(expires < Date.now() + 366 * 24 * 3600 * 1000, 'RFC 9116 allows at most one year')
+})

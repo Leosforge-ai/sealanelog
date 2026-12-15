@@ -1,0 +1,5 @@
+Contact: mailto:contact@leosforge.xyz
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en, de
+Canonical: https://sealanelog.leosforge.xyz/.well-known/security.txt
+Policy: https://github.com/Leosforge-ai/sealanelog/blob/main/SECURITY.md

@@ -1,0 +1,24 @@
+name: Bug report
+description: Something in the site or code does not work
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open ... 2. Tap ... 3. See ..."
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behaviour
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes:
+      label: Device, browser and language (EN or DE)
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots or console output

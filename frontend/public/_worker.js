@@ -117,6 +117,14 @@ export default {
         if (response.status >= 300 && response.status < 400 && response.status !== 304) {
           return Response.json({ error: 'Unexpected backend redirect' }, { status: 502 })
         }
+        // The public health check says only whether the service is up and how many vessels it sees;
+        // the full report (storage, feeds, privacy counters) stays on the API itself.
+        if (pathname === '/api/health' && response.status === 200) {
+          const health = await response.clone().json().catch(() => null)
+          if (typeof health?.status === 'string') {
+            return jsonReply({ status: health.status, live_vessel_count: health.live_vessel_count }, 200)
+          }
+        }
         // A clean 101 keeps the live stream working without any upstream headers: the Access
         // Set-Cookie from the handshake must never reach the browser.
         if (response.status === 101 || response.webSocket) {

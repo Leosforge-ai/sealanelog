@@ -23,7 +23,7 @@ SeaLaneLog is a free map of commercial shipping in European waters (mainly the B
 
 ## Operating Context
 - Operated by one person on their own server behind a Cloudflare Tunnel. The site is served from Cloudflare Pages with a worker that proxies the API; data lake on Cloudflare R2.
-- Public site at sealanelog.leosforge.xyz; the repository is private at the time of writing and planned to go public with issues open and push restricted to the owner.
+- Public site at sealanelog.leosforge.xyz; the repository is planned to go public under PolyForm Noncommercial 1.0.0 with issues open, pull requests possibly unmerged, and push restricted to the owner. It is a portfolio project and the data layers (derived tables, later Silver and Gold) are meant to feed a future project.
 - Live feeds: Fintraffic/Digitraffic, BarentsWatch/Kystverket, Open Waters. Derived port calls from historic Danish and Norwegian files. Reference data: NGA World Port Index, UN/LOCODE, EMSA THETIS-MRV, OpenSanctions.
 - Used on phones as much as on desktop, often with live data over mobile connections.
 
