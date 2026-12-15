@@ -10,6 +10,15 @@ Decisions (2026-12-15): Bronze 30 days, Silver 90 days, Gold no fixed end (to be
 
 `dim_vessel` leaves out `owner_name`. `dim_source` carries `commercial_safe` per source, so rows from sources that are not cleared for commercial use (`openwaters_personal`) can be filtered out in a later, commercial project.
 
+## Gold design, revised (2026-12-15; proposed, not built yet)
+
+Diagram: `docs/diagrams/gold-star.png` (source `gold-star.mmd`).
+
+- **Vessel history (SCD type 2).** A ship's identity is its IMO number; the MMSI changes when the flag changes and can be reused by another ship. `vessel_history` is an append-only log: a new row whenever the name, flag, call sign or category of a vessel changes (checked by the job). `dim_vessel` has one row per version (`vessel_key`, `valid_from`, `valid_to`, `is_current`), and every fact points to the version that was valid when the event happened.
+- **Dated snapshots instead of live views.** Views change when the code or data is fixed, so Gold is built weekly into an immutable snapshot: Parquet files under `gold/snapshot=YYYY-MM-DD/` in the lake, plus a manifest row (`gold_snapshot`: built_at, data_through, row counts). A correction produces the next snapshot; old ones stay. The snapshots are also the Gold backup. After Bronze and Silver are pruned, the snapshot is the only copy of older events.
+- **Silver prune guard.** Silver positions are deleted only if they are older than 90 days **and** a successful Gold snapshot already covers them (same idea as the Bronze rule: no deletion before the export is recorded).
+- **Removal requests (when justified).** The purge also rewrites the affected snapshot files without that vessel, like it already does for raw lake partitions.
+
 ## What exists today
 
 - The cleaning job (`app/db/drift_pipeline.py`) and the Gold views (`app/db/gold.py`) are built and tested, **off by default**. Production has no Silver or Gold tables yet.

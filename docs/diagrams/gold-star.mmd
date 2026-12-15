@@ -1,0 +1,80 @@
+erDiagram
+  dim_vessel ||--o{ fact_port_call : "vessel_key"
+  dim_vessel ||--o{ fact_stay : "vessel_key"
+  dim_vessel ||--o{ fact_voyage : "vessel_key"
+  dim_port ||--o{ fact_port_call : "port_id"
+  dim_port ||--o{ fact_stay : "port_id"
+  dim_port ||--o{ fact_voyage : "origin and dest"
+  dim_source ||--o{ fact_port_call : "backfill_source"
+  vessel_history ||--o{ dim_vessel : "builds versions"
+
+  dim_vessel {
+    bigint vessel_key PK "one per version"
+    bigint imo "stable identity when known"
+    bigint mmsi "can change with the flag"
+    string name
+    string callsign
+    string flag_iso2
+    string vessel_category
+    string glec_vessel_class
+    timestamp valid_from
+    timestamp valid_to "NULL while current"
+    boolean is_current
+  }
+  vessel_history {
+    bigint imo
+    bigint mmsi
+    string name
+    string flag_iso2
+    string callsign
+    string vessel_category
+    timestamp observed_at "append only, on change"
+  }
+  dim_port {
+    string port_id PK
+    string unlocode
+    string name
+    string country_code
+    double latitude
+    double longitude
+  }
+  dim_source {
+    string source PK
+    boolean commercial_safe
+  }
+  fact_port_call {
+    string call_id PK
+    bigint vessel_key FK
+    string port_id FK
+    timestamp arrival_ts
+    timestamp departure_ts
+    double dwell_hours
+    string detection_source
+    string backfill_source FK
+  }
+  fact_stay {
+    string stay_id PK
+    bigint vessel_key FK
+    string port_id FK
+    timestamp entered_at
+    timestamp departed_at
+    string stay_type
+  }
+  fact_voyage {
+    string voyage_id PK
+    bigint vessel_key FK
+    string origin_port_id FK
+    string dest_port_id FK
+    timestamp departure_ts
+    timestamp arrival_ts
+    double actual_sailed_nm
+    double estimated_voyage_ttw_t_co2
+    string intensity_source
+    boolean commercial_safe
+  }
+  gold_snapshot {
+    date snapshot_date PK "one folder per weekly build"
+    timestamp built_at
+    timestamp data_through
+    string row_counts
+  }
