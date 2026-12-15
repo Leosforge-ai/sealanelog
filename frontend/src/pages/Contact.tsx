@@ -55,8 +55,8 @@ export default function Contact() {
         }),
       })
       if (!response.ok) {
-        const detail = await response.json().catch(() => ({})) as { upstream?: number; code?: number; timeout?: boolean }
-        throw new Error([response.status, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean).join('/'))
+        const detail = await response.json().catch(() => ({})) as { stage?: string; kind?: string; upstream?: number; code?: number; timeout?: boolean }
+        throw new Error([response.status, detail.stage, detail.kind, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean).join('/'))
       }
       setStatus('sent')
     } catch (error) {

@@ -39,6 +39,7 @@ async function handleContact(request, env) {
   if (text(form?.website, 200)) return jsonReply({ ok: true }, 200)
   if (!emailPattern.test(email) || message.length < 10 || !token) return jsonReply({ error: 'Invalid request' }, 400)
 
+  let stage = 'verify'
   try {
     const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
@@ -50,6 +51,7 @@ async function handleContact(request, env) {
     if (!verdict.success || (verdict.hostname && verdict.hostname !== new URL(request.url).hostname)) {
       return jsonReply({ error: 'Bot check failed' }, 403)
     }
+    stage = 'send'
     const send = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${env.EMAIL_ACCOUNT_ID}/email/sending/send`,
       {
@@ -67,11 +69,11 @@ async function handleContact(request, env) {
     if (!send.ok) {
       // Only the numeric Cloudflare error code is returned, so a failure can be traced without exposing details.
       const code = (await send.json().catch(() => null))?.errors?.[0]?.code
-      return jsonReply({ error: 'Message could not be sent', upstream: send.status, code }, 502)
+      return jsonReply({ error: 'Message could not be sent', stage, upstream: send.status, code }, 502)
     }
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError'
-    return jsonReply({ error: 'Message could not be sent', timeout: timedOut }, timedOut ? 504 : 502)
+    return jsonReply({ error: 'Message could not be sent', stage, kind: error?.name, timeout: timedOut }, timedOut ? 504 : 502)
   }
   return jsonReply({ ok: true }, 200)
 }
