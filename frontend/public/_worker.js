@@ -44,6 +44,7 @@ async function handleContact(request, env) {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
+      signal: AbortSignal.timeout(8000),
     })
     const verdict = await check.json()
     if (!verdict.success || (verdict.hostname && verdict.hostname !== new URL(request.url).hostname)) {
@@ -60,11 +61,17 @@ async function handleContact(request, env) {
           subject: 'Contact form message',
           text: `Name: ${name || '(not given)'}\nEmail: ${email}\n\n${message}\n`,
         }),
+        signal: AbortSignal.timeout(8000),
       },
     )
-    if (!send.ok) return jsonReply({ error: 'Message could not be sent' }, 502)
-  } catch {
-    return jsonReply({ error: 'Message could not be sent' }, 502)
+    if (!send.ok) {
+      // Only the numeric Cloudflare error code is returned, so a failure can be traced without exposing details.
+      const code = (await send.json().catch(() => null))?.errors?.[0]?.code
+      return jsonReply({ error: 'Message could not be sent', upstream: send.status, code }, 502)
+    }
+  } catch (error) {
+    const timedOut = error?.name === 'TimeoutError'
+    return jsonReply({ error: 'Message could not be sent', timeout: timedOut }, timedOut ? 504 : 502)
   }
   return jsonReply({ ok: true }, 200)
 }

@@ -19,6 +19,7 @@ export default function Contact() {
   const widgetId = useRef<string | undefined>(undefined)
   const [token, setToken] = useState('')
   const [status, setStatus] = useState<Status>('idle')
+  const [errorCode, setErrorCode] = useState('')
 
   useEffect(() => {
     if (!SITE_KEY) return
@@ -46,16 +47,21 @@ export default function Contact() {
     try {
       const response = await fetch('/api/contact', {
         method: 'POST',
+        signal: AbortSignal.timeout(20000),
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           name: form.get('name'), email: form.get('email'), message: form.get('message'),
           website: form.get('website'), token,
         }),
       })
-      if (!response.ok) throw new Error(String(response.status))
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({})) as { upstream?: number; code?: number; timeout?: boolean }
+        throw new Error([response.status, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean).join('/'))
+      }
       setStatus('sent')
-    } catch {
+    } catch (error) {
       setStatus('error')
+      setErrorCode(error instanceof Error ? error.message : '')
       setToken('')
       if (widgetId.current) window.turnstile?.reset(widgetId.current)
     }
@@ -95,7 +101,7 @@ export default function Contact() {
             className="min-h-[44px] w-fit rounded-full border border-white/30 px-5 py-2 font-medium text-white hover:bg-white/10 disabled:opacity-50">
             {status === 'sending' ? 'Sending…' : 'Send'}
           </button>
-          {status === 'error' && <p role="alert">The message could not be sent. Please try again or write to <ContactEmail />.</p>}
+          {status === 'error' && <p role="alert">The message could not be sent{errorCode ? ` (code ${errorCode})` : ''}. Please try again or write to <ContactEmail />.</p>}
         </form>
       )}
     </PageShell>
