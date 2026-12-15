@@ -1,7 +1,7 @@
 [project]
 name = "sealanelog"
 version = "0.1.0"
-license = "LicenseRef-All-Rights-Reserved"
+license = "PolyForm-Noncommercial-1.0.0"
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.12"
 dependencies = [

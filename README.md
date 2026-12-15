@@ -2,6 +2,8 @@
 
 SeaLaneLog maps live AIS, tracks port calls and voyages, and estimates vessel-level tank-to-wheel (TTW) emissions. FastAPI normalizes the feeds into an in-memory vessel store. A single DuckDB writer persists five-second batches and exports Parquet to local storage or Cloudflare R2. The React map receives viewport updates over WebSocket.
 
+**Licence:** [PolyForm Noncommercial 1.0.0](LICENSE) (SPDX `PolyForm-Noncommercial-1.0.0`) · **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
 **Live site:** https://sealanelog.leosforge.xyz · [Documentation](https://sealanelog.leosforge.xyz/about) · [Contact](https://sealanelog.leosforge.xyz/contact) · English and German
 
 > A free, open-data map of commercial shipping in European waters: live AIS positions, derived port calls and voyages, and auditable tank-to-wheel CO₂ estimates. Built as a portfolio project to show how a person can direct AI agents to acquire data, organise a database and ship a working product, with the rules, tests and decisions kept in the repository.
