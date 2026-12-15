@@ -20,30 +20,47 @@ Not for navigation or any safety-critical use. Best-effort, self-hosted, no upti
 
 ## Architecture
 
-![Architecture](docs/diagrams/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.svg">
+  <img alt="Architecture" src="docs/diagrams/architecture.svg">
+</picture>
 
-Diagram sources are in [`docs/diagrams/`](docs/diagrams) (Mermaid `.mmd`, with SVG and PNG exports).
+The diagrams are drawn by [`docs/diagrams/build_diagrams.py`](docs/diagrams/build_diagrams.py) (SVG and PNG, light and dark). Tables and columns: [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
 
 ## Data model
 
 Twelve tables in `backend/app/db/migrations.sql`. The relationships below are logical: the DDL declares primary keys but no foreign-key constraints, so the single writer stays fast and the lake exports stay independent.
 
-![Entity relationship diagram](docs/diagrams/erd.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/source-erd-dark.svg">
+  <img alt="Source tables" src="docs/diagrams/source-erd.svg">
+</picture>
 
 Bronze, Silver and Gold:
 
-![Bronze, Silver and Gold](docs/diagrams/medallion.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/medallion-dark.svg">
+  <img alt="Bronze, Silver and Gold" src="docs/diagrams/medallion.svg">
+</picture>
 
 - **Bronze** is the raw position table, kept 30 days (48 hours in the hot buffer, `LAKE_RETENTION_DAYS` in the lake).
 - **Silver** is the cleaned track (drift removed, berth jitter collapsed), kept 90 days (`SILVER_RETENTION_DAYS`).
-- **Gold** is a small star made of views over the event tables: `fact_port_call`, `fact_stay`, `fact_voyage` with `dim_vessel`, `dim_port` and `dim_source`. It has no fixed end. `dim_vessel` leaves out owner names, and `dim_source` carries each source's licence flag so rows that are not cleared for commercial use can be filtered later.
-- A removal request deletes the vessel from every layer.
-- Gold keeps a versioned vessel dimension and immutable event facts, written weekly as dated Parquet snapshots; see the [diagram](docs/diagrams/gold-star.png) and the runbook. A removal request is recorded in a register and handled as a tombstone (identity emptied, index kept) or a delete.
+- **Gold** is a small star: facts for port calls, stays and voyages with vessel, port and source dimensions. It has no fixed end. The vessel dimension keeps one row per version (a new name or flag makes a new row), and facts point at the version that applied at the time. Every key is a hash of the same kind. Gold is written weekly as a dated Parquet snapshot, which is also its backup. Full columns: [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
+- A removal request names a vessel by MMSI or IMO and a period. Bronze and Silver positions are deleted; Gold rows are tombstoned (identity emptied, type, size and flag kept) or deleted. The register keeps the decision; the requester's contact data is kept for three years.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/gold-star-brief-dark.svg">
+  <img alt="Gold star, key columns" src="docs/diagrams/gold-star-brief.svg">
+</picture>
+
 - The Silver and Gold job (`SILVER_GOLD_ENABLED`) is built and tested but **off in production** until the privacy notice describes it; see [docs/SILVER_GOLD_RUNBOOK.md](docs/SILVER_GOLD_RUNBOOK.md).
 
 ## How it is built with AI agents
 
-![AI-assisted workflow](docs/diagrams/ai-workflow.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/ai-workflow-dark.svg">
+  <img alt="How it is built with AI agents" src="docs/diagrams/ai-workflow.svg">
+</picture>
 
 - [`AGENTS.md`](AGENTS.md) holds the written rules: locked stack, one phase at a time, no silent mocks in production paths, single-writer database rule, secrets only from the environment, and a strict emissions boundary.
 - [`PROJECT_SPEC.md`](PROJECT_SPEC.md) and the frozen interface [`CONTRACT_CARBON_AGENTS.md`](CONTRACT_CARBON_AGENTS.md) define what is built and what must not change.
