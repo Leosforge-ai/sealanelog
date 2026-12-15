@@ -10,7 +10,7 @@ Decisions (2026-12-15): Bronze 30 days, Silver 90 days, Gold no fixed end (to be
 
 `dim_vessel` leaves out `owner_name`. `dim_source` carries `commercial_safe` per source, so rows from sources that are not cleared for commercial use (`openwaters_personal`) can be filtered out in a later, commercial project.
 
-## Gold design, revised (2026-12-15; proposed, not built yet)
+## Gold design (built on branch `feature/gold-history-snapshots`; off in production)
 
 Diagram: `docs/diagrams/gold-star.png` (source `gold-star.mmd`).
 
@@ -29,10 +29,38 @@ Diagram: `docs/diagrams/gold-star.png` (source `gold-star.mmd`).
 
 ## What exists today
 
-- The cleaning job (`app/db/drift_pipeline.py`) and the Gold views (`app/db/gold.py`) are built and tested, **off by default**. Production has no Silver or Gold tables yet.
-- The removal purge (`make purge-blocklist`, `make block-mmsi`) now also deletes the vessel's rows from Silver and Gold, when those tables exist.
-- Silver is pruned after 90 days by the job itself.
-- Gold lives only in the local DuckDB file. It is not exported to the lake yet, so it is not backed up off the server. Add a Parquet export (for example `gold/` once a day) before relying on it.
+Built and tested, **off by default** (`SILVER_GOLD_ENABLED=false`); production has no Silver or Gold tables yet.
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| `vessel_history`, versioned `dim_vessel` view | `app/db/gold.py` | New row when MMSI, name, call sign, flag or category changes; chain by IMO (else MMSI); first version valid from 1900-01-01 |
+| Facts `fact_port_call`, `fact_stay`, `fact_voyage` | `app/db/gold.py` | Tables. Closed events only, never rewritten. No MMSI/IMO; ids are the first 16 hex characters of a SHA-256 of the source id (source ids contain the MMSI). Events without a vessel row get an empty `vessel_key` |
+| Weekly snapshot | `build_snapshot` | `gold/snapshot=YYYY-MM-DD/<table>.parquet` (local lake path, or R2 through the existing DuckDB secret), manifest in `gold_snapshot`; an existing date is never rewritten; setting `GOLD_SNAPSHOT_INTERVAL_DAYS` (7) |
+| Silver prune guard | `prune_silver` in `app/db/writer.py` | Deletes only rows older than `SILVER_RETENTION_DAYS` **and** older than the newest snapshot's `data_through`; no snapshot, no deletion |
+| Removal register and handling | `app/db/removal.py`, `python -m app.blocklist add --mode ...` | `removal_requests`; modes `tombstone` (default) and `delete`; Bronze and Silver positions always deleted; stored snapshot files rewritten; requester contact and free text cleared by `prune_requester_data` (3 years, not scheduled) |
+| Job | `make_silver_gold_job` | clean Bronze, record vessel changes, publish closed events, snapshot when due, prune Silver |
+
+Removal example (justified request, tombstone mode):
+
+```sh
+cd backend && uv run python -m app.blocklist add --mmsi 230000001 --imo 9000001 \
+  --reason "owner request" --source email --mode tombstone \
+  --justification-category owner_request --verification "ownership confirmed by email" \
+  --requester-contact owner@example.org
+```
+
+Categories: `owner_request`, `personal_data`, `legal_obligation`, `other`. Add `--mode delete` to remove the vessel from Gold and the snapshots as well. While the API runs, the request is queued and applied within a minute, like any blocklist entry.
+
+Tombstone means: the vessel's `imo`, `mmsi`, `name` and `callsign` are emptied in `vessel_history`, `dim_vessel` and the stored `dim_vessel` snapshot files, the rows are marked with the request id, and every key, timing and port stays. Flag and category stay.
+
+Limits and known gaps:
+
+- Snapshot writing and rewriting for **R2** goes through the same `COPY` code as the existing lake exports but is only tested against the local lake path.
+- The removal handling reads the vessel's versions by MMSI or IMO. Versions under another MMSI are found only through a shared IMO.
+- Snapshot files are rewritten, but a copy of the bucket made by someone else is out of reach.
+- A tombstoned event is pseudonymised, not proven anonymous.
+- Gold lives in the DuckDB file and, once the job runs, in the dated snapshots in the lake; there is no automatic restore tool yet.
+- The privacy notice does not describe Silver, Gold or the register yet; see the checklist.
 
 ## Before enabling (checklist)
 

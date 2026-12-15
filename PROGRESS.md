@@ -134,3 +134,9 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - The removal purge now also deletes from Silver and Gold when those tables exist; `dim_vessel` omits `owner_name` (no code fills it anyway); `dim_source` carries `commercial_safe`.
 - Tests: `backend/tests/test_gold.py` (purge with and without Silver/Gold tables, 90-day prune that keeps Gold, view content without owner names, empty-buffer and normal job runs). `make test` exit 0, 256 backend tests.
 - Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` has the checklist and the notice text. Known gap: Gold lives only in the local DuckDB file until a lake export is added.
+
+## Gold history, snapshots, prune guard and removal register (2026-12-15, branch `feature/gold-history-snapshots`)
+
+- Built: `vessel_history` and the versioned `dim_vessel` view; fact tables (closed events, no MMSI/IMO, hashed ids); weekly dated Parquet snapshots with the `gold_snapshot` manifest; Silver prune guard (nothing deleted without a recorded snapshot); `removal_requests` register with tombstone and delete modes, snapshot rewriting and the `app.blocklist add --mode ...` flags (also through the spool); requester-data retention function (3 years, not scheduled). Setting `GOLD_SNAPSHOT_INTERVAL_DAYS` (7). No existing table or column changed; all new objects are created by `ensure_gold_schema`.
+- Verified: `backend/tests/test_gold.py` (isolated in-memory and temporary databases and lake paths), ruff clean, `make test` exit 0.
+- Not enabled: `SILVER_GOLD_ENABLED` stays false; privacy notice and About page unchanged. R2 snapshot writing is untested against a real bucket. See `docs/SILVER_GOLD_RUNBOOK.md` for the limits.

@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # Silver and Gold stay off until the owner enables them (docs/SILVER_GOLD_RUNBOOK.md).
     silver_gold_enabled: bool = False
     silver_retention_days: int = Field(default=90, gt=0)  # Silver positions; Gold has no fixed end
+    gold_snapshot_interval_days: int = Field(default=7, gt=0)
     silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
     blocklist_spool_dir: Path = Path("data/blocklist_spool")
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)

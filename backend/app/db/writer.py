@@ -204,10 +204,22 @@ def table_exists(db: duckdb.DuckDBPyConnection, name: str) -> bool:
 
 
 def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -> int:
-    """Delete Silver positions older than the retention; Gold has no fixed end and is kept."""
+    """Delete Silver positions older than the retention and covered by a recorded Gold snapshot.
+
+    Gold has no fixed end and is never touched. Without a snapshot nothing is deleted, the same
+    rule as for Bronze: no deletion before the export is on record.
+    """
     if not table_exists(db, "silver_ais_positions"):
         return 0
     cutoff = (now or datetime.now(UTC).replace(tzinfo=None)) - timedelta(days=retention_days)
+    through = (
+        db.execute("SELECT max(data_through) FROM gold_snapshot").fetchone()[0]
+        if table_exists(db, "gold_snapshot") else None
+    )
+    if through is None:
+        logger.info("Silver prune skipped: no Gold snapshot is recorded yet")
+        return 0
+    cutoff = min(cutoff, through)
     db.begin()
     try:
         deleted = db.execute(

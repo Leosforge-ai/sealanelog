@@ -20,8 +20,11 @@ erDiagram
     timestamp valid_from
     timestamp valid_to "NULL while current"
     boolean is_current
+    string redaction_id "identity emptied"
   }
   vessel_history {
+    bigint vessel_key PK
+    string identity_key "imo:N or mmsi:N"
     bigint imo
     bigint mmsi
     string name
@@ -29,6 +32,7 @@ erDiagram
     string callsign
     string vessel_category
     timestamp observed_at "append only, on change"
+    string redaction_id "set by a removal"
   }
   dim_port {
     string port_id PK
@@ -43,7 +47,7 @@ erDiagram
     boolean commercial_safe
   }
   fact_port_call {
-    string call_id PK
+    string call_id PK "hash of the source id"
     bigint vessel_key FK
     string port_id FK
     timestamp arrival_ts
@@ -51,6 +55,7 @@ erDiagram
     double dwell_hours
     string detection_source
     string backfill_source FK
+    timestamp published_at "closed events only"
   }
   fact_stay {
     string stay_id PK
@@ -72,6 +77,19 @@ erDiagram
     string intensity_source
     boolean commercial_safe
   }
+  removal_requests {
+    string request_id PK
+    bigint mmsi
+    bigint imo
+    timestamp received_at
+    timestamp decided_at
+    string decision "granted_tombstone, granted_delete"
+    string justification_category
+    string verification_method
+    string requester_contact "cleared after 3 years"
+    string redaction_run
+  }
+  vessel_history ||--o{ removal_requests : "redaction_id"
   gold_snapshot {
     date snapshot_date PK "one folder per weekly build"
     timestamp built_at
