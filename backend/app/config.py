@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,https://openseawatch.pages.dev"
     # The project's own Pages host (and its preview deployments) plus the production domain.
     cors_origin_regex: str | None = (
-        r"https://([a-z0-9-]+\.)?openseawatch\.pages\.dev|https://openseawatch\.leosforge\.xyz"
+        r"https://([a-z0-9-]+\.)?openseawatch\.pages\.dev|https://(openseawatch|sealanelog)\.leosforge\.xyz"
     )
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")

@@ -1,6 +1,6 @@
 {
-  "name": "Nautigraph",
-  "short_name": "Nautigraph",
+  "name": "Sealanelog",
+  "short_name": "Sealanelog",
   "description": "Free live vessel tracking, port calls and tank-to-wheel emissions activity for European waters.",
   "start_url": "/",
   "display": "standalone",

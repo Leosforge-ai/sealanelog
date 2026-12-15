@@ -92,3 +92,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - `VITE_RECOGNITION_OFFERED` (default false, always on in dev) hides the Recognize button and modal in production builds.
 - Tests in `frontend/tests/pages.test.mjs`: operator fields, no placeholders, flag, no carbon-agents text. `make test` exit 0.
 - The record of processing activities is kept outside git in `legal-private/`.
+
+## Rename to Sealanelog (2026-12-15)
+
+- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options are kept.
+- New host `sealanelog.leosforge.xyz`: CORS regex default, `.env.example` and the user unit allow both it and `openseawatch.leosforge.xyz` (transition). `frontend/.env.production` now uses same-origin API/WebSocket and `VITE_R2_PUBLIC_URL=https://sealanelog.leosforge.xyz`. `_worker.js` and `_routes.json` hold no host name.
+- Unchanged internal names: systemd units, Python package, env vars, R2 bucket, Pages project `openseawatch`, `osw_*` keys. GitHub repo renamed to `Leosforge-ai/sealanelog`.
+- If `CORS_ORIGIN_REGEX` is set in `.env`, it must also include `sealanelog\.leosforge\.xyz`.

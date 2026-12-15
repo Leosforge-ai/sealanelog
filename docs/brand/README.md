@@ -1,6 +1,8 @@
-# Logo directions and the Nautigraph logo
+# Logo directions and the Sealanelog logo
 
-**Chosen: direction C (port gate), under the name Nautigraph.** The final files are in `nautigraph/` (lockups on dark and light, bare marks, app icons, `png/` renders, `comparison.png`). `mark-small-*` and `app-icon-small.svg` are the simplified variants for 48 px and below. Regenerate with `PYTHONPATH=docs/brand uv run --with fonttools python docs/brand/build_nautigraph.py` then `node docs/brand/render_nautigraph.mjs` (needs `playwright-core`; set `CHROME`, and `PLAYWRIGHT_RESOLVE_FROM` if it is not installed locally). The web assets in `frontend/public` are copies of these files.
+**Current: direction C (port gate), under the name Sealanelog.** The files are in `sealanelog/` (wordmark SEALANELOG with LANE in the accent colour; regenerate with `build_sealanelog.py` and `render_sealanelog.mjs`, same requirements as below). The previous name's set in `nautigraph/` is kept for reference.
+
+**Previous: direction C (port gate), under the name Nautigraph.** The final files are in `nautigraph/` (lockups on dark and light, bare marks, app icons, `png/` renders, `comparison.png`). `mark-small-*` and `app-icon-small.svg` are the simplified variants for 48 px and below. Regenerate with `PYTHONPATH=docs/brand uv run --with fonttools python docs/brand/build_nautigraph.py` then `node docs/brand/render_nautigraph.mjs` (needs `playwright-core`; set `CHROME`, and `PLAYWRIGHT_RESOLVE_FROM` if it is not installed locally). The web assets in `frontend/public` are copies of these files.
 
 The three original proposals below are kept for reference (they use the former working name).
 

@@ -1,6 +1,6 @@
 """One privacy filter for every intake path: Digitraffic, BarentsWatch, Open Waters, replay.
 
-Nautigraph holds no personal data, so the following never reach Bronze, the live store, the
+Sealanelog holds no personal data, so the following never reach Bronze, the live store, the
 WebSocket stream, the API or the lake: Class B transponders (AIS messages 18, 19 and 24),
 military (35), sailing (36) and leisure (37) craft, non-vessel MMSIs (aids to navigation, SAR,
 beacons) and every MMSI on ``mmsi_blocklist``. The ship-type rules are the ones the historical

@@ -441,6 +441,8 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
             "http://localhost:5173",
             "https://openseawatch.pages.dev",
             "https://preview.openseawatch.pages.dev",
+            "https://openseawatch.leosforge.xyz",
+            "https://sealanelog.leosforge.xyz",
         ):
             preflight = client.options("/api/voyages/context", headers={
                 "Origin": origin,
@@ -463,7 +465,7 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
             assert "Origin" in response.headers["vary"]
             assert "test-fixture" not in response.text
             assert response.json()["lake_mode"] == "local"
-        denied = "https://openseawatch.pages.dev.example.org"
+        denied = "https://sealanelog.leosforge.xyz.example.org"
         assert client.options("/api/health", headers={
             "Origin": denied, "Access-Control-Request-Method": "GET",
         }).status_code == 400
