@@ -82,7 +82,7 @@ export default function Contact() {
       {!SITE_KEY ? (
         <p role="status">The contact form is not available right now. Please write to <ContactEmail />.</p>
       ) : status === 'sent' ? (
-        <p role="status"><strong>Thank you, your message was sent.</strong> I answer to the email address you gave.</p>
+        <p role="status"><strong>Thank you, your message was sent.</strong> I answer to the email address you gave; please check your spam folder if you do not see a reply.</p>
       ) : (
         <form onSubmit={submit} className="grid max-w-xl gap-4">
           <label className="grid gap-1">Name (optional)
@@ -101,6 +101,10 @@ export default function Contact() {
           <div ref={widget} />
           <p className="text-sm text-slate-300">
             Your details are used only to answer you and are not stored on this site. See the <a href="/datenschutz">privacy notice</a> (section 13).
+          </p>
+          <p className="text-sm text-slate-300">
+            You get no confirmation email. My reply comes from <ContactEmail />, so please check your spam folder if you
+            do not see it. This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.
           </p>
           <button type="submit" disabled={!token || status === 'sending'}
             className="min-h-[44px] w-fit rounded-full border border-white/30 px-5 py-2 font-medium text-white hover:bg-white/10 disabled:opacity-50">
