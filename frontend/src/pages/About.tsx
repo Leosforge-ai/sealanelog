@@ -1,4 +1,5 @@
 import PageShell from './PageShell'
+import { useLang } from '../i18n'
 import { PRODUCT_NAME } from '../brand'
 import { ContactEmail } from './operator'
 
@@ -84,7 +85,24 @@ export const sources = [
   },
 ]
 
-export default function About() {
+
+/** German wording of the "Used for" column; credit and licence texts stay in the providers' own words. */
+const usedForDe: Record<string, string> = {
+  'Fintraffic / Digitraffic': 'Live-AIS-Positionen in finnischen und angrenzenden Ostseegewässern.',
+  'BarentsWatch / Norwegian Coastal Administration': 'Live-AIS-Positionen in der norwegischen Wirtschaftszone sowie rund um Spitzbergen und Jan Mayen. Der offene Dienst lässt Fischereifahrzeuge unter 15 m und Freizeitfahrzeuge unter 45 m aus.',
+  'Kystverket / BarentsWatch Historic AIS': 'Historische AIS-Daten ab dem 1. Dezember 2026 für Häfen in Norwegen. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert.',
+  'Danish Maritime Authority AIS data': 'Tägliche AIS-Dateien für dänische Gewässer ab dem 1. Dezember 2026. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert. Class-B-Transponder, Freizeitfahrzeuge und Militärschiffe sind ausgenommen.',
+  'Open Waters': 'AIS-Positionen aus einem weltweiten Empfängernetz, genutzt für ausgewählte Hafenzufahrten außerhalb Finnlands und Norwegens. Die Abdeckung ist ungleichmäßig.',
+  'NGA World Port Index': 'Hafenstandorte und -namen für das Hafenregister.',
+  'UNECE UN/LOCODE': 'Standardisierte Hafen- und Ortscodes.',
+  'EMSA THETIS-MRV': 'Verifizierte Jahresberichte zu CO₂-Emissionen großer Schiffe in EU-/EWR-Häfen, genutzt zur Kalibrierung der Emissionsschätzungen.',
+  'OpenSanctions': 'Sanktionskennzeichen bei Schiffen. Das Backend lädt einmal täglich die OpenSanctions-Schiffsliste herunter und gleicht IMO- und MMSI-Nummern ab. Ein passendes Schiff erhält ein Sanctioned-Abzeichen und eine rote Umrandung; die Namen der Sanktionslisten, auf denen es steht (zum Beispiel us_ofac_sdn, eu_sanctions_map), werden mit gespeichert. Namen von Personen oder Unternehmen werden aus dem Datensatz nicht übernommen.',
+  'OpenFreeMap / OpenStreetMap': 'Basiskarten Navy und Chart.',
+  'GEBCO': 'Bathymetrie (Meerestiefe) als Schattierung der Basiskarte Chart.',
+  'OpenSeaMap': 'Seezeichen-Ebene (Tonnen, Baken, Feuer).',
+  'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
+}
+function AboutEn() {
   return (
     <PageShell title="About" path="/about">
       <h1>About {PRODUCT_NAME}</h1>
@@ -178,4 +196,105 @@ export default function About() {
       </p>
     </PageShell>
   )
+}
+
+function AboutDe() {
+  return (
+    <PageShell title="Über" path="/about">
+      <h1>Über {PRODUCT_NAME}</h1>
+      <p className="lead">
+        {PRODUCT_NAME} zeigt Schiffe in europäischen Gewässern live, mit ihren Hafenanläufen und einer Schätzung, wie viel CO₂ sie unterwegs ausstoßen.
+        Der Dienst ist kostenlos und beruht auf offen veröffentlichten Daten.
+      </p>
+      <nav aria-label="Auf dieser Seite" className="toc">
+        <a href="#what">Was es ist</a><a href="#sources">Datenquellen</a><a href="#coverage">Abdeckung</a><a href="#processing">Was wir korrigieren</a>
+        <a href="#emissions">CO₂-Schätzungen</a><a href="#updates">Aktualisierung</a>
+        <a href="#navigation">Nicht zur Navigation</a><a href="#contact">Kontakt</a>
+      </nav>
+
+      <h2 id="what">Was es ist</h2>
+      <ul>
+        <li><strong>Live-Schiffskarte.</strong> Schiffe, die AIS (das automatische Identifikationssystem) senden, vor allem in der Ostsee und in norwegischen Gewässern, dazu ausgewählte Hafenzufahrten andernorts.</li>
+        <li><strong>Hafenanläufe.</strong> Wann ein Schiff einen Hafen anläuft und verlässt und wie lange es blieb.</li>
+        <li><strong>Tank-to-Wheel-CO₂-Schätzungen.</strong> Das CO₂, das ein Schiff aus dem an Bord verbrannten Treibstoff freisetzt, pro Stunde und pro Seemeile. Wir nennen das Tank-to-Wheel (TTW). Es enthält weder Herstellung noch Transport des Treibstoffs und verteilt die Emissionen nicht auf die Ladung.</li>
+        <li><strong>Schiffserkennung</strong> (experimentell). Eine fotobasierte Schätzung der Schiffsklasse. Sie wird auf der öffentlichen Seite nicht angeboten, sondern nur in selbst betriebenen und Entwicklungsumgebungen.</li>
+      </ul>
+      <p>{PRODUCT_NAME} beruht auf offenen Daten, hat keine Benutzerkonten und zeigt keine Werbung.</p>
+
+      <h2 id="sources">Datenquellen und Lizenzen</h2>
+      <p>Vielen Dank an die unten genannten Organisationen. Bitte beachten Sie deren Bedingungen, wenn Sie das hier Gezeigte weiterverwenden.</p>
+      <div className="scroll-x" role="region" aria-label="Datenquellen" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Quelle</th><th scope="col">Verwendet für</th><th scope="col">Lizenz und Quellenangabe (Originaltext)</th></tr></thead>
+          <tbody>
+            {sources.map(({ name, use, licence, href }) => (
+              <tr key={name}>
+                <th scope="row"><a href={href}>{name}</a></th>
+                <td>{usedForDe[name] ?? use}</td>
+                <td>{licence}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>Noch nicht angebunden:</strong> AISHub, ein gemeinsames Netz von AIS-Empfängern, ist als künftige Quelle geplant. Heute werden keine AISHub-Daten erhoben, gespeichert oder angezeigt.</p>
+
+      <h2 id="coverage">Abdeckung und was ausgelassen wird</h2>
+      <ul>
+        <li><strong>Beginn der Erfassung.</strong> Live-AIS-Positionen werden seit dem 13. Dezember 2026 gespeichert. Aus den historischen dänischen und norwegischen Dateien abgeleitete Hafenanläufe reichen bis zum 1. Dezember 2026 zurück. Rohpositionen werden 30 Tage aufbewahrt. Ein Archiv älterer Fahrten gibt es nicht, frühere Zeiträume sind hier daher nicht verfügbar.</li>
+        <li><strong>Nicht erfasst.</strong> Freizeit- und Segelfahrzeuge (Privatschiffe), Militärschiffe, Schiffe mit Class-B-Transpondern sowie Nicht-Schiffs-Stationen (Seezeichen, Seenotrettungseinheiten und Ähnliches) werden bei Eingang verworfen. Sie werden weder gespeichert noch angezeigt noch in Hafenanläufen oder Emissionswerten mitgezählt.</li>
+      </ul>
+
+      <h2 id="processing">Was wir verarbeiten und korrigieren</h2>
+      <p>AIS ist ein Funksignal. Es enthält Tippfehler, fehlerhafte GPS-Positionen und Platzhalter. So gehen wir damit um.</p>
+      <ul>
+        <li><strong>Ungültige Meldungen werden verworfen.</strong> Positionen außerhalb des gültigen Bereichs (Breite innerhalb ±90°, Länge innerhalb ±180°) und AIS-Platzhalter für &bdquo;nicht verfügbar&ldquo; (Breite 91, Länge 181) werden verworfen.</li>
+        <li><strong>Auffälligkeitsmarkierungen.</strong> Ein Schiff, das sich scheinbar schneller als 50 Knoten zwischen zwei Meldungen bewegt oder in unter zehn Minuten mehr als 50 km springt, wird in seinem Schiffsfenster markiert.</li>
+        <li><strong>Sprünge und Rauschen in gespeicherten Tracks.</strong> Ein Offline-Bereinigungslauf entfernt vereinzelte Einzelpunkt-Sprünge (eine Position, die zu beiden Nachbarn mehr als 50 Knoten bedeuten würde) und fasst das Streuen eines Schiffs am Liegeplatz oder vor Anker zu einem Aufenthalt mit Ankunfts- und Abfahrtszeit zusammen. Dieser Lauf ist gebaut und getestet, wird aber noch nicht auf die Live-Karte angewendet; es kann also weiterhin Rauschen zu sehen sein.</li>
+        <li><strong>Hafenzuordnung.</strong> Ein Schiff gilt als im Hafen, wenn es mindestens 15 Minuten innerhalb des Hafengebiets bleibt und sich langsam bewegt oder als festgemacht gemeldet ist. Es verlässt den Hafen, wenn es sich deutlich und mit Fahrt aus dem Gebiet entfernt. Schiffe, die einen Hafen nur passieren, zählen nicht. Die Häfen stammen aus dem NGA World Port Index und UN/LOCODE.</li>
+        <li><strong>Schiffstypen und Flaggen.</strong> Die Kategorie (Fracht, Tanker, Passagier usw.) stammt aus dem AIS-Schiffstyp, die Flagge aus dem Ländercode der MMSI-Nummer.</li>
+      </ul>
+
+      <h2 id="emissions">CO₂-Schätzungen und ihre Grenzen</h2>
+      <p>Jede Schätzung zeigt ihre Grundlage im Reiter Emissions eines Schiffs.</p>
+      <ul>
+        <li><strong><code>AIS_PHYSICS</code>.</strong> Ein Modell: Motorleistung, Geschwindigkeit und Treibstoffverbrauch stammen aus Referenzwerten der Schiffsklasse, skaliert mit der Schiffslänge und der dritten Potenz der Geschwindigkeit relativ zu einer typischen Reisegeschwindigkeit, und werden mit einem festen Emissionsfaktor für Schiffsdiesel in CO₂ umgerechnet (3,114 kg CO₂ pro kg Treibstoff). Das ist eine plausible Größenordnung, keine Messung.</li>
+        <li><strong><code>MRV_CALIBRATED</code>.</strong> Steht die IMO-Nummer des Schiffs im EU-THETIS-MRV-Bericht, dient das vom Betreiber gemeldete und von einem Verifizierer geprüfte durchschnittliche CO₂ pro Seemeile als Anker und wird an die aktuelle Geschwindigkeit angepasst. Das betrifft vor allem größere Schiffe (über 5.000 Bruttoraumzahl) in EU-/EWR-Häfen; der Bericht erscheint jährlich und hinkt daher hinterher.</li>
+      </ul>
+      <p>
+        Grenzen: Die Werte sind Schätzungen für ein einzelnes Schiff zu einem einzelnen Zeitpunkt. Sie kennen weder den tatsächlichen Motor, die Last, das Wetter,
+        die Treibstoffart noch die Ladung. Sie decken nur Tank-to-Wheel ab: keine Treibstoff-Lieferkette (Well-to-Tank), keine kürzeste Route
+        und keine Zuordnung zur Ladung. Verwenden Sie sie nicht für Berichte oder Nachweise. Strecken einer Reise sind die Summen der gefahrenen AIS-Abschnitte
+        und nur so vollständig wie die AIS-Abdeckung.
+      </p>
+
+      <h2 id="updates">Aktualisierung</h2>
+      <ul>
+        <li>Die Karte erhält etwa einmal pro Sekunde Änderungen. Wie oft sich die Position eines Schiffs ändert, hängt von seinen AIS-Meldungen ab: alle paar Sekunden in Fahrt, im Abstand von Minuten am Liegeplatz oder vor Anker, und gar nicht außerhalb der Empfangsreichweite.</li>
+        <li>Ein geöffnetes Schiffsfenster aktualisiert sich alle 30 Sekunden. Die Hafenliste wird neu geladen, wenn Sie die Karte verschieben.</li>
+        <li>Referenzdaten (Häfen) und der EU-MRV-Bericht werden vom Betreiber geladen, wenn neue Ausgaben erscheinen.</li>
+        <li>Ist der Live-Dienst gestört, zeigt die Karte unter Umständen einen älteren Stand und weist darauf hin (&bdquo;Snapshot Mode&ldquo;).</li>
+      </ul>
+
+      <h2 id="navigation">Nicht zur Navigation</h2>
+      <p className="warn">
+        <strong>{PRODUCT_NAME} darf nicht zur Navigation, Kollisionsvermeidung, Seenotrettung oder für sicherheitsrelevante
+        Entscheidungen verwendet werden.</strong> Positionen können verspätet, falsch oder lückenhaft sein, und die Seezeichen- und Seekartenebenen sind keine amtlichen Seekarten.
+        Nutzen Sie amtliche Karten und die Ausrüstung an Bord. <span lang="en">Not for navigation.</span>
+      </p>
+
+      <h2 id="contact">Korrekturen und Kontakt</h2>
+      <p>
+        Falscher Hafen, falsch eingeordnetes Schiff, fehlerhafte Zahl, oder sollen wir die Daten eines Schiffs prüfen? Schreiben Sie
+        an <ContactEmail /> mit MMSI oder Hafenname und dem Fehler, wir prüfen es. Angaben zum Betreiber stehen im{' '}
+        <a href="/impressum">Impressum</a>; wie mit Ihren Daten umgegangen wird, steht in der <a href="/datenschutz">Datenschutzerklärung</a>.
+      </p>
+    </PageShell>
+  )
+}
+
+export default function About() {
+  const { lang } = useLang()
+  return lang === 'de' ? <AboutDe /> : <AboutEn />
 }

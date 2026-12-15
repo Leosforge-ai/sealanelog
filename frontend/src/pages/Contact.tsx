@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import PageShell from './PageShell'
 import { ContactEmail } from './operator'
+import { useT } from '../i18n'
 
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? ''
 const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
@@ -15,6 +16,7 @@ type Status = 'idle' | 'sending' | 'sent' | 'error'
 
 /** Contact form. The bot check script loads only on this page, never on the map or the other pages. */
 export default function Contact() {
+  const t = useT()
   const widget = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | undefined>(undefined)
   const [token, setToken] = useState('')
@@ -73,25 +75,25 @@ export default function Contact() {
   }
 
   return (
-    <PageShell title="Contact" path="/contact">
-      <h1>Contact</h1>
+    <PageShell title={t('Contact')} path="/contact">
+      <h1>{t('Contact')}</h1>
       <p>
-        Questions, corrections or reports about the data: write here or directly to <ContactEmail />.
-        Removal requests for a vessel: write &ldquo;REMOVE MMSI&rdquo; and the number in the message.
+        {t('Questions, corrections or reports about the data: write here or directly to')} <ContactEmail />.
+        {' '}{t('Removal requests for a vessel: write “REMOVE MMSI” and the number in the message.')}
       </p>
       {!SITE_KEY ? (
-        <p role="status">The contact form is not available right now. Please write to <ContactEmail />.</p>
+        <p role="status">{t('The contact form is not available right now. Please write to')} <ContactEmail />.</p>
       ) : status === 'sent' ? (
-        <p role="status"><strong>Thank you, your message was sent.</strong> I answer to the email address you gave; please check your spam folder if you do not see a reply.</p>
+        <p role="status"><strong>{t('Thank you, your message was sent.')}</strong> {t('I answer to the email address you gave; please check your spam folder if you do not see a reply.')}</p>
       ) : (
         <form onSubmit={submit} className="grid max-w-xl gap-4">
-          <label className="grid gap-1">Name (optional)
+          <label className="grid gap-1">{t('Name (optional)')}
             <input name="name" maxLength={100} autoComplete="name" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
           </label>
-          <label className="grid gap-1">Email address (for the reply)
+          <label className="grid gap-1">{t('Email address (for the reply)')}
             <input name="email" type="email" required maxLength={200} autoComplete="email" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
           </label>
-          <label className="grid gap-1">Message
+          <label className="grid gap-1">{t('Message')}
             <textarea name="message" required minLength={10} maxLength={2000} rows={7} className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
           </label>
           {/* Honeypot: people never see or fill it. */}
@@ -100,17 +102,16 @@ export default function Contact() {
           </label>
           <div ref={widget} />
           <p className="text-sm text-slate-300">
-            Your details are used only to answer you and are not stored on this site. See the <a href="/datenschutz">privacy notice</a> (section 13).
+            {t('Your details are used only to answer you and are not stored on this site. See the')} <a href="/datenschutz">{t('privacy notice')}</a> ({t('section 13')}).
           </p>
           <p className="text-sm text-slate-300">
-            You get no confirmation email. My reply comes from <ContactEmail />, so please check your spam folder if you
-            do not see it. This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.
+            {t('You get no confirmation email. My reply comes from')} <ContactEmail />, {t('so please check your spam folder if you do not see it. This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.')}
           </p>
           <button type="submit" disabled={!token || status === 'sending'}
             className="min-h-[44px] w-fit rounded-full border border-white/30 px-5 py-2 font-medium text-white hover:bg-white/10 disabled:opacity-50">
-            {status === 'sending' ? 'Sending…' : 'Send'}
+            {status === 'sending' ? t('Sending…') : t('Send')}
           </button>
-          {status === 'error' && <p role="alert">The message could not be sent{errorCode ? ` (code ${errorCode})` : ''}. Please try again or write to <ContactEmail />.</p>}
+          {status === 'error' && <p role="alert">{t('The message could not be sent')}{errorCode ? ` (code ${errorCode})` : ''}. {t('Please try again or write to')} <ContactEmail />.</p>}
         </form>
       )}
     </PageShell>

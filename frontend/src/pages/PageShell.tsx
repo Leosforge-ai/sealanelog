@@ -1,9 +1,11 @@
 import { useEffect, type ReactNode } from 'react'
 import LegalLinks from '../components/LegalLinks'
 import { PRODUCT_NAME } from '../brand'
+import { LanguageSwitch, useT } from '../i18n'
 
 /** Shared frame for the static pages: a way back to the map, the content, and the legal footer. */
 export default function PageShell({ title, path, children }: { title: string; path: string; children: ReactNode }) {
+  const t = useT()
   useEffect(() => {
     document.title = `${title} · ${PRODUCT_NAME}`
   }, [title])
@@ -15,22 +17,23 @@ export default function PageShell({ title, path, children }: { title: string; pa
             <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
             {PRODUCT_NAME}
           </a>
-          <nav aria-label="Site" className="flex items-center gap-2 text-sm font-medium">
+          <nav aria-label={t('Site')} className="flex items-center gap-2 text-sm font-medium">
+            <LanguageSwitch className="mr-1 text-xs text-slate-300" />
             <a href="/about" aria-current={path === '/about' ? 'page' : undefined}
               className="rounded-full px-3 py-1.5 text-slate-100 hover:bg-white/10 aria-[current=page]:bg-white/10 aria-[current=page]:text-white min-h-[44px] content-center">
-              Docs
+              {t('Docs')}
             </a>
             <a href="/" className="rounded-full border border-white/20 px-3 py-1.5 text-slate-100 hover:bg-white/10 min-h-[44px] content-center">
-              <span aria-hidden="true">← </span>Map
+              <span aria-hidden="true">← </span>{t('Map')}
             </a>
           </nav>
         </div>
       </header>
       <main className="doc">{children}</main>
       <footer className="border-t border-white/15">
-        <nav aria-label="About and legal" className="mx-auto max-w-[50rem] px-4 py-5 text-sm text-slate-300 [&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3">
+        <nav aria-label={t('About and legal')} className="mx-auto max-w-[50rem] px-4 py-5 text-sm text-slate-300 [&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3">
           <LegalLinks current={path} />
-          <span aria-hidden="true"> · </span><a href="/">Map</a>
+          <span aria-hidden="true"> · </span><a href="/">{t('Map')}</a>
         </nav>
       </footer>
     </div>

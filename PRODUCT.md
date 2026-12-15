@@ -35,7 +35,8 @@ SeaLaneLog is a free map of commercial shipping in European waters (mainly the B
 - Not for navigation, collision avoidance, search and rescue or other safety-critical use; the warning stays visible.
 - Constraint: the cross-repo contract `CONTRACT_CARBON_AGENTS.md` and `frontend/public/_worker.js` behaviour are frozen unless the owner approves a change.
 - Terminology: "tank-to-wheel (TTW)", "port call", "AIS", "Class B".
-- Requirement (not yet implemented): all UI text and all legal and information pages must be readable in German, English and Brazilian Portuguese. The Impressum and Datenschutz are German-binding because of the legal requirement, and equivalent versions in English and Brazilian Portuguese must exist. Today the UI is English-only, the legal pages are German with an English version, and there is no Portuguese. The implementation approach is undecided.
+- Languages: the interface and all information and legal pages are available in English and German, with a language switch (saved in `sln_lang`, otherwise taken from the browser language). The Impressum and Datenschutz are German-binding because of the legal requirement; the English versions are translations. Brazilian Portuguese was asked for and is deferred: the owner wants to keep only English and German for now.
+- Texts live in the code: English wording is the key in `frontend/src/i18n/`, `de.ts` holds the German; the About, Impressum and Datenschutz pages have a full version per language. A test fails when a used text has no German entry.
 - Undecided: which accessibility standard is formally targeted. Existing code has colour-vision palettes, 44px touch targets and keyboard focus styles.
 
 ## Brand Commitments
@@ -53,8 +54,8 @@ SeaLaneLog is a free map of commercial shipping in European waters (mainly the B
 2. Collect and keep only what the service needs; commercial vessels only, no visitor profiles.
 3. Say plainly what the data cannot do, and keep the "not for navigation" warning in view.
 4. Say what is and is not collected, and since when; never imply history that does not exist.
-5. Every reader should find the same information in their own language (German, English, Brazilian Portuguese).
+5. Every reader should find the same information in their own language (English and German today; Brazilian Portuguese is deferred).
 
 ## Accessibility & Inclusion
-- Users need the same information in German, English or Brazilian Portuguese (confirmed requirement, not yet delivered).
+- Users need the same information in English or German (delivered); Brazilian Portuguese was requested and is deferred.
 - Colour-vision modes exist for the vessel palette; keep them working.

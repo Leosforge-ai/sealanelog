@@ -1,3 +1,5 @@
+import { LanguageSwitch, useT } from '../i18n'
+
 export const legalLinks = [
   { href: '/about', label: 'About' },
   { href: '/impressum', label: 'Impressum' },
@@ -7,15 +9,17 @@ export const legalLinks = [
 
 /** About, Impressum and privacy: reachable from the map view, the mobile Layers sheet and every page. */
 export default function LegalLinks({ className = '', current }: { className?: string; current?: string }) {
+  const t = useT()
   return (
     <span className={className}>
       {legalLinks.map(({ href, label }, index) => (
         <span key={href}>
           {index > 0 && <span aria-hidden="true"> · </span>}
           <a href={href} className="underline-offset-2 hover:underline focus-visible:underline"
-            aria-current={current === href ? 'page' : undefined}>{label}</a>
+            aria-current={current === href ? 'page' : undefined}>{t(label)}</a>
         </span>
       ))}
+      <span aria-hidden="true"> · </span><LanguageSwitch />
     </span>
   )
 }

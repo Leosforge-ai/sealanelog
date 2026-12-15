@@ -18,6 +18,7 @@ import { useCompactDock, useIsMobile } from './hooks/useMediaQuery'
 import { useLiveVessels } from './hooks/useLiveVessels'
 import { badgeStyle } from './utils/shipColors'
 import { PRODUCT_NAME } from './brand'
+import { useT } from './i18n'
 import { dockIsCollapsed } from './utils/routes'
 import { createVisibilityGate } from './utils/tabActivity'
 import {
@@ -27,6 +28,7 @@ import {
 // The map chunk (MapLibre + deck.gl) loads after the HUD has painted.
 
 export default function App() {
+  const t = useT()
   const isMobile = useIsMobile()
   const compactDock = useCompactDock()
   const { palette } = useColourMode()
@@ -174,23 +176,23 @@ export default function App() {
   const snapshotNotice = (
     <>
       <span role="status" className="rounded-full px-2 py-0.5 font-medium" style={badgeStyle(palette.warn)}>
-        Snapshot Mode (R2)
+        {t('Snapshot Mode (R2)')}
       </span>
       <button type="button" className="rounded-full border border-white/25 px-2.5 py-0.5 text-slate-50 hover:bg-white/10 tap:min-h-[44px] tap:px-4"
-        onClick={retryLive}>Retry Live</button>
+        onClick={retryLive}>{t('Retry Live')}</button>
     </>
   )
   const statusPill = (
-    <div className="flex flex-none items-center gap-1.5 text-xs" aria-label="AIS feed status">
+    <div className="flex flex-none items-center gap-1.5 text-xs" aria-label={t('AIS feed status')}>
       {snapshot && !isMobile ? snapshotNotice : (
         <span role="status" className="flex items-center gap-1.5 rounded-full border border-white/15 px-2 py-0.5 text-slate-100">
           <span aria-hidden="true" className="size-2 rounded-full motion-safe:animate-pulse"
             style={{ backgroundColor: `rgb(${(live ? palette.ok : palette.warn).join(' ')})` }} />
-          {replayActive ? 'Replay' : snapshot ? 'Snapshot' : status}
+          {replayActive ? t('Replay') : snapshot ? t('Snapshot') : t(status)}
         </span>
       )}
-      <span className="font-mono tabular-nums text-slate-200" title="Vessels in view">
-        {vessels.length.toLocaleString()}<span className="sr-only"> vessels</span>
+      <span className="font-mono tabular-nums text-slate-200" title={t('Vessels in view')}>
+        {vessels.length.toLocaleString()}<span className="sr-only"> {t('vessels')}</span>
       </span>
     </div>
   )
@@ -201,7 +203,7 @@ export default function App() {
     <>
       <div className="inspector-heading">
         <h2>{selectedPort.name}</h2>
-        {!isMobile && <button type="button" className="close" aria-label="Close port details"
+        {!isMobile && <button type="button" className="close" aria-label={t('Close port details')}
           onClick={() => setSelection(null)}>×</button>}
       </div>
       <div className="vessel-tags">
@@ -225,7 +227,7 @@ export default function App() {
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
         <h1 className="flex-none text-sm font-bold tracking-tight text-white">
-          <a href="/about" title={`About ${PRODUCT_NAME}`}
+          <a href="/about" title={t('About {name}', { name: PRODUCT_NAME })}
             className="flex items-center gap-1.5 rounded-lg pl-1 pr-1 hover:text-cyan-100 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
             <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
             <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>{PRODUCT_NAME}</span>
@@ -243,10 +245,10 @@ export default function App() {
         <>
           {selectedVessel && vesselDrawer}
           {selectedPort && (
-            <BottomSheet label="Port details" snaps={[0.26]} onClose={() => setSelection(null)}>
+            <BottomSheet label={t('Port details')} snaps={[0.26]} onClose={() => setSelection(null)}>
               <div className="flex items-start">
                 <div className="flex-1">{portPanel}</div>
-                <button type="button" className="close mr-2 mt-2" aria-label="Close port details"
+                <button type="button" className="close mr-2 mt-2" aria-label={t('Close port details')}
                   onClick={() => setSelection(null)}>×</button>
               </div>
             </BottomSheet>
@@ -257,7 +259,7 @@ export default function App() {
         <div className="dock-right dock-top dock-bottom pointer-events-none fixed z-20 flex w-[min(26rem,calc(100vw-1.5rem))] flex-col items-end gap-2 md:max-lg:w-[24rem]">
           {selectedVessel && vesselDrawer}
           {selectedPort && (
-            <aside className="glass pointer-events-auto w-full flex-none rounded-2xl" aria-label="Port details">
+            <aside className="glass pointer-events-auto w-full flex-none rounded-2xl" aria-label={t('Port details')}>
               {portPanel}
             </aside>
           )}
@@ -275,23 +277,23 @@ export default function App() {
               onRecognize={RECOGNITION_OFFERED ? () => setRecognitionOpen(true) : undefined} replay={replayControls} />
           )}
           {!drawerOpen && mobilePanel === 'legend' && (
-            <BottomSheet label="Legend" title="Legend" snaps={[0.5]} onClose={() => setMobilePanel(null)}>
+            <BottomSheet label={t('Legend')} title={t('Legend')} snaps={[0.5]} onClose={() => setMobilePanel(null)}>
               <div className="px-3 pb-2">
                 <LegendList categories={categories} onCategories={setCategories} />
               </div>
             </BottomSheet>
           )}
           {!drawerOpen && mobilePanel === 'layers' && (
-            <BottomSheet label="Layers" title="Layers" snaps={[0.56]} onClose={() => setMobilePanel(null)}>
+            <BottomSheet label={t('Layers')} title={t('Layers')} snaps={[0.56]} onClose={() => setMobilePanel(null)}>
               <div className="flex flex-col gap-3 px-4 pb-2">
                 <MapSettings {...layerProps} />
                 <p className="text-xs leading-5 text-slate-300">
-                  Map data:{' '}
+                  {t('Map data:')}{' '}
                   {attribution.map(({ text, href }) => (
                     <a key={href} href={href} className="mr-2 underline">{text}</a>
                   ))}
                   <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="underline">
-                    Data delivered by BarentsWatch · Norwegian Coastal Administration
+                    {t('Data delivered by BarentsWatch · Norwegian Coastal Administration')}
                   </a>
                 </p>
                 <p className="text-xs leading-5 text-slate-300">
@@ -320,7 +322,7 @@ export default function App() {
             <a key={href} href={href} className="mr-2 hover:underline">{text}</a>
           ))}
           <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="hover:underline">
-            Data delivered by BarentsWatch · Norwegian Coastal Administration
+            {t('Data delivered by BarentsWatch · Norwegian Coastal Administration')}
           </a>
         </span>
       </p>

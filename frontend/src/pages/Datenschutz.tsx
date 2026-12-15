@@ -1,5 +1,6 @@
 import { PRODUCT_NAME } from '../brand'
 import PageShell from './PageShell'
+import { useLang } from '../i18n'
 import { ContactEmail, addressLine, operator } from './operator'
 
 /** Every host the browser contacts directly (not through this site's own origin). Kept in step with basemaps.ts by a test. */
@@ -12,6 +13,7 @@ export const thirdPartyHosts = [
 
 export const storageKeys = [
   { key: 'sln_basemap', de: 'gewählte Basiskarte (navy, chart oder satellite)', en: 'chosen basemap (navy, chart or satellite)' },
+  { key: 'sln_lang', de: 'gewählte Sprache (Deutsch oder English)', en: 'chosen language (English or German)' },
   { key: 'sln_colour_mode', de: 'gewählter Farbmodus (z. B. Rot-Grün-sicher, hoher Kontrast)', en: 'chosen colour mode (e.g. red-green safe, high contrast)' },
 ]
 
@@ -46,11 +48,11 @@ export const authority = {
 
 export const removalSubject = 'REMOVE MMSI <number>'
 
-export default function Datenschutz() {
+function DatenschutzDe() {
   return (
     <PageShell title="Datenschutzerklärung" path="/datenschutz">
       <h1>Datenschutzerklärung</h1>
-      <p className="lang">Privacy notice (GDPR). The German text is the binding version; an <a href="#en">English version</a> follows below. Stand: 15. Dezember 2026.</p>
+      <p className="lang">Stand: 15. Dezember 2026. Diese deutsche Fassung ist verbindlich; es gibt eine englische Fassung.</p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
@@ -61,7 +63,7 @@ export default function Datenschutz() {
       <h2>2. Kurzfassung</h2>
       <ul>
         <li>Es gibt keine Benutzerkonten und keine Registrierung.</li>
-        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert zwei Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
+        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert drei Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
         <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Sicherheit, Reichweitenmessung) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 8). Cloudflare setzt ein Sicherheits-Cookie (Abschnitt 4).</li>
         <li>Mein eigener Server speichert keine IP-Adressen und keine User-Agents von Besuchern; Zugriffsprotokolle sind abgeschaltet.</li>
         <li>Schiffsdaten stammen aus öffentlichen AIS-Quellen, nicht von Besuchern. Es werden nur Berufsschiffe verarbeitet (Abschnitt 11).</li>
@@ -195,9 +197,14 @@ export default function Datenschutz() {
         <a href={authority.href}>{authority.name}</a>, {authority.address}. Sie können sich auch an die Behörde an Ihrem Wohnort wenden. Eine automatisierte Entscheidungsfindung
         einschließlich Profiling findet nicht statt. Ich passe diese Erklärung an, wenn sich die Technik der Seite ändert.
       </p>
+    </PageShell>
+  )
+}
 
-      <h2 id="en" lang="en">Privacy notice (English version)</h2>
-      <div lang="en">
+function DatenschutzEn() {
+  return (
+    <PageShell title="Privacy notice" path="/datenschutz">
+      <h1>Privacy notice</h1>
         <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 15 December 2026.</p>
         <h3>1. Controller</h3>
         <p>
@@ -207,7 +214,7 @@ export default function Datenschutz() {
         <h3>2. In short</h3>
         <ul>
           <li>No user accounts or registration.</li>
-          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps two settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
+          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps three settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
           <li>Cloudflare (hosting, proxy, security, traffic statistics) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 8). Cloudflare sets a security cookie (section 4).</li>
           <li>My own server stores no visitor IP addresses or user agents, and access logs are off.</li>
           <li>Ship data comes from public AIS sources, not from visitors. Only commercial vessels are processed (section 11).</li>
@@ -319,7 +326,11 @@ export default function Datenschutz() {
           <a href={authority.href}>{authority.name}</a>, {authority.address}. You can also contact the authority where you live. There is no automated decision-making or profiling.
           I will update this notice if the site&rsquo;s technology changes.
         </p>
-      </div>
     </PageShell>
   )
+}
+
+export default function Datenschutz() {
+  const { lang } = useLang()
+  return lang === 'de' ? <DatenschutzDe /> : <DatenschutzEn />
 }

@@ -110,3 +110,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - AISHub terms read: no access without contributing a receiver feed; raw positions must not be passed on. No connector exists. See `docs/DATA_SOURCES.md`.
 - Repo preparation: `.github/workflows/ci.yml` (backend pytest and ruff, frontend typecheck, build and node tests), `.github/workflows/gitleaks.yml` (pinned gitleaks 8.21.2 CLI with checksum, full history, weekly), `.gemini/` ignored. Local gitleaks scan of all 47 commits: no leaks. Tracked files hold no `.env`, keys or data files.
 - Limitations: the workflows have not run on GitHub yet; the repository must be opened on GitHub and pushed by the owner. No new `.env` keys.
+
+## English and German interface (2026-12-15)
+
+- Language switch (EN / DE) in the footer legal links, the mobile Layers sheet and every page header; the choice is saved in `sln_lang` (listed in the privacy notice, which now says three settings) and otherwise follows the browser language.
+- `frontend/src/i18n/`: `index.tsx` (provider, `useT`, `translate`, `LanguageSwitch`), `de.ts` (German wording keyed by the English text).
+- About, Impressum and Datenschutz have a full English and a full German version; the Impressum and Datenschutz stay German-binding. Map UI, vessel drawer, search, legend, layer settings and the contact form use `t()`.
+- Tests: every `t('…')` text needs a German entry, no stale entries, placeholders survive, both languages render with the switch and the Docs link. Not translated: the dev-only recognition dialog.
+- Brazilian Portuguese deferred by the owner; a German legal text is a translation of the same facts, not legal advice.

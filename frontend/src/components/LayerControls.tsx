@@ -5,12 +5,14 @@ import { basemapOrder, basemaps, type BasemapId } from '../utils/basemaps'
 import { colourModeLabels, colourModeOrder, isColourMode } from '../utils/colourMode'
 import { categories, categoryLabel, shipColor } from '../utils/shipColors'
 import ClassGlyph from './ClassGlyph'
+import { useT } from '../i18n'
 
 const chip = 'rounded-full border px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:px-4 tap:text-sm'
 const chipOn = 'border-cyan-300/70 bg-cyan-400/20 text-cyan-50'
 const chipOff = 'border-white/15 text-slate-200 hover:bg-white/10'
 
 function CursorPill({ map }: { map: MapLibreMap | null }) {
+  const t = useT()
   const [cursor, setCursor] = useState<{ latitude: number; longitude: number }>()
   useEffect(() => {
     if (!map) return
@@ -24,7 +26,7 @@ function CursorPill({ map }: { map: MapLibreMap | null }) {
       + `${Math.abs(cursor.longitude).toFixed(2)}°${cursor.longitude >= 0 ? 'E' : 'W'}`
     : '—'
   return (
-    <span data-testid="cursor-coords" aria-label="Cursor coordinates"
+    <span data-testid="cursor-coords" aria-label={t('Cursor coordinates')}
       className="min-w-32 rounded-full border tap:hidden border-white/15 px-2.5 py-1 text-center font-mono text-xs tabular-nums text-slate-100">
       {text}
     </span>
@@ -32,13 +34,14 @@ function CursorPill({ map }: { map: MapLibreMap | null }) {
 }
 
 export function ZoomButtons({ map, vertical = false }: { map: MapLibreMap | null; vertical?: boolean }) {
+  const t = useT()
   const button = 'grid size-8 place-items-center rounded-lg text-base text-slate-100 hover:bg-white/10 tap:size-[44px] tap:text-xl'
   return (
-    <div role="group" aria-label="Zoom" className={`flex items-center rounded-xl border border-white/15 ${vertical ? 'flex-col' : ''}`}>
-      <button type="button" className={button} aria-label="Zoom in" onClick={() => map?.zoomIn()}>+</button>
-      <button type="button" className={button} aria-label="Zoom out" onClick={() => map?.zoomOut()}>−</button>
+    <div role="group" aria-label={t('Zoom')} className={`flex items-center rounded-xl border border-white/15 ${vertical ? 'flex-col' : ''}`}>
+      <button type="button" className={button} aria-label={t('Zoom in')} onClick={() => map?.zoomIn()}>+</button>
+      <button type="button" className={button} aria-label={t('Zoom out')} onClick={() => map?.zoomOut()}>−</button>
       {!vertical && (
-        <button type="button" className={button} aria-label="Reset north" title="Reset north"
+        <button type="button" className={button} aria-label={t('Reset north')} title={t('Reset north')}
           onClick={() => map?.resetNorth()}>⌖</button>
       )}
     </div>
@@ -46,14 +49,15 @@ export function ZoomButtons({ map, vertical = false }: { map: MapLibreMap | null
 }
 
 function ColourVisionSelect() {
+  const t = useT()
   const { mode, setMode } = useColourMode()
   return (
     <label className="flex items-center justify-between gap-3 text-xs font-medium text-slate-200 tap:text-sm">
-      Colour vision
+      {t('Colour vision')}
       <select value={mode} className="glass-input min-w-0 rounded-lg border border-white/20 px-2 py-1 text-xs text-slate-50 tap:min-h-[44px] tap:text-sm"
-        title="Swaps vessel colours for a colour-blind-safe palette"
+        title={t('Swaps vessel colours for a colour-blind-safe palette')}
         onChange={(event) => { if (isColourMode(event.target.value)) setMode(event.target.value) }}>
-        {colourModeOrder.map((id) => <option key={id} value={id}>{colourModeLabels[id]}</option>)}
+        {colourModeOrder.map((id) => <option key={id} value={id}>{t(colourModeLabels[id])}</option>)}
       </select>
     </label>
   )
@@ -77,27 +81,28 @@ interface SettingsProps {
 export function MapSettings({
   basemap, onBasemap, seamarks, onSeamarks, ports, onPorts, vectors, onVectors, grid, onGrid, portStatus,
 }: SettingsProps) {
+  const t = useT()
   const toggles: [string, boolean, (value: boolean) => void, string][] = [
-    ['Seamarks', seamarks, onSeamarks, 'OpenSeaMap seamarks'],
-    ['Ports', ports, onPorts, 'Port markers'],
-    ['Vectors', vectors, onVectors, '10-minute course vectors (zoom 8 and closer)'],
-    ['Grid', grid, onGrid, 'Latitude/longitude graticule'],
+    [t('Seamarks'), seamarks, onSeamarks, t('OpenSeaMap seamarks')],
+    [t('Ports'), ports, onPorts, t('Port markers')],
+    [t('Vectors'), vectors, onVectors, t('10-minute course vectors (zoom 8 and closer)')],
+    [t('Grid'), grid, onGrid, t('Latitude/longitude graticule')],
   ]
   return (
     <>
-      <div role="group" aria-label="Overlays" className="flex flex-wrap justify-end gap-1.5 tap:justify-start tap:gap-2">
+      <div role="group" aria-label={t('Overlays')} className="flex flex-wrap justify-end gap-1.5 tap:justify-start tap:gap-2">
         {toggles.map(([label, on, set, title]) => (
           <button type="button" key={label} title={title} aria-pressed={on}
             className={`${chip} ${on ? chipOn : chipOff}`} onClick={() => set(!on)}>{label}</button>
         ))}
       </div>
-      {ports && portStatus && <p role="status" className="text-xs text-amber-200">{portStatus}</p>}
-      <div role="group" aria-label="Basemap" className="flex rounded-xl border border-white/15 p-0.5">
+      {ports && portStatus && <p role="status" className="text-xs text-amber-200">{t(portStatus)}</p>}
+      <div role="group" aria-label={t('Basemap')} className="flex rounded-xl border border-white/15 p-0.5">
         {basemapOrder.map((id) => (
           <button type="button" key={id} aria-pressed={basemap === id} data-basemap={id}
             className={`flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:text-sm ${
               basemap === id ? 'bg-cyan-400/25 text-cyan-50' : 'text-slate-200 hover:bg-white/10'}`}
-            onClick={() => onBasemap(id)}>{basemaps[id].label}</button>
+            onClick={() => onBasemap(id)}>{t(basemaps[id].label)}</button>
         ))}
       </div>
       <ColourVisionSelect />
@@ -114,16 +119,17 @@ export default function LayerControls({ map, collapsed, onToggle, ...settings }:
   collapsed: boolean
   onToggle: () => void
 }) {
+  const t = useT()
   return (
-    <section aria-label="Map layers"
+    <section aria-label={t('Map layers')}
       className={`glass pointer-events-auto mt-auto flex max-w-full flex-none flex-col gap-2 rounded-2xl p-2.5 ${
         collapsed ? '' : 'w-[20.5rem]'}`}>
       <div className="flex items-center justify-between gap-1.5 tap:justify-end">
         {!collapsed && <CursorPill map={map} />}
         <ZoomButtons map={map} />
         <button type="button" aria-expanded={!collapsed} aria-controls="map-layer-settings"
-          aria-label={collapsed ? 'Show map layer settings' : 'Hide map layer settings'}
-          title={collapsed ? 'Layers, basemap and colour vision' : 'Hide layer settings'}
+          aria-label={collapsed ? t('Show map layer settings') : t('Hide map layer settings')}
+          title={collapsed ? t('Layers, basemap and colour vision') : t('Hide layer settings')}
           className={`grid size-8 flex-none place-items-center rounded-lg border tap:size-[44px] ${collapsed ? chipOff : chipOn}`}
           onClick={onToggle}>{toolbarIcons.layers}</button>
       </div>
@@ -140,6 +146,7 @@ interface LegendProps {
 }
 
 export function LegendList({ categories: selected, onCategories, dense = false }: LegendProps & { dense?: boolean }) {
+  const t = useT()
   const { mode, palette } = useColourMode()
   return (
     <>
@@ -155,7 +162,7 @@ export function LegendList({ categories: selected, onCategories, dense = false }
                 onClick={() => onCategories(selected.includes(category)
                   ? selected.filter((item) => item !== category) : [...selected, category])}>
                 <ClassGlyph category={category} color={shipColor(category, mode)} size={16} dim={!active} />
-                {categoryLabel(category)}
+                {t(categoryLabel(category))}
               </button>
             </li>
           )
@@ -163,7 +170,7 @@ export function LegendList({ categories: selected, onCategories, dense = false }
       </ul>
       {selected.length > 0 && (
         <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium hover:underline tap:min-h-[44px] tap:text-sm"
-          style={{ color: `rgb(${palette.info.join(' ')})` }} onClick={() => onCategories([])}>Show all</button>
+          style={{ color: `rgb(${palette.info.join(' ')})` }} onClick={() => onCategories([])}>{t('Show all')}</button>
       )}
     </>
   )
@@ -175,21 +182,22 @@ interface DesktopLegendProps extends LegendProps {
 }
 
 export function CategoryLegend({ categories: selected, onCategories, onRecognize, replay }: DesktopLegendProps) {
+  const t = useT()
   const [open, setOpen] = useState(true)
   const action = 'rounded-lg border border-white/15 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-white/10 tap:min-h-[44px]'
   return (
-    <section aria-label="Vessel categories" className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5 tap:w-[23rem] tap:max-w-[calc(100vw-1.5rem)]">
+    <section aria-label={t('Vessel categories')} className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5 tap:w-[23rem] tap:max-w-[calc(100vw-1.5rem)]">
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className="whitespace-nowrap rounded px-1 text-xs font-semibold uppercase tracking-wide text-slate-200 tap:min-h-[44px]">
-          Legend <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          {t('Legend')} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
         <div className="flex gap-1.5">
           {replay.available && (
             <button type="button" className={`${action} ${replay.open || replay.active ? chipOn : ''}`}
-              aria-pressed={replay.open} onClick={replay.toggle}>Replay</button>
+              aria-pressed={replay.open} onClick={replay.toggle}>{t('Replay')}</button>
           )}
-          {onRecognize && <button type="button" className={action} onClick={onRecognize}>Recognize</button>}
+          {onRecognize && <button type="button" className={action} onClick={onRecognize}>{t('Recognize')}</button>}
         </div>
       </div>
       {open && <div className="mt-2"><LegendList dense categories={selected} onCategories={onCategories} /></div>}
@@ -216,22 +224,23 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
   onRecognize?: () => void
   replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
 }) {
+  const t = useT()
   const item = 'relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-medium text-slate-100 hover:bg-white/10'
   const on = 'bg-cyan-400/20 text-cyan-50'
   return (
-    <nav aria-label="Map tools"
+    <nav aria-label={t('Map tools')}
       className="glass dock-left dock-right fixed bottom-[max(0.75rem,var(--sab))] z-20 flex gap-1 rounded-2xl p-1">
       <button type="button" className={`${item} ${panel === 'legend' || filters ? on : ''}`} aria-expanded={panel === 'legend'}
         onClick={() => onPanel(panel === 'legend' ? null : 'legend')}>
-        {toolbarIcons.legend}Legend{filters > 0 && <span className="absolute right-2 top-1 rounded-full bg-cyan-300 px-1 text-[10px] font-bold text-slate-950">{filters}</span>}
+        {toolbarIcons.legend}{t('Legend')}{filters > 0 && <span className="absolute right-2 top-1 rounded-full bg-cyan-300 px-1 text-[10px] font-bold text-slate-950">{filters}</span>}
       </button>
       <button type="button" className={`${item} ${panel === 'layers' ? on : ''}`} aria-expanded={panel === 'layers'}
-        onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}Layers</button>
-      <a href="/about" className={item}>{toolbarIcons.docs}Docs</a>
-      {onRecognize && <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}Recognize</button>}
+        onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}{t('Layers')}</button>
+      <a href="/about" className={item}>{toolbarIcons.docs}{t('Docs')}</a>
+      {onRecognize && <button type="button" className={item} onClick={onRecognize}>{toolbarIcons.recognize}{t('Recognize')}</button>}
       {replay.available && (
         <button type="button" className={`${item} ${replay.open || replay.active ? on : ''}`} aria-pressed={replay.open}
-          onClick={replay.toggle}>{toolbarIcons.replay}Replay</button>
+          onClick={replay.toggle}>{toolbarIcons.replay}{t('Replay')}</button>
       )}
     </nav>
   )
@@ -239,10 +248,11 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
 
 /** Visible way into the documentation (the About page) from the desktop map header. */
 export function DocsLink() {
+  const t = useT()
   return (
-    <a href="/about" title="Documentation: sources, coverage and limits"
+    <a href="/about" title={t('Documentation: sources, coverage and limits')}
       className="hidden flex-none items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10 md:inline-flex">
-      {toolbarIcons.docs}Docs
+      {toolbarIcons.docs}{t('Docs')}
     </a>
   )
 }

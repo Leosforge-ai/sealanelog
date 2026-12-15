@@ -1,3 +1,4 @@
+import { useT } from '../i18n'
 import type { Layer } from '@deck.gl/core'
 import { IconLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
@@ -93,6 +94,7 @@ export default function MaritimeMap({
   vessels, ports, track, selectedMmsi, basemap, seamarks, grid, vectors, target,
   onViewport, onVessel, onPort, onMap,
 }: Props) {
+  const t = useT()
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<Map | null>(null)
   const overlay = useRef<MapboxOverlay | null>(null)
@@ -368,7 +370,7 @@ export default function MaritimeMap({
   return (
     <>
       <div className="fixed inset-0" data-testid="map">
-        <div ref={container} className="size-full" role="region" aria-label="Maritime map" />
+        <div ref={container} className="size-full" role="region" aria-label={t('Maritime map')} />
       </div>
       {hover && (vessel || port) && (
         <div role="tooltip" data-testid="hover-tooltip"
@@ -379,13 +381,13 @@ export default function MaritimeMap({
               <p className="truncate text-sm font-semibold text-white">{vessel.name || `MMSI ${vessel.mmsi}`}</p>
               <p className="flex items-center gap-1.5 text-slate-200">
                 <ClassGlyph category={vessel.category} color={shipColor(vessel.category, mode)} size={13} />
-                <span style={{ color: cssColor(shipColor(vessel.category, mode)) }}>{categoryLabel(vessel.category ?? 'Other')}</span>
+                <span style={{ color: cssColor(shipColor(vessel.category, mode)) }}>{t(categoryLabel(vessel.category ?? 'Other'))}</span>
                 <span aria-hidden="true">·</span> {vessel.flag_iso2 ?? '—'}
               </p>
               <p className="mt-1 tabular-nums font-mono text-slate-200">
-                SOG {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · COG {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
+                {t('SOG')} {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · {t('COG')} {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
               </p>
-              <p className="truncate text-slate-300">Dest. {vessel.destination || '—'}</p>
+              <p className="truncate text-slate-300">{t('Dest.')} {vessel.destination || '—'}</p>
             </>
           ) : (
             <>
@@ -395,7 +397,7 @@ export default function MaritimeMap({
           )}
         </div>
       )}
-      {mapError && <p role="status" className="glass fixed bottom-24 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-xl px-3 py-2">{mapError}</p>}
+      {mapError && <p role="status" className="glass fixed bottom-24 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-xl px-3 py-2">{t(mapError)}</p>}
     </>
   )
 }

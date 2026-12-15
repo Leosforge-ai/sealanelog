@@ -3,10 +3,11 @@ import { useColourMode } from '../hooks/useColourMode'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
 import { lastSeenText, vesselStatus } from '../utils/lastSeen'
 import { portCallRows } from '../utils/portCalls'
-import { badgeStyle, shipColor } from '../utils/shipColors'
+import { badgeStyle, categoryLabel, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
 import ClassGlyph from './ClassGlyph'
 import { PRODUCT_NAME } from '../brand'
+import { useT } from '../i18n'
 
 const tabs = ['Specs', 'Emissions', 'Port Calls', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
@@ -59,6 +60,7 @@ interface Props {
 }
 
 export default function VesselDrawer({ vessel, detail, detailStatus, track, mobile, replay = false, onClose }: Props) {
+  const t = useT()
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
   const { mode, palette } = useColourMode()
   const ids = useId()
@@ -88,16 +90,16 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
   const status = replay ? (berthed ? 'berthed' : 'underway')
     : vesselStatus(lastReport, berthed, now, !detail && detailStatus.startsWith('Loading'))
   const stale = status === 'stale'
-  const lastSeen = lastReport ? lastSeenText(lastReport, now) : ''
+  const lastSeen = lastReport ? lastSeenText(lastReport, now, t) : ''
   const sog = vessel.sog ?? latest?.sog_knots
   const cog = vessel.cog ?? latest?.cog_deg
   const dimensions = detail?.length_m && detail?.beam_m
     ? `${metric(detail.length_m)}×${metric(detail.beam_m)} m` : '—'
   const tiles: [string, string][] = [
-    ['SOG', sog == null ? '—' : `${metric(sog)} kn`],
-    ['COG', cog == null ? '—' : `${Math.round(cog)}°`],
-    ['Draught', detail?.draught_m == null ? '—' : `${metric(detail.draught_m)} m`],
-    ['Size', dimensions],
+    [t('SOG'), sog == null ? '—' : `${metric(sog)} kn`],
+    [t('COG'), cog == null ? '—' : `${Math.round(cog)}°`],
+    [t('Draught'), detail?.draught_m == null ? '—' : `${metric(detail.draught_m)} m`],
+    [t('Size'), dimensions],
   ]
   const body = (
     <>
@@ -112,24 +114,24 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
         {status !== 'pending' && (
           <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
             style={badgeStyle(stale ? palette.warn : berthed ? palette.moored : palette.ok)}>
-            {stale ? lastSeen : berthed ? 'Berthed' : 'Underway'}
+            {stale ? lastSeen : berthed ? t('Berthed') : t('Underway')}
           </span>
         )}
-        <button type="button" className="close" aria-label="Close vessel details" onClick={onClose}>×</button>
+        <button type="button" className="close" aria-label={t('Close vessel details')} onClick={onClose}>×</button>
       </div>
       <div className="vessel-tags">
         <span style={{ color: `rgb(${shipColor(category, mode).join(' ')})` }}>
-          <ClassGlyph category={category} color={shipColor(category, mode)} size={14} />{category}
+          <ClassGlyph category={category} color={shipColor(category, mode)} size={14} />{t(categoryLabel(category))}
         </span>
         {glecClass && <span>{glecClass.replaceAll('_', ' ')}</span>}
         {(vessel.sanctioned || detail?.sanctioned) && (
           <span className="sanctioned" style={{ ...badgeStyle(palette.alert), borderColor: `rgb(${palette.alert.join(' ')} / 0.6)` }}>
-            <span aria-hidden="true">⚠</span> Sanctioned
+            <span aria-hidden="true">⚠</span> {t('Sanctioned')}
           </span>
         )}
-        {annualReports.length > 0 && <span>Verified EU MRV</span>}
+        {annualReports.length > 0 && <span>{t('Verified EU MRV')}</span>}
       </div>
-      <dl className="mx-4 mb-3 grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4" aria-label="Telemetry">
+      <dl className="mx-4 mb-3 grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4" aria-label={t('Telemetry')}>
         {tiles.map(([key, value]) => (
           <div key={key} className="min-w-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5">
             <dt className="text-[11px] uppercase tracking-wide text-slate-300">{key}</dt>
@@ -137,62 +139,62 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
           </div>
         ))}
       </dl>
-      <div className="drawer-tabs" role="tablist" aria-label="Vessel sections">
+      <div className="drawer-tabs" role="tablist" aria-label={t('Vessel sections')}>
         {tabs.map((name, index) => (
           <button type="button" key={name} role="tab" id={`${ids}-tab-${index}`} aria-selected={tab === name}
             aria-controls={`${ids}-panel`} tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}
-            onKeyDown={(event) => tabKey(event, index)}>{name}</button>
+            onKeyDown={(event) => tabKey(event, index)}>{t(name)}</button>
         ))}
       </div>
       <div className={`inspector-body ${mobile ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}
         role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tabs.indexOf(tab)}`} tabIndex={0}>
-        {detailStatus && <p role="status" className="muted">{detailStatus}</p>}
+        {detailStatus && <p role="status" className="muted">{t(detailStatus)}</p>}
         {stale && tab === 'Specs' && (
           <p className="mb-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-slate-200" title={latest?.ts}>
-            {lastSeen}. Speed, course and status below come from that report.
+            {lastSeen}. {t('Speed, course and status below come from that report.')}
           </p>
         )}
         {tab === 'Specs' && <Specs entries={[
           ['MMSI', String(vessel.mmsi)], ['IMO', format(detail?.imo ?? vessel.imo)],
-          ['Callsign', format(detail?.callsign)], ['Draught', format(detail?.draught_m, ' m')],
-          ['Length', format(detail?.length_m, ' m')], ['Beam', format(detail?.beam_m, ' m')],
-          ['SOG', format(round(vessel.sog ?? latest?.sog_knots), ' kn')], ['COG', format(round(vessel.cog ?? latest?.cog_deg), '°')],
-          ['Heading', format(round(vessel.heading ?? latest?.heading_deg), '°')], ['Nav status', format(latest?.nav_status)],
-          ['Destination', format(latest?.destination)],
-          ['Port state', format(vessel.port_state)],
-          ['Current port', format(vessel.current_port_id)],
+          [t('Callsign'), format(detail?.callsign)], [t('Draught'), format(detail?.draught_m, ' m')],
+          [t('Length'), format(detail?.length_m, ' m')], [t('Beam'), format(detail?.beam_m, ' m')],
+          [t('SOG'), format(round(vessel.sog ?? latest?.sog_knots), ' kn')], [t('COG'), format(round(vessel.cog ?? latest?.cog_deg), '°')],
+          [t('Heading'), format(round(vessel.heading ?? latest?.heading_deg), '°')], [t('Nav status'), format(latest?.nav_status)],
+          [t('Destination'), format(latest?.destination)],
+          [t('Port state'), format(vessel.port_state)],
+          [t('Current port'), format(vessel.current_port_id)],
         ]} />}
         {tab === 'Specs' && detail && track.length > 0 && (
           <Specs entries={[
-            ['Track window', 'Last 24 hours'],
-            ['AIS positions', String(track.length)],
-            ['Observed distance', track.length > 1 ? `${trackDistance(track).toFixed(1)} km` : '—'],
-            ['First position', formatTime(track[0][2])],
-            ['Latest position', formatTime(track[track.length - 1][2])],
+            [t('Track window'), t('Last 24 hours')],
+            [t('AIS positions'), String(track.length)],
+            [t('Observed distance'), track.length > 1 ? `${trackDistance(track).toFixed(1)} km` : '—'],
+            [t('First position'), formatTime(track[0][2])],
+            [t('Latest position'), formatTime(track[track.length - 1][2])],
           ]} />
         )}
         {tab === 'Port Calls' && detail && (
           detail.port_calls.length ? (
             <>
-              <div className="port-table" role="region" aria-label="Port calls, newest first" tabIndex={0}>
+              <div className="port-table" role="region" aria-label={t('Port calls, newest first')} tabIndex={0}>
                 <table>
                   <thead><tr>
-                    <th scope="col">Port</th><th scope="col">Arrived</th><th scope="col">Departed</th><th scope="col">Time</th>
+                    <th scope="col">{t('Port')}</th><th scope="col">{t('Arrived')}</th><th scope="col">{t('Departed')}</th><th scope="col">{t('Time')}</th>
                   </tr></thead>
                   <tbody>{portCallRows(detail.port_calls, now).map((row) => (
                     <tr key={row.id}>
                       <th scope="row">{row.port}
                         {row.country && <span className="ml-1 text-[11px] font-normal text-slate-400">{row.country}</span>}</th>
                       <td><time dateTime={row.arrival}>{callTime(row.arrival)}</time></td>
-                      <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-emerald-300">In port</strong>}</td>
+                      <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-emerald-300">{t('In port')}</strong>}</td>
                       <td>{row.duration}</td>
                     </tr>
                   ))}</tbody>
                 </table>
               </div>
-              <p className="muted mt-2 text-xs">Calls within the history {PRODUCT_NAME} has stored, so older calls may be missing.</p>
+              <p className="muted mt-2 text-xs">{t('Calls within the history {name} has stored, so older calls may be missing.', { name: PRODUCT_NAME })}</p>
             </>
-          ) : <p className="muted">No port calls in the stored history window.</p>
+          ) : <p className="muted">{t('No port calls in the stored history window.')}</p>
         )}
         {tab === 'Emissions' && (
           <>
@@ -204,18 +206,18 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
                   {estimate.emissions_basis}
                 </span>
                 <Specs entries={[
-                  ['Live TTW CO₂ (kg CO₂/hr)', metric(estimate.live_ttw_kg_co2_hr)],
-                  ['Live TTW CO₂ (kg CO₂/nm)', metric(estimate.live_ttw_kg_co2_nm, 3)],
+                  [t('Live TTW CO₂ (kg CO₂/hr)'), metric(estimate.live_ttw_kg_co2_hr)],
+                  [t('Live TTW CO₂ (kg CO₂/nm)'), metric(estimate.live_ttw_kg_co2_nm, 3)],
                 ]} />
               </>
-            ) : <p className="muted">No live TTW estimate available.</p>}
+            ) : <p className="muted">{t('No live TTW estimate available.')}</p>}
             {annualReports.length > 0 && (
               <div className="emissions-history">
                 <table>
-                  <caption>Verified EU THETIS-MRV</caption>
+                  <caption>{t('Verified EU THETIS-MRV')}</caption>
                   <thead><tr>
-                    <th scope="col">Year</th><th scope="col">CO₂ (t)</th>
-                    <th scope="col">CO₂e (t)</th><th scope="col">EU ETS CO₂e (t)</th>
+                    <th scope="col">{t('Year')}</th><th scope="col">CO₂ (t)</th>
+                    <th scope="col">CO₂e (t)</th><th scope="col">{t('EU ETS CO₂e (t)')}</th>
                     <th scope="col">CO₂ (kg/nm)</th>
                   </tr></thead>
                   <tbody>{annualReports.map((report) => (
@@ -242,15 +244,15 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
                 </li>
               ))}
             </ul>
-          ) : <p className="muted">No anomalies recorded.</p>
+          ) : <p className="muted">{t('No anomalies recorded.')}</p>
         )}
       </div>
     </>
   )
   return mobile ? (
-    <BottomSheet label="Vessel details" snaps={[0.34, 0.6, 0.92]} onClose={onClose}>{body}</BottomSheet>
+    <BottomSheet label={t('Vessel details')} snaps={[0.34, 0.6, 0.92]} onClose={onClose}>{body}</BottomSheet>
   ) : (
-    <aside aria-label="Vessel details"
+    <aside aria-label={t('Vessel details')}
       className="glass pointer-events-auto flex min-h-0 w-full flex-col overflow-hidden rounded-2xl">
       {body}
     </aside>

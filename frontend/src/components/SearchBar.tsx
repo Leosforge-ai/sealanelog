@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from '../config'
+import { useT } from '../i18n'
 import { validCoordinates, type LiveVessel, type Port, type VesselSummary } from '../types/maritime'
 
 type Hit = LiveVessel | Port
@@ -26,6 +27,7 @@ interface Props {
 }
 
 export default function SearchBar({ vessels, ports, onSelect }: Props) {
+  const t = useT()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [remote, setRemote] = useState<{ query: string; results: Hit[]; incomplete: boolean }>()
@@ -95,9 +97,9 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
       event.preventDefault()
       if (results.length) select(results[0])
     }}>
-      <label htmlFor="maritime-search" className="sr-only">Find a vessel or port</label>
+      <label htmlFor="maritime-search" className="sr-only">{t('Find a vessel or port')}</label>
       <input ref={input} id="maritime-search" type="search" autoComplete="off" enterKeyHint="search"
-        placeholder="Search vessel, MMSI, IMO, port" value={query} onFocus={() => setOpen(true)}
+        placeholder={t('Search vessel, MMSI, IMO, port')} value={query} onFocus={() => setOpen(true)}
         className="glass-input w-full rounded-lg border border-white/20 px-2.5 py-1.5 text-xs text-slate-50 placeholder:text-slate-400 tap:min-h-[44px] tap:text-base"
         onChange={(event) => { setQuery(event.target.value); setOpen(true) }}
         onKeyDown={(event) => {
@@ -129,9 +131,9 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
               ))}
             </ul>
           )}
-          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-slate-300">Searching…</p>}
+          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-slate-300">{t('Searching…')}</p>}
           {remote?.query === term && !results.length && (
-            <p role="status" className="p-2 text-slate-300">{remote.incomplete ? 'No matches in available data.' : 'No matches.'}</p>
+            <p role="status" className="p-2 text-slate-300">{remote.incomplete ? t('No matches in available data.') : t('No matches.')}</p>
           )}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useT } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
 interface Props {
@@ -17,6 +18,7 @@ const FLING = 0.5 // px/ms
  * above the sheet and scrolling the sheet body never compete with the resize gesture.
  */
 export default function BottomSheet({ label, snaps, initial = 0, title, onClose, children }: Props) {
+  const t = useT()
   const [index, setIndex] = useState(initial)
   const [viewport, setViewport] = useState(window.innerHeight)
   const [drag, setDrag] = useState<number | null>(null)
@@ -81,7 +83,7 @@ export default function BottomSheet({ label, snaps, initial = 0, title, onClose,
     <section role="dialog" aria-label={label} onKeyDown={key}
       className="glass sheet fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl border-b-0"
       style={{ height: full, transform: `translateY(${full - visible}px)`, transition: drag === null ? undefined : 'none' }}>
-      <button ref={handle} type="button" aria-label={`Resize ${label.toLowerCase()}. Arrow keys or tap change height`}
+      <button ref={handle} type="button" aria-label={t('Resize {name}. Arrow keys or tap change height', { name: label })}
         className="grid h-[44px] flex-none touch-none place-items-center rounded-t-3xl"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setDrag(null) }}>
         <span aria-hidden="true" className="h-1.5 w-11 rounded-full bg-slate-400/70" />
@@ -89,7 +91,7 @@ export default function BottomSheet({ label, snaps, initial = 0, title, onClose,
       {title && (
         <div className="flex items-center justify-between px-4 pb-1">
           <h2 className="text-base font-bold text-white">{title}</h2>
-          <button type="button" className="close" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}>×</button>
+          <button type="button" className="close" aria-label={t('Close {name}', { name: title })} onClick={onClose}>×</button>
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: `calc(${full - visible + 12}px + env(safe-area-inset-bottom))` }}>

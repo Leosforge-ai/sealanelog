@@ -8,16 +8,19 @@ export function ageMs(timestamp: string | null | undefined, now: number): number
   return Number.isFinite(time) ? Math.max(0, now - time) : null
 }
 
-/** "just now", "12 min ago", "21 h ago", "3 d ago". */
-export function lastSeenText(timestamp: string | null | undefined, now: number): string {
+type Translate = (text: string, params?: Record<string, string | number>) => string
+const english: Translate = (text, params) => text.replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
+
+/** "just now", "12 min ago", "21 h ago", "3 d ago"; `t` translates the English wording. */
+export function lastSeenText(timestamp: string | null | undefined, now: number, t: Translate = english): string {
   const age = ageMs(timestamp, now)
-  if (age === null) return 'Last seen unknown'
+  if (age === null) return t('Last seen unknown')
   const minutes = Math.floor(age / 60_000)
-  if (minutes < 1) return 'Last seen just now'
-  if (minutes < 60) return `Last seen ${minutes} min ago`
+  if (minutes < 1) return t('Last seen just now')
+  if (minutes < 60) return t('Last seen {n} min ago', { n: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 48) return `Last seen ${hours} h ago`
-  return `Last seen ${Math.floor(hours / 24)} d ago`
+  if (hours < 48) return t('Last seen {n} h ago', { n: hours })
+  return t('Last seen {n} d ago', { n: Math.floor(hours / 24) })
 }
 
 /**

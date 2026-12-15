@@ -26,7 +26,9 @@ const bundle = await build({
       export { default as Impressum } from './src/pages/Impressum'
       export { default as Contact } from './src/pages/Contact'
       export { default as Datenschutz, thirdPartyHosts, storageKeys } from './src/pages/Datenschutz'
-      export { PRODUCT_NAME } from './src/brand'`,
+      export { PRODUCT_NAME } from './src/brand'
+      export { LangProvider, LanguageSwitch, translate } from './src/i18n'
+      export { de } from './src/i18n/de'`,
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'tsx',
   },
@@ -39,7 +41,9 @@ const cache = new URL('../node_modules/.cache/', import.meta.url)
 await mkdir(cache, { recursive: true })
 await writeFile(new URL('pages-test.mjs', cache), bundle.outputFiles[0].text)
 const pages = await import(new URL('pages-test.mjs', cache))
-const html = (Page) => pages.renderToStaticMarkup(pages.createElement(Page))
+const html = (Page, lang = 'en') => pages.renderToStaticMarkup(
+  pages.createElement(pages.LangProvider, { lang }, pages.createElement(Page)))
+const both = (Page) => html(Page, 'en') + html(Page, 'de')
 
 test('static pages resolve from their pathnames', () => {
   assert.equal(pageForPath('/about'), 'about')
@@ -87,13 +91,17 @@ test('the entry page does not preload the map libraries, so the legal pages stay
 const text = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ')
 
 test('the Impressum shows the operator details and no placeholders', () => {
-  const page = html(pages.Impressum)
-  for (const part of ['Erika Mustermann', 'c/o Beispiel Büro 123', 'Musterstraße 1', '12345 Musterstadt', 'contact@leosforge.xyz']) {
-    assert.ok(page.includes(part), part)
+  for (const lang of ['en', 'de']) {
+    const page = html(pages.Impressum, lang)
+    for (const part of ['Erika Mustermann', 'c/o Beispiel Büro 123', 'Musterstraße 1', '12345 Musterstadt', 'contact@leosforge.xyz']) {
+      assert.ok(page.includes(part), `${lang} ${part}`)
+    }
+    assert.match(page, /mailto:contact@leosforge\.xyz/)
+    assert.match(page, /href="\/contact"/)
+    assert.match(page, /§ 5 DDG/)
+    assert.doesNotMatch(page, /§ 18/)
   }
-  assert.match(page, /mailto:contact@leosforge\.xyz/)
-  assert.match(page, /§ 5 DDG/)
-  assert.match(page, /href="\/contact"/)
+  const page = html(pages.Impressum, 'en')
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]/)
   assert.doesNotMatch(page, /Template, not yet publishable|placeholder|Telefon/i)
   // About is informational, so there is no editorial-responsibility block.
@@ -102,7 +110,7 @@ test('the Impressum shows the operator details and no placeholders', () => {
 })
 
 test('the privacy notice names the controller, the Cloudflare cookies and services, and removal and authority details', () => {
-  const page = html(pages.Datenschutz)
+  const page = both(pages.Datenschutz)
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]|Template, not yet publishable|placeholder/i)
   for (const part of ['Erika Mustermann', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
@@ -127,7 +135,7 @@ test('the photo-recognition button is hidden in production builds unless the fla
 
 test('no user-facing text mentions the downstream carbon agents', async () => {
   const pattern = /carbon[\s_-]*agents?/i
-  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) assert.doesNotMatch(html(Page), pattern)
+  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) assert.doesNotMatch(both(Page), pattern)
   const walk = async (dir) => {
     const found = []
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -144,7 +152,7 @@ test('no user-facing text mentions the downstream carbon agents', async () => {
 })
 
 test('the privacy notice lists every external host and storage key the code uses', async () => {
-  const page = html(pages.Datenschutz)
+  const page = both(pages.Datenschutz)
   const basemaps = await readFile(new URL('../src/utils/basemaps.ts', import.meta.url), 'utf8')
   const hosts = new Set([...basemaps.matchAll(/https:\/\/([a-z0-9.-]+)\//g)].map((m) => m[1])
     .filter((host) => !['www.openseamap.org', 'openfreemap.org', 'www.gebco.net', 's2maps.eu'].includes(host)))
@@ -153,6 +161,7 @@ test('the privacy notice lists every external host and storage key the code uses
   for (const host of pages.thirdPartyHosts.map((entry) => entry.host)) assert.ok(hosts.has(host), `${host} is not used in the code`)
   for (const { key } of pages.storageKeys) assert.ok(page.includes(key), key)
   const storage = (await readFile(new URL('../src/utils/colourMode.ts', import.meta.url), 'utf8')) + basemaps
+    + (await readFile(new URL('../src/i18n/index.tsx', import.meta.url), 'utf8'))
   const used = new Set([...storage.matchAll(/'(sln_[a-z_]+)'/g)].map((m) => m[1]))
   assert.deepEqual([...used].sort(), pages.storageKeys.map((entry) => entry.key).sort())
   for (const topic of ['cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {
@@ -179,8 +188,75 @@ test('the contact page offers the email fallback and the privacy link without th
   assert.doesNotMatch(page, /challenges\.cloudflare\.com/)
 })
 
-test('every page header offers a visible Docs link to the About page', () => {
+test('every page header offers a visible Docs link to the About page, in both languages', () => {
   for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) {
-    assert.match(html(Page), /<a href="\/about"[^>]*>\s*Docs\s*<\/a>/)
+    assert.match(html(Page, 'en'), /<a href="\/about"[^>]*>\s*Docs\s*<\/a>/)
+    assert.match(html(Page, 'de'), /<a href="\/about"[^>]*>\s*Doku\s*<\/a>/)
   }
+})
+
+test('every page offers the language switch and sets its own language', () => {
+  for (const Page of [pages.About, pages.Impressum, pages.Datenschutz, pages.Contact]) {
+    for (const lang of ['en', 'de']) {
+      const page = html(Page, lang)
+      assert.match(page, /aria-label="(Language|Sprache)"/)
+      assert.match(page, /lang="en"[^>]*>EN<\/button>/)
+      assert.match(page, /lang="de"[^>]*>DE<\/button>/)
+    }
+  }
+})
+
+test('the German pages are real translations, not the English text', () => {
+  const english = text(html(pages.About, 'en'))
+  const german = text(html(pages.About, 'de'))
+  assert.match(german, /Datenquellen und Lizenzen/)
+  assert.match(german, /Nicht zur Navigation/)
+  assert.doesNotMatch(german, /Data sources and licences/)
+  assert.match(english, /Data sources and licences/)
+  assert.match(text(html(pages.Datenschutz, 'de')), /Verantwortlicher/)
+  assert.match(text(html(pages.Datenschutz, 'en')), /Controller/)
+  assert.doesNotMatch(text(html(pages.Datenschutz, 'en')), /Verantwortlicher/)
+  assert.match(text(html(pages.Contact, 'de')), /Kontakt/)
+  // German and English About keep the same facts: dates and numbers must agree.
+  for (const fact of ['13', '1', '30', '2026', '50', '15', '3,114|3\\.114']) {
+    assert.match(english + german, new RegExp(fact))
+  }
+})
+
+test('the About page mentions a language only through the shared switch', () => {
+  assert.doesNotMatch(html(pages.About, 'en'), /Portugu/i)
+})
+
+test('every translated text in the code has a German entry, and no German entry is stale', async () => {
+  const { readdir } = await import('node:fs/promises')
+  const walk = async (dir) => {
+    const found = []
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+      if (entry.isDirectory()) { if (entry.name !== 'i18n') found.push(...await walk(path)) }
+      else if (/\.tsx?$/.test(entry.name)) found.push(path)
+    }
+    return found
+  }
+  const used = new Set()
+  for (const file of await walk(new URL('../src/', import.meta.url))) {
+    for (const m of (await readFile(file, 'utf8')).matchAll(/\bt\(\s*'((?:[^'\\]|\\.)*)'/g)) used.add(m[1].replaceAll("\\'", "'"))
+  }
+  // Texts that reach t() through a variable (status values, labels, categories).
+  const indirect = ['Connecting', 'Live', 'Reconnecting', 'Specs', 'Emissions', 'Port Calls', 'Anomalies', 'Off', 'Red-green safe',
+    'Blue-yellow safe', 'High contrast', 'Navy', 'Chart', 'Satellite', 'Port data unavailable.', 'Loading vessel details…',
+    'Vessel details unavailable.', 'WebGL is unavailable. Use search to look up vessels and ports.', 'The basemap could not be loaded.',
+    'Replay action failed.', 'Loading replay…', 'Cargo', 'Tanker', 'Passenger', 'High speed', 'Fishing', 'Tug', 'Other',
+    'About', 'Impressum', 'Datenschutz', 'Contact', 'Language']
+  for (const text of [...used, ...indirect]) assert.ok(text in pages.de, `no German text for: ${text}`)
+  const known = new Set([...used, ...indirect])
+  for (const key of Object.keys(pages.de)) assert.ok(known.has(key), `stale German entry: ${key}`)
+  // Placeholders must survive translation.
+  for (const [key, value] of Object.entries(pages.de)) {
+    const names = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join()
+    assert.equal(names(value), names(key), key)
+  }
+  assert.equal(pages.translate('de', 'Last seen {n} min ago', { n: 5 }), 'Zuletzt gesehen vor 5 Min.')
+  assert.equal(pages.translate('en', 'Last seen {n} min ago', { n: 5 }), 'Last seen 5 min ago')
+  assert.equal(pages.translate('de', 'Some text without a German entry'), 'Some text without a German entry')
 })
