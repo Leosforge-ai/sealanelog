@@ -60,6 +60,7 @@ async function handleContact(request, env) {
         body: JSON.stringify({
           from: env.CONTACT_FROM,
           to: env.CONTACT_TO,
+          reply_to: email,
           subject: 'Contact form message',
           text: `Name: ${name || '(not given)'}\nEmail: ${email}\n\n${message}\n`,
         }),

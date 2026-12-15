@@ -93,6 +93,7 @@ test('the Impressum shows the operator details and no placeholders', () => {
   }
   assert.match(page, /mailto:contact@leosforge\.xyz/)
   assert.match(page, /§ 5 DDG/)
+  assert.match(page, /href="\/contact"/)
   assert.doesNotMatch(page, /\[[A-Z][A-Z ]*(optional)?\]/)
   assert.doesNotMatch(page, /Template, not yet publishable|placeholder|Telefon/i)
   // About is informational, so there is no editorial-responsibility block.

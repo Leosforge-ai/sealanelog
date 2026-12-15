@@ -19,7 +19,7 @@ export default function Impressum() {
       </p>
 
       <h2>Kontakt</h2>
-      <p>E-Mail: <ContactEmail /></p>
+      <p>E-Mail: <ContactEmail /><br />Kontaktformular: <a href="/contact">/contact</a></p>
 
       <h2>Haftung für Inhalte</h2>
       <p>
@@ -47,7 +47,7 @@ export default function Impressum() {
 
       <h2 id="en" lang="en">English summary</h2>
       <p lang="en">
-        Operator under § 5 DDG: {operator.name}, {addressLine}, {operator.countryEn}. Contact: <ContactEmail />. The site
+        Operator under § 5 DDG: {operator.name}, {addressLine}, {operator.countryEn}. Contact: <ContactEmail /> or the <a href="/contact">contact form</a>. The site
         shows automatically collected open data without warranty and is not for navigation. Third-party links and data
         are under their providers&rsquo; responsibility and licences (see <a href="/about#sources">About</a>). See the{' '}
         <a href="/datenschutz">privacy notice</a> for data protection.

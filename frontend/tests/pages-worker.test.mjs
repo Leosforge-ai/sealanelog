@@ -148,6 +148,7 @@ test('the contact form checks the bot token, then sends one email and stores not
   const mail = JSON.parse(calls[1][1].body)
   assert.equal(mail.from, 'noreply@example.org')
   assert.equal(mail.to, 'owner@example.org')
+  assert.equal(mail.reply_to, 'ada@example.com')
   assert.match(mail.text, /Email: ada@example\.com/)
   assert.match(mail.text, /a question about a port/)
   assert.doesNotMatch(mail.subject, /[\r\n]/)
