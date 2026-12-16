@@ -1,44 +1,31 @@
-"""Bulk loading of Python rows into DuckDB without per-value conversion.
+"""Bulk loading of Python rows into DuckDB through a typed polars DataFrame.
 
-Passing a list of Python values as a parameter (``unnest(?)``) makes DuckDB convert every value
-one by one, which costs about 0.4 ms per row of 16 columns (measured: 60,000 rows took 25 s).
-Writing the rows to a CSV file and reading it back with ``read_csv`` is vectorised: the same rows
-take about 0.2 s, and the column types are stated explicitly, so nothing is guessed.
+Passing a Python list per column as a parameter (``unnest(?)``) was slow in DuckDB 1.5 (60,000
+rows of 16 columns took 29 s). The rows are instead put into a polars DataFrame whose schema comes
+from the target table's column types, and DuckDB reads it through the Arrow C stream interface, so
+no pyarrow is needed. Measured on the same 60,000 rows with DuckDB 2.0.1: polars 0.10 s, CSV via
+``read_csv`` 0.35 s, typed ``unnest`` 0.27 s.
 
-Values are written exactly: NULL as ``\\N`` (never confused with an empty string), floats with
-their round-trip representation, booleans as ``true``/``false`` and timestamps with microseconds.
-A timezone-aware datetime is converted to naive UTC, like the rest of the code base stores it.
+Values stay exact: NULL is a real null (never confused with an empty string), floats keep every
+bit, NaN and infinity survive, timestamps keep microseconds, and a timezone-aware datetime is
+stored as naive UTC like the rest of the code base. A type the loader does not know raises.
 """
 
-import csv
-import os
-import tempfile
-from collections.abc import Iterable, Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import duckdb
+import polars as pl
 
-NULL = "\\N"
-
-
-def _cell(value) -> str:
-    if value is None:
-        return NULL
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, datetime):
-        if value.tzinfo is not None:
-            value = value.astimezone(UTC).replace(tzinfo=None)
-        return value.isoformat(sep=" ", timespec="microseconds")
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, str):
-        if value == NULL:
-            raise ValueError("A string equal to the NULL marker cannot be bulk loaded")
-        return value
-    return str(value)
+_DTYPES = {
+    "BIGINT": pl.Int64,
+    "INTEGER": pl.Int32,
+    "DOUBLE": pl.Float64,
+    "VARCHAR": pl.String,
+    "BOOLEAN": pl.Boolean,
+    "TIMESTAMP": pl.Datetime("us"),
+    "DATE": pl.Date,
+}
 
 
 def column_types(
@@ -56,20 +43,29 @@ def column_types(
     return {name: known[name] for name in columns}
 
 
-def _read_csv(path: str, types: dict[str, str]) -> str:
-    spec = ", ".join(f"'{name}': '{kind}'" for name, kind in types.items())
-    return f"read_csv('{path}', header = false, columns = {{{spec}}}, nullstr = '\\N')"
+def _value(value):
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone(UTC).replace(tzinfo=None)
+    return value
 
 
-def _write(rows: Iterable[Sequence]) -> str:
-    handle = tempfile.NamedTemporaryFile(  # noqa: SIM115 - closed below, deleted by the caller
-        "w", suffix=".csv", newline="", encoding="utf-8", delete=False
-    )
-    with handle:
-        writer = csv.writer(handle)
-        for row in rows:
-            writer.writerow([_cell(value) for value in row])
-    return handle.name
+def _frame(types: dict[str, str], rows: Sequence[Sequence]) -> pl.DataFrame:
+    series = []
+    for index, (name, kind) in enumerate(types.items()):
+        if kind not in _DTYPES:
+            raise ValueError(f"Column {name} has type {kind}, which the bulk loader does not map")
+        values = [_value(row[index]) for row in rows]
+        series.append(pl.Series(name, values, dtype=_DTYPES[kind], strict=True))
+    return pl.DataFrame(series)
+
+
+def _load(db: duckdb.DuckDBPyConnection, verb: str, target: str, types: dict[str, str], rows):
+    stream = _frame(types, rows).__arrow_c_stream__()  # read once, by the INSERT below
+    db.register("_bulk_rows", stream)
+    try:
+        db.execute(f"{verb} INTO {target} ({', '.join(types)}) SELECT * FROM _bulk_rows")
+    finally:
+        db.unregister("_bulk_rows")
 
 
 def bulk_insert(
@@ -83,15 +79,8 @@ def bulk_insert(
     """``INSERT [OR REPLACE] INTO table (columns) VALUES rows``, vectorised."""
     if not rows:
         return
-    types = column_types(db, table, columns)
-    path = _write(rows)
-    try:
-        verb = "INSERT OR REPLACE" if replace else "INSERT"
-        db.execute(
-            f"{verb} INTO {table} ({', '.join(columns)}) SELECT * FROM {_read_csv(path, types)}"
-        )
-    finally:
-        os.unlink(path)
+    _load(db, "INSERT OR REPLACE" if replace else "INSERT", table,
+          column_types(db, table, columns), rows)
 
 
 def bulk_temp_table(
@@ -102,10 +91,5 @@ def bulk_temp_table(
     db.execute(
         f"CREATE TEMP TABLE {name} ({', '.join(f'{col} {kind}' for col, kind in types.items())})"
     )
-    if not rows:
-        return
-    path = _write(rows)
-    try:
-        db.execute(f"INSERT INTO {name} SELECT * FROM {_read_csv(path, types)}")
-    finally:
-        os.unlink(path)
+    if rows:
+        _load(db, "INSERT", name, types, rows)

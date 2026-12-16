@@ -4,7 +4,7 @@
 Build **Sealanelog**, a free, open-data maritime visualization, port-call tracking, vessel recognition, and TTW emissions activity platform defined in `PROJECT_SPEC.md` and `CONTRACT_CARBON_AGENTS.md`.
 
 ## Tech Stack (Locked — Do Not Substitute)
-- **Backend:** Python 3.12+, `uv` for package management, FastAPI, Uvicorn, `httpx`, `websockets`, `aiomqtt`, `openpyxl` (for EU THETIS-MRV `.xlsx`), `pydantic` v2.
+- **Backend:** Python 3.12+, `uv` for package management, FastAPI, Uvicorn, `httpx`, `websockets`, `aiomqtt`, `openpyxl` (for EU THETIS-MRV `.xlsx`), `pydantic` v2, DuckDB 2.0 (Python package `duckdb`), `polars` for bulk loading into DuckDB (no pandas).
 - **Hot Buffer Database:** Embedded local DuckDB (`data/hot_buffer.duckdb`) with `spatial` and `httpfs` extensions. Do **NOT** use MotherDuck or any paid cloud SQL database.
 - **Durable Data Lake:** Hive-partitioned ZSTD Parquet files on **Cloudflare R2** (`r2://<R2_BUCKET>/...`) written via DuckDB native `TYPE r2` secrets. When R2 credentials are unset, fall back transparently to local Parquet output under `data/lake/`.
 - **Live Hot State:** In-memory asyncio state store inside the backend service, flushed in single-writer micro-batches every 5 seconds to local DuckDB to avoid multi-writer locks.

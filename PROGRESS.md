@@ -176,3 +176,22 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - About page (English and German): what the Sanctioned badge means and why ports seem missing; README and DATA_SOURCES no longer mention the red outline.
 - The Silver/Gold job's one-line summary per run is now written to the log (logger `app.db.gold` at INFO; everything else stays at WARNING).
 - Not verifiable headless: the map rendering (no WebGL in the test browser); checked by the owner in a real browser.
+
+## DuckDB 2.0.1 and polars bulk loading (2026-12-16)
+
+- Measured on a copy of the 2026-12-16 backup (13.66 million raw positions), full Silver/Gold run with a fixed end time and a local lake:
+
+  | Stack | Pipeline (s) | 60,000-row load (s) |
+  | --- | --- | --- |
+  | DuckDB 1.5.6 + CSV loader (before) | 148.1 / 148.8 | 0.36 |
+  | DuckDB 1.5.6 + polars loader | 101.1 | 0.10 |
+  | DuckDB 2.0.1 + CSV loader | 120.1 (median of 3) | 0.35 |
+  | DuckDB 2.0.1 + typed unnest(?) | 90.1 (median of 3) | 0.27 |
+  | DuckDB 2.0.1 + polars loader (chosen) | 71.3 (median of 4) | 0.10 |
+
+  The old `unnest(?)` list binding took 29.4 s for 60,000 rows on 1.5.6 and 0.20 s on 2.0.1.
+- Output equality: Silver, Gold stays, checkpoints, carried state, vessel history, the three facts, the three dimensions and the aggregates are identical, row for row, between the old stack and every new one (wall-clock columns excluded; facts compared through the vessel identity).
+- Changes: `duckdb>=2.0.1,<2.1`, `polars>=2.2,<3` (no pyarrow: DuckDB reads the frame through the Arrow C stream capsule; polars adds about 175 MB installed). `app/db/bulk.py` builds a typed polars frame from the table's column types; the CSV path is gone, so the text `\N` can now be stored too. `lake_flusher._copy` writes the target file as a literal, because DuckDB 2.0 no longer binds `COPY ... TO ?` together with query parameters.
+- Compatibility (checked): 2.0.1 opens the 1.5.6 hot buffer and keeps its storage version, so 1.5.6 can still open it after 2.0.1 wrote to it (rollback works). A file created by 2.0.1 cannot be opened by 1.5.6 ("version number 69"). spatial and httpfs install and load, `CREATE SECRET (TYPE r2 ...)` works, time zones load through the icu extension on first use.
+- Tests: 317 backend tests pass, ruff clean, frontend typecheck, build and 58 tests pass.
+- Concurrency (DuckDB 2.0): a connection that is busy now refuses another call instead of waiting. The app's pattern (writes under the writer lock, reads on their own cursors) is safe: a 20-second stress test with serialized writes and six reader threads made 18,540 reads with no error. A test that wrote with `db.execute` while the app ran failed intermittently (5 of 6 local runs); it now writes through `writer.serialized` (10 of 10 runs pass). One CI run also failed `test_berth_persists_archive_and_hot_legs_and_serves_exact_contract[openwaters_commercial]` once (a voyages file already exported); it did not recur in 16 local runs and 3 CI runs.

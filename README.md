@@ -13,7 +13,7 @@ Not for navigation or any safety-critical use. Best-effort, self-hosted, no upti
 ## What it shows
 
 - **Data acquisition:** three open AIS feeds (MQTT, REST and WebSocket) with backoff, validation and dead-letter logging, plus reference data from NGA, UN/LOCODE, EMSA THETIS-MRV and OpenSanctions.
-- **Database design:** a single-writer DuckDB hot buffer, hourly Parquet exports to a Cloudflare R2 lake, and a Bronze, Silver and Gold layering ([data model](#data-model)).
+- **Database design:** a single-writer DuckDB 2.0 hot buffer, hourly Parquet exports to a Cloudflare R2 lake, and a Bronze, Silver and Gold layering ([data model](#data-model)). Bulk writes go through typed polars DataFrames read by DuckDB over the Arrow C stream (no pandas, no pyarrow).
 - **Privacy by design:** commercial vessels only; leisure, military and Class B are dropped before anything is stored; a blocklist for removal requests; 30-day retention for raw positions.
 - **Auditable emissions:** tank-to-wheel only, with the method (`AIS_PHYSICS` or `MRV_CALIBRATED`) and its limits shown next to every number.
 - **Working with AI agents:** phase-gated work under written rules, parallel worktrees, tests and CI as the gate ([workflow](#how-it-is-built-with-ai-agents)).

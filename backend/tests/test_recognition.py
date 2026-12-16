@@ -179,14 +179,15 @@ def test_identity_mismatch_requires_distinct_valid_imos_for_same_mmsi():
 def test_anomalies_endpoint_filters_persisted_events(client):
     with client:
         assert client.get("/api/anomalies").json() == []
-        db = client.app.state.store.writer.db
-        db.execute(
+        # The running app writes on other threads; DuckDB 2.0 refuses concurrent calls on one
+        # connection instead of waiting, so the test writes through the writer's lock like the app.
+        client.app.state.store.writer.serialized(lambda db: db.execute(
             """
             INSERT INTO vessel_anomalies (event_id, mmsi, event_type, severity, detected_ts)
             VALUES ('older', ?, 'SPOOF_JUMP', 'HIGH', ?), ('newer', ?, 'AIS_DARK_GAP', 'MEDIUM', ?)
             """,
             [MMSI, START.replace(tzinfo=None), MMSI, datetime(2026, 12, 10, 0, 5)],
-        )
+        ))
         result = client.get("/api/anomalies")
         assert [event["event_id"] for event in result.json()] == ["newer", "older"]
         assert result.json()[1]["detected_ts"] == "2026-12-10T00:00:00Z"

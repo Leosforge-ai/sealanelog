@@ -88,8 +88,12 @@ def test_empty_rows_and_unknown_columns(db):
     assert db.execute("SELECT count(*) FROM t").fetchone()[0] == 0
     with pytest.raises(ValueError, match="no column"):
         bulk_insert(db, "t", ("id", "nope"), [(1, 2)])
-    with pytest.raises(ValueError, match="NULL marker"):
-        bulk_insert(db, "t", ("id", "label"), [(1, "\\N")])
+    # The CSV loader could not store the text of its NULL marker; the polars loader can.
+    bulk_insert(db, "t", ("id", "label"), [(1, "\\N")])
+    assert db.execute("SELECT label FROM t WHERE id = 1").fetchone()[0] == "\\N"
+    db.execute("CREATE TABLE odd (x HUGEINT)")
+    with pytest.raises(ValueError, match="does not map"):
+        bulk_insert(db, "odd", ("x",), [(1,)])
 
 
 def test_temp_table_for_updates(db):
