@@ -146,7 +146,7 @@ function AboutEn() {
 
       <h2 id="coverage">Coverage and what is left out</h2>
       <ul>
-        <li><strong>Start of collection.</strong> Live AIS positions have been stored since 13 December 2026. Port calls derived from the historic Danish and Norwegian files reach back to 1 December 2026. Raw positions are kept for 30 days. There is no archive of older tracks, so earlier dates are not available here.</li>
+        <li><strong>Start of collection.</strong> Live AIS positions have been stored since 13 December 2026. Port calls derived from the historic Danish and Norwegian files reach back to 1 December 2026. Raw positions are kept for 30 days and cleaned positions for at most 90 days. Derived records (stays, port calls and voyages) are kept without a fixed end. There is no archive of older tracks, so earlier dates are not available here.</li>
         <li><strong>Not ingested.</strong> Leisure and sailing craft (private vessels), military vessels, vessels with Class B transponders, and non-vessel stations (aids to navigation, search and rescue units and similar) are discarded on arrival. They are not stored, shown or counted in port calls or emission figures.</li>
       </ul>
 
@@ -242,7 +242,7 @@ function AboutDe() {
 
       <h2 id="coverage">Abdeckung und was ausgelassen wird</h2>
       <ul>
-        <li><strong>Beginn der Erfassung.</strong> Live-AIS-Positionen werden seit dem 13. Dezember 2026 gespeichert. Aus den historischen dänischen und norwegischen Dateien abgeleitete Hafenanläufe reichen bis zum 1. Dezember 2026 zurück. Rohpositionen werden 30 Tage aufbewahrt. Ein Archiv älterer Fahrten gibt es nicht, frühere Zeiträume sind hier daher nicht verfügbar.</li>
+        <li><strong>Beginn der Erfassung.</strong> Live-AIS-Positionen werden seit dem 13. Dezember 2026 gespeichert. Aus den historischen dänischen und norwegischen Dateien abgeleitete Hafenanläufe reichen bis zum 1. Dezember 2026 zurück. Rohpositionen werden 30 Tage aufbewahrt, bereinigte Positionen höchstens 90 Tage. Abgeleitete Datensätze (Liegezeiten, Hafenanläufe und Reisen) werden ohne feste Frist aufbewahrt. Ein Archiv älterer Fahrten gibt es nicht, frühere Zeiträume sind hier daher nicht verfügbar.</li>
         <li><strong>Nicht erfasst.</strong> Freizeit- und Segelfahrzeuge (Privatschiffe), Militärschiffe, Schiffe mit Class-B-Transpondern sowie Nicht-Schiffs-Stationen (Seezeichen, Seenotrettungseinheiten und Ähnliches) werden bei Eingang verworfen. Sie werden weder gespeichert noch angezeigt noch in Hafenanläufen oder Emissionswerten mitgezählt.</li>
       </ul>
 
