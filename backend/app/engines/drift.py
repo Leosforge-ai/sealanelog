@@ -17,7 +17,7 @@ its berth is held for as long as it stays inside the area (see ``departure_confi
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from math import cos, hypot, radians
+from math import asin, cos, hypot, radians, sin, sqrt
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -467,3 +467,85 @@ class VesselDrift:
         silver, gold = self.silver, self.gold
         self.silver, self.gold = [], []
         return silver, gold
+
+    def current_stay(self) -> tuple[float, float, str] | None:
+        """Centre and type of the confirmed stay the vessel is in now; None while it is
+        underway, only a candidate, or has a held ping outside the area."""
+        if self.phase != "stay" or self.outside_run:
+            return None
+        lat, lon = self._centroid()
+        return lat, lon, self._stop_type()
+
+    def discard_output(self) -> None:
+        """Drop the rows a live machine produced; it is only asked for ``current_stay``."""
+        self.silver.clear()
+        self.gold.clear()
+        self.meta.clear()
+        self.kinds.clear()
+
+
+# ts, lat, lon, sog, nav_status
+TrackRow = tuple[datetime, float, float, float | None, int | None]
+
+
+def _distance_m(a: TrackRow, b: TrackRow) -> float:
+    h = sin(radians(b[1] - a[1]) / 2) ** 2 + cos(radians(a[1])) * cos(radians(b[1])) * sin(
+        radians(b[2] - a[2]) / 2
+    ) ** 2
+    return 2 * 6_371_008.8 * asin(min(1.0, sqrt(h)))
+
+
+def _teleports(rows: list[TrackRow], config: DriftConfig) -> set[int]:
+    """Single-ping jumps, by the rule of the Silver pipeline (``WINDOW_SQL``)."""
+    limit = config.teleport_speed_kn / KN_PER_MS
+    jumps = set()
+    for i in range(1, len(rows) - 1):
+        prev, here, nxt = rows[i - 1], rows[i], rows[i + 1]
+        t_prev = (here[0] - prev[0]).total_seconds()
+        t_next = (nxt[0] - here[0]).total_seconds()
+        if t_prev <= 0 or t_next <= 0:
+            continue
+        d_prev, d_next = _distance_m(prev, here), _distance_m(here, nxt)
+        if (
+            d_prev >= config.teleport_min_jump_m and d_next >= config.teleport_min_jump_m
+            and d_prev / t_prev > limit and d_next / t_next > limit
+            and _distance_m(prev, nxt) / (t_prev + t_next) <= limit
+        ):  # fmt: skip
+            jumps.add(i)
+    return jumps
+
+
+def clean_track(
+    rows: list[TrackRow], config: DriftConfig, length_m: float | None, ship_type: int | None
+) -> list[tuple[datetime, float, float, float | None]]:
+    """A track as Silver draws it: jumps dropped and every stay at its centre.
+
+    ``rows`` are one vessel's positions in time order. Returns (ts, lat, lon, sog); the pings of
+    a stay (arrival, heartbeats, departure, and the newest ping of a stay still open) are moved
+    to the stay's final centre, so swinging at anchor or GPS jitter at a berth draw no path.
+    """
+    machine = VesselDrift(config, 0, length_m, ship_type)
+    jumps = _teleports(rows, config)
+    for index, (ts, lat, lon, sog, nav) in enumerate(rows):
+        if index not in jumps:
+            machine.feed((ts, lat, lon, sog, None, None, nav, ""))
+    if not rows:
+        return []
+    machine.finish_window(rows[-1][0])
+    tail: list[tuple] = []
+    held = machine.suspects
+    if machine.current_stay():  # still in the stay: held pings inside the area are drawn there
+        tail.append(machine._row(held[-1] if held else machine.last, "heartbeat", True))
+        held = []
+    elif machine.phase == "stay":
+        tail.append(machine._row(machine.last, "heartbeat", True))
+    tail.extend(machine._row(p, "underway", False) for p in machine.pending + held)
+    silver, _ = machine.drain()
+    centres = {entered: (lat, lon) for (_, entered), (_, lat, lon, *_) in machine.meta.items()}
+    out = {}
+    for row in [*silver, *tail]:
+        ts, lat, lon, sog, entered = row[1], row[2], row[3], row[4], row[10]
+        if entered is not None:
+            lat, lon = centres.get(entered, (row[12], row[13]))
+        out[ts] = (ts, lat, lon, sog)
+    return [out[ts] for ts in sorted(out)]

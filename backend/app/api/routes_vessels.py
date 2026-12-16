@@ -82,6 +82,7 @@ async def list_vessels(
                 "live_ttw_kg_co2_hr": point.live_ttw_kg_co2_hr,
                 "live_ttw_kg_co2_nm": point.live_ttw_kg_co2_nm,
                 "emissions_basis": point.emissions_basis,
+                **store.stay(mmsi),
             }
         )
         if len(results) == limit:
@@ -168,12 +169,19 @@ async def vessel_detail(
         ]
         for point in store.track(mmsi)
     ]
+    # The same track as the map draws it: jumps dropped, each stay at its centre.
+    cleaned = [
+        [point.longitude, point.latitude, point.ts.isoformat().replace("+00:00", "Z"),
+         point.sog_knots]
+        for point in store.cleaned_track(mmsi)
+    ]  # fmt: skip
     calls, anomalies, mrv = await to_thread(_history, store.writer.db, mmsi, vessel.imo)
     live_fields = {"live_ttw_kg_co2_hr", "live_ttw_kg_co2_nm", "emissions_basis"}
     return {
         **vessel.model_dump(mode="json"),
         "latest_position": latest.model_dump(mode="json") if latest else None,
         "track": track,
+        "cleaned_track": cleaned,
         "port_calls": calls,
         "anomalies": anomalies,
         "emissions": {

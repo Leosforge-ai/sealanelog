@@ -61,3 +61,16 @@ last reports said moored or at anchor inside the area. The remaining 297 splits 
 rules: canal ferries crossing about 190 m, and service vessels drifting out of their 25 m
 radius. Known cost: a stay still open at the end of data keeps its newest held pings unresolved
 until the next ping arrives, so `departed_at` of an open stay can lag.
+
+## Live stays (release 0.3.0)
+
+`LiveStore` runs a `VesselDrift` per vessel on the thinned 24 h track (one point per 30 s), fed
+when a fix becomes the newest track point and during hydration. `current_stay()` gives the
+centre and type of a confirmed stay while no held ping is outside the area; the API sends it as
+`stay_type`, `stay_latitude`, `stay_longitude`, and the map draws the vessel there.
+`clean_track` (`app/engines/drift.py`) runs the same rules over a track on request (single-ping
+jumps dropped by the `WINDOW_SQL` rule, each stay at its final centre) for `cleaned_track`.
+Differences from Silver: the live input is thinned to 30 s and the jump filter cannot see the
+next ping, so a live stay can differ slightly from the Silver stay of the same hours. Measured on
+the 16 December copy: hydration 24 s to 35 s, +40 MB; 11,998 of 21,410 tracked vessels in a stay;
+0.6 ms per cleaned track.

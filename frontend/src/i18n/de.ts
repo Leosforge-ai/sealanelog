@@ -106,7 +106,7 @@ export const de: Record<string, string> = {
   'Recognize': 'Erkennen',
   'Reconnecting': 'Verbinde neu',
   'Red-green safe': 'Rot-Grün-sicher',
-  'Shown as a ring when zoomed in: reported at anchor or moored below 2 knots, or 0.5 knots or less': 'Beim Hineinzoomen als Ring dargestellt: vor Anker oder festgemacht gemeldet bei unter 2 Knoten, oder 0,5 Knoten und weniger',
+  'Shown as a ring when zoomed in, at the centre of its stay: reported at anchor or moored below 2 knots, lying in a stay, or 0.5 knots or less': 'Beim Hineinzoomen als Ring in der Mitte seines Aufenthalts dargestellt: vor Anker oder festgemacht gemeldet bei unter 2 Knoten, in einem Aufenthalt liegend, oder 0,5 Knoten und weniger',
   'Stopped': 'Gestoppt',
   'The map shows its last known position, faded. Speed, course and status below come from that report.': 'Die Karte zeigt blass die letzte bekannte Position. Fahrt, Kurs und Status unten stammen aus dieser Meldung.',
   'To have a vessel removed, write “REMOVE”, its MMSI or IMO number, and since when or for which period you ask.': 'Soll ein Schiff entfernt werden, schreiben Sie „REMOVE“, seine MMSI- oder IMO-Nummer und ab wann oder für welchen Zeitraum.',

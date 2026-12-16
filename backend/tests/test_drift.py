@@ -517,3 +517,38 @@ def test_state_stored_before_0_2_0_resumes():
     })  # fmt: skip
     assert machine.suspects == [held] and machine.outside_run == 0
     assert machine.nav_anchor == machine.nav_moored == 0
+
+
+def test_clean_track_draws_a_stay_at_its_centre_and_drops_jumps():
+    from app.engines.drift import clean_track
+
+    rows = [(p["ts"], p["latitude"], p["longitude"], p["sog_knots"], p.get("nav"))
+            for p in swing(0, 4 * 3600)]  # fmt: skip
+    away = sail(4 * 3600, 4 * 3600 + 600, north0=600.0)
+    jump = ping(4 * 3600 + 45, 5000.0, 0.0, 8.0)  # between the second and third ping away
+    for p in [*away[:2], jump, *away[2:]]:
+        rows.append((p["ts"], p["latitude"], p["longitude"], p["sog_knots"], None))
+    path = clean_track(rows, DriftConfig(heartbeat_s=0), 180, 80)
+    stay_points = [p for p in path if p[0] < away[0]["ts"]]
+    assert len({(round(p[1], 7), round(p[2], 7)) for p in stay_points}) == 1  # one place
+    assert [p[0] for p in stay_points] == [rows[0][0], rows[239][0]]  # arrival and departure
+    assert all(abs(p[1] - LAT) * M_PER_DEG < 40 for p in stay_points)  # the centre of the swing
+    assert jump["ts"] not in {p[0] for p in path}
+    assert [p[0] for p in path if p[0] >= away[0]["ts"]] == [p["ts"] for p in away]
+
+
+def test_an_open_stay_ends_its_path_at_the_centre_and_reports_current_stay():
+    from app.engines.drift import VesselDrift, clean_track
+
+    pings = still(random.Random(40), 0, 2 * 3600, radius=20.0)
+    rows = [(p["ts"], p["latitude"], p["longitude"], p["sog_knots"], 5) for p in pings]
+    path = clean_track(rows, DriftConfig(), 150, 70)
+    assert [p[0] for p in path] == [rows[0][0], rows[-1][0]] and path[0][1:3] == path[1][1:3]
+    machine = VesselDrift(DriftConfig(), MMSI, 150, 70)
+    for ts, lat, lon, sog, nav in rows:
+        machine.feed((ts, lat, lon, sog, None, None, nav, ""))
+    lat, lon, kind = machine.current_stay()
+    assert kind == "berth" and (lat, lon) == path[0][1:3]
+    for p in sail(2 * 3600, 2 * 3600 + 90, north0=400.0):  # two pings outside the area
+        machine.feed((p["ts"], p["latitude"], p["longitude"], p["sog_knots"], None, None, 5, ""))
+    assert machine.current_stay() is None

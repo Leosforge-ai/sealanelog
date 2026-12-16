@@ -14,13 +14,20 @@ interface Reported {
   sog: number | null | undefined
   nav_status?: number | null
   port_state?: string | null
+  stay_type?: string | null
 }
 
-/** What the last report says the vessel is doing; 'stopped' is slow with no status to say where. */
-export function motion({ sog, nav_status, port_state }: Reported): Motion {
+/**
+ * What the vessel is doing: the reported status, then the stay it is in (the Silver stay rules, run live),
+ * then the port detection and the speed. 'stopped' is slow with nothing to say where.
+ */
+export function motion({ sog, nav_status, port_state, stay_type }: Reported): Motion {
   const held = sog == null || sog < HELD_MAX_SOG
   if (nav_status === 1 && held) return 'anchored'
-  if ((nav_status === 5 || port_state === 'BERTHED') && held) return 'berthed'
+  if (nav_status === 5 && held) return 'berthed'
+  if (stay_type === 'anchorage') return 'anchored'
+  if (stay_type === 'berth') return 'berthed'
+  if (port_state === 'BERTHED' && held) return 'berthed'
   if (sog != null && sog <= STOPPED_MAX_SOG) return 'stopped'
   return 'underway'
 }
