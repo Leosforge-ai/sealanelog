@@ -7,6 +7,11 @@ A *stay* is a run of pings that stays inside a spatial gate around its running c
 a slow reported speed (or none) and a slow implied speed, for at least ``min_dwell_s``.
 Interior pings of a confirmed stay are dropped; the first ping (arrival), last ping
 (departure) and optional heartbeats are kept with the stay's metadata.
+
+Once a stay is confirmed it ends when the vessel leaves its area, not when it reports speed:
+moving pings inside the area are held, and dropped as interior if the vessel comes to rest
+again. A ship that reports at anchor or moored while it swings round its anchor or works at
+its berth is held for as long as it stays inside the area (see ``departure_confirm_s``).
 """
 
 import json
@@ -24,6 +29,8 @@ SOG_UNAVAILABLE_KN = 102.3
 # 31/32 tow, 33 dredging, 34 diving, 50 pilot, 51 SAR, 52 tug, 53 port tender,
 # 54 anti-pollution, 55 law enforcement, 58 medical transport.
 SERVICE_SHIP_TYPES = frozenset({31, 32, 33, 34, 50, 51, 52, 53, 54, 55, 58})
+# AIS navigational status that declares the vessel stationary, and the stop it names.
+HELD_NAV_STATUS = {1: "anchorage", 5: "berth"}  # 1 at anchor, 5 moored
 
 
 class DriftConfig(BaseSettings):
@@ -49,10 +56,16 @@ class DriftConfig(BaseSettings):
     anchorage_fallback_radius_m: float = 350.0
     service_radius_m: float = 25.0
     min_dwell_s: float = 600.0
-    # A-B-A spike rejection inside a confirmed stay: one ping outside the gates followed by a
-    # ping back inside is a stray (dropped, stay continues). Two outside pings in a row confirm
-    # the departure, and the first of them is kept as the first underway ping.
+    # Departure confirmation inside a confirmed stay. Pings the stay does not admit are held:
+    # if the vessel comes back to rest inside the area they were strays (dropped, the stay
+    # continues). Two pings in a row outside the spatial gate, a gap over max_gap_s, or
+    # moving for longer than departure_confirm_s confirm the departure, and the first held
+    # ping is kept as the first underway ping. Off, the first ping not admitted departs.
+    # While every held ping reports at anchor or moored, only leaving the area or a gap
+    # confirm it, and those pings stay in the stay: a swinging ship makes 1-1.5 kn for hours
+    # without going anywhere. The status never starts a stay.
     stray_tolerance: bool = True
+    departure_confirm_s: float = 1800.0
     # A gap longer than this ends a stay at its last ping instead of bridging it.
     max_gap_s: float = 12 * 3600.0
     # Keep a presence ping inside long stays; 0 disables.
@@ -117,9 +130,15 @@ class VesselDrift:
     pending: list[Ping] = field(default_factory=list)
     # The newest accepted ping, even outside a stay, used as teleport context.
     context: tuple[datetime, float, float] | None = None
-    # A ping outside the gates, held until the next ping shows whether it was a stray.
-    suspect: Ping | None = None
+    # Pings not admitted by the confirmed stay, held until the departure is confirmed or the
+    # vessel is back at rest; outside_run counts the newest of them outside the spatial gate.
+    suspects: list[Ping] = field(default_factory=list)
+    outside_run: int = 0
+    suspects_held: bool = True  # every held ping reports at anchor or moored
     strays: int = 0
+    # Pings of the current stay that reported at anchor / moored.
+    nav_anchor: int = 0
+    nav_moored: int = 0
 
     silver: list[tuple] = field(default_factory=list)
     gold: list[tuple] = field(default_factory=list)
@@ -146,9 +165,20 @@ class VesselDrift:
         return lat, lon
 
     def _stop_type(self) -> str:
+        """The status most pings reported, else the swing: GPS jitter at a berth can exceed
+        the berth radius, and a ship on a short anchor chain can stay inside it."""
+        if 2 * self.nav_anchor > self.count:
+            return "anchorage"
+        if 2 * self.nav_moored > self.count:
+            return "berth"
         if self.service:
             return "berth"
         return "berth" if self.max_drift <= self.config.berth_radius_m else "anchorage"
+
+    def _count_nav(self, ping: Ping) -> None:
+        kind = HELD_NAV_STATUS.get(ping[6])
+        self.nav_anchor += kind == "anchorage"
+        self.nav_moored += kind == "berth"
 
     # --- gates ----------------------------------------------------------------------------
 
@@ -156,15 +186,22 @@ class VesselDrift:
         sog = ping[3]
         return not _sog_known(sog) or sog < self.config.sog_start_kn
 
-    def _admits(self, ping: Ping) -> bool:
-        cfg = self.config
-        if (ping[0] - self.last[0]).total_seconds() > cfg.max_gap_s:
-            return False
-        east, north = self._offset(ping[1], ping[2])
+    def _gap(self, ping: Ping) -> bool:
+        return (ping[0] - self.last[0]).total_seconds() > self.config.max_gap_s
+
+    def _inside(self, east: float, north: float) -> bool:
+        """The spatial gate: within 2R of the first ping and R of the running centroid."""
         if hypot(east, north) > 2 * self.radius:
             return False
         centroid_distance = hypot(east - self.sum_e / self.count, north - self.sum_n / self.count)
-        if centroid_distance > self.radius:
+        return centroid_distance <= self.radius
+
+    def _admits(self, ping: Ping) -> bool:
+        cfg = self.config
+        if self._gap(ping):
+            return False
+        east, north = self._offset(ping[1], ping[2])
+        if not self._inside(east, north):
             return False
         if _sog_known(ping[3]) and ping[3] >= cfg.sog_continue_kn:
             return False
@@ -218,6 +255,8 @@ class VesselDrift:
         self.first = self.last = ping
         self.count = 1
         self.sum_e = self.sum_n = self.max_drift = 0.0
+        self.nav_anchor = self.nav_moored = 0
+        self._count_nav(ping)
         self.radius, self.service = self.config.radius_m(self.length_m, self.ship_type)
         self.ref = (ping[0], 0.0, 0.0)
         self.last_emit = ping[0]
@@ -228,6 +267,7 @@ class VesselDrift:
         drift = hypot(east - self.sum_e / self.count, north - self.sum_n / self.count)
         self.max_drift = max(self.max_drift, drift)
         self.count += 1
+        self._count_nav(ping)
         self.sum_e += east
         self.sum_n += north
         if (ping[0] - self.ref[0]).total_seconds() >= self.config.implied_baseline_s:
@@ -265,18 +305,54 @@ class VesselDrift:
         self.first = self.last = self.ref = self.last_emit = None
         self.pending = []
 
+    def _hold(self, ping: Ping) -> None:
+        """Hold a ping the confirmed stay does not admit; end the stay once the held pings
+        confirm the departure. A gap ends it at once, at its last ping."""
+        if self._gap(ping):
+            self._release()
+            self._place(ping)
+            return
+        inside = self._inside(*self._offset(ping[1], ping[2]))
+        self.outside_run = 0 if inside else self.outside_run + 1
+        self.suspects_held = (not self.suspects or self.suspects_held) and (
+            ping[6] in HELD_NAV_STATUS
+        )
+        self.suspects.append(ping)
+        moving_s = (ping[0] - self.suspects[0][0]).total_seconds()
+        limit = self.config.max_gap_s if self.suspects_held else self.config.departure_confirm_s
+        if self.outside_run >= 2 or moving_s > limit:
+            self._release()
+
+    def _release(self) -> None:
+        """Close the stay and place the held pings after it. Leading held pings that report at
+        anchor or moored inside the area still belong to the stay: a ship swings until it
+        weighs anchor, and a status left on "moored" delays the departure by at most the time
+        it takes to cross its own area."""
+        held, self.suspects, self.outside_run = self.suspects, [], 0
+        kept = 0  # judged against the area as it was before the vessel moved
+        for suspect in held:
+            if suspect[6] not in HELD_NAV_STATUS or self._gap(suspect):
+                break
+            if not self._inside(*self._offset(suspect[1], suspect[2])):
+                break
+            kept += 1
+        for suspect in held[:kept]:
+            self._join(suspect)
+        self._close()
+        for suspect in held[kept:]:
+            self._place(suspect)
+
     def feed(self, ping: Ping) -> None:
         """Consume one non-glitch ping; pings must arrive in time order."""
         self.context = (ping[0], ping[1], ping[2])
-        if self.suspect is not None:
-            suspect, self.suspect = self.suspect, None
-            if self._admits(ping):  # A-B-A: the held ping was a stray
-                self.strays += 1
-                self._join(ping)
-                return
-            self._close()  # A-B-B: genuine departure; the suspect is its first moving ping
-            self._place(suspect)
-        self._place(ping)
+        if not self.suspects:
+            self._place(ping)
+        elif self._admits(ping):  # back at rest inside the area: the held pings were strays
+            self.strays += len(self.suspects)
+            self.suspects, self.outside_run = [], 0
+            self._join(ping)
+        else:
+            self._hold(ping)
 
     def _place(self, ping: Ping) -> None:
         while True:
@@ -290,17 +366,14 @@ class VesselDrift:
                 self._join(ping)
                 return
             if self.config.stray_tolerance and self.phase == "stay":
-                self.suspect = ping
+                self._hold(ping)
                 return
             self._close()
 
     def finish_window(self, window_end: datetime, *, context_s: float = 3600.0) -> dict | None:
         """Close what has gone silent and return the state to carry, or None if nothing."""
         if self.phase and (window_end - self.last[0]).total_seconds() > self.config.max_gap_s:
-            self._close()
-            if self.suspect is not None:
-                suspect, self.suspect = self.suspect, None
-                self._place(suspect)
+            self._release()
         if self.phase == "stay":
             self._record_meta()
             self.gold.append(self._gold_row(True))
@@ -322,6 +395,8 @@ class VesselDrift:
                 "sum_east_m": self.sum_e,
                 "sum_north_m": self.sum_n,
                 "max_drift_m": self.max_drift,
+                "nav_anchor": self.nav_anchor,
+                "nav_moored": self.nav_moored,
                 "radius_m": self.radius,
                 "service": self.service,
                 "ref_ts": self.ref[0],
@@ -331,9 +406,9 @@ class VesselDrift:
                 "last_ping": json.dumps(_ping_json(self.last)),
                 "pending": json.dumps([_ping_json(p) for p in self.pending]),
             }
-            if self.suspect is not None:
-                state["suspect"] = json.dumps(_ping_json(self.suspect))
-                state["suspect_ts"] = self.suspect[0]
+            if self.suspects:
+                state["suspect"] = json.dumps([_ping_json(p) for p in self.suspects])
+                state["suspect_ts"] = self.suspects[0][0]
         return state
 
     @classmethod
@@ -366,12 +441,22 @@ class VesselDrift:
             machine.sum_e = state["sum_east_m"]
             machine.sum_n = state["sum_north_m"]
             machine.max_drift = state["max_drift_m"]
+            machine.nav_anchor = state.get("nav_anchor") or 0
+            machine.nav_moored = state.get("nav_moored") or 0
             machine.radius = state["radius_m"]
             machine.service = state["service"]
             machine.ref = (state["ref_ts"], state["ref_east_m"], state["ref_north_m"])
             machine.last_emit = state["last_emit_ts"]
             if state.get("suspect"):
-                machine.suspect = _ping_from_json(json.loads(state["suspect"]))
+                held = json.loads(state["suspect"])
+                if held and isinstance(held[0], str):  # one ping, as stored before 0.2.0
+                    held = [held]
+                machine.suspects = [_ping_from_json(p) for p in held]
+                machine.suspects_held = all(p[6] in HELD_NAV_STATUS for p in machine.suspects)
+                # The stay's geometry is frozen while pings are held, so the run is exact.
+                for suspect in machine.suspects:
+                    inside = machine._inside(*machine._offset(suspect[1], suspect[2]))
+                    machine.outside_run = 0 if inside else machine.outside_run + 1
         return machine
 
     def drain(self) -> tuple[list[tuple], list[tuple]]:

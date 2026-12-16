@@ -74,7 +74,12 @@ CREATE TABLE IF NOT EXISTS silver_stay_state (
     last_emit_ts        TIMESTAMP,
     last_ping           VARCHAR,
     pending             VARCHAR,
-    suspect             VARCHAR,             -- held out-of-gate ping awaiting the next ping
+    suspect             VARCHAR,             -- held pings (JSON list) awaiting the departure
     suspect_ts          TIMESTAMP,
+    nav_anchor          INTEGER,             -- pings of the stay reporting at anchor
+    nav_moored          INTEGER,             -- pings of the stay reporting moored
     PRIMARY KEY (as_of, mmsi)
 );
+-- Added in 0.2.0 to tables created before it.
+ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_anchor INTEGER;
+ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_moored INTEGER;
