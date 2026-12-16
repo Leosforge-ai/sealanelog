@@ -19,6 +19,7 @@ from pathlib import Path
 import duckdb
 
 from app.config import Settings
+from app.db.bulk import bulk_insert, bulk_temp_table
 from app.db.writer import BatchWriter
 from app.engines.drift import GOLD_COLUMNS, KN_PER_MS, SILVER_COLUMNS, DriftConfig, VesselDrift
 
@@ -103,22 +104,8 @@ def ensure_schema(db: duckdb.DuckDBPyConnection) -> None:
     db.execute(SCHEMA.read_text())
 
 
-def _unnest_select(columns: tuple[str, ...]) -> str:
-    return ", ".join(f"unnest(?) AS {name}" for name in columns)
-
-
-def _lists(rows: list[tuple]) -> list[list]:
-    return [list(column) for column in zip(*rows, strict=True)]
-
-
 def _insert(db, table: str, columns: tuple[str, ...], rows: list[tuple], *, replace=False):
-    if not rows:
-        return
-    verb = "INSERT OR REPLACE" if replace else "INSERT"
-    db.execute(
-        f"{verb} INTO {table} ({', '.join(columns)}) SELECT {_unnest_select(columns)}",
-        _lists(rows),
-    )
+    bulk_insert(db, table, columns, rows, replace=replace)
 
 
 def _floor_hour(moment: datetime) -> datetime:
@@ -362,23 +349,30 @@ class DriftPipeline:
     def _apply_updates(db, meta: dict, kinds: list[tuple]) -> None:
         if meta:
             rows = [(mmsi, entered, *values) for (mmsi, entered), values in meta.items()]
-            names = ("mmsi", "entered", "n", "lat", "lon", "drift", "stop")
+            bulk_temp_table(db, "stay_meta", {
+                "mmsi": "BIGINT", "entered": "TIMESTAMP", "n": "INTEGER", "lat": "DOUBLE",
+                "lon": "DOUBLE", "drift": "DOUBLE", "stop": "VARCHAR",
+            }, rows)  # fmt: skip
             db.execute(
-                f"""UPDATE silver_ais_positions AS s SET collapsed_ping_count = m.n,
+                """UPDATE silver_ais_positions AS s SET collapsed_ping_count = m.n,
                     centroid_lat = m.lat, centroid_lon = m.lon, max_drift_m = m.drift,
                     stop_type = m.stop
-                    FROM (SELECT {_unnest_select(names)}) AS m
+                    FROM stay_meta AS m
                     WHERE s.mmsi = m.mmsi AND s.stay_entered_at = m.entered
                       AND s.stay_entered_at >= ?""",
-                [*_lists(rows), min(row[1] for row in rows)],
+                [min(row[1] for row in rows)],
             )
+            db.execute("DROP TABLE stay_meta")
         if kinds:
+            bulk_temp_table(db, "stay_kinds", {
+                "mmsi": "BIGINT", "ts": "TIMESTAMP", "kind": "VARCHAR",
+            }, kinds)  # fmt: skip
             db.execute(
-                f"""UPDATE silver_ais_positions AS s SET record_kind = m.kind
-                    FROM (SELECT {_unnest_select(("mmsi", "ts", "kind"))}) AS m
-                    WHERE s.mmsi = m.mmsi AND s.ts = m.ts""",
-                _lists(kinds),
+                """UPDATE silver_ais_positions AS s SET record_kind = m.kind
+                    FROM stay_kinds AS m
+                    WHERE s.mmsi = m.mmsi AND s.ts = m.ts"""
             )
+            db.execute("DROP TABLE stay_kinds")
 
 
 def _stream(reader) -> Iterable[tuple]:
