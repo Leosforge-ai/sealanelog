@@ -168,3 +168,21 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Tests: `backend/tests/test_gold.py` (erase, boundaries, late events, reruns, missing snapshot file, IMO coverage, aggregates) and new `backend/tests/test_static_harvest.py`; 317 backend tests, ruff clean, 58 frontend tests, `make test` exit 0.
 - Real-data check on a scratch copy of the 2026-12-16 backup (local lake, R2 blank): the job took 162 s (5,535,059 Silver rows, 30,742 versions, 33,801 port-call, 40,844 stay and 11,131 voyage facts, one snapshot). A bounded removal (one vessel, 54 stays) erased the 26 overlapping stays in the database and the snapshot; the stay starting exactly at `until` stayed and the vessel version stayed. A whole-vessel removal by IMO erased 226 port-call, 29 stay and 42 voyage facts, the version, the `vessels` row and 1,632 Bronze positions, in the database and in all four snapshot files. Both requests were complete; a rerun of the Gold steps brought nothing back. Aggregates (run as of 2027-01-04, since no week had passed its grace period yet): 3 weeks, 915 published cells, 6,368 suppressed cells, 14,229 of 33,575 port calls in published cells. Scratch copies deleted.
 - Not enabled: `SILVER_GOLD_ENABLED` stays false; the static-harvest CLI has not been run against production.
+
+## DuckDB 2.0.1 and polars bulk loading (2026-12-16)
+
+- Measured on a copy of the 2026-12-16 backup (13.66 million raw positions), full Silver/Gold run with a fixed end time and a local lake:
+
+  | Stack | Pipeline (s) | 60,000-row load (s) |
+  | --- | --- | --- |
+  | DuckDB 1.5.6 + CSV loader (before) | 148.1 / 148.8 | 0.36 |
+  | DuckDB 1.5.6 + polars loader | 101.1 | 0.10 |
+  | DuckDB 2.0.1 + CSV loader | 120.1 (median of 3) | 0.35 |
+  | DuckDB 2.0.1 + typed unnest(?) | 90.1 (median of 3) | 0.27 |
+  | DuckDB 2.0.1 + polars loader (chosen) | 71.3 (median of 4) | 0.10 |
+
+  The old `unnest(?)` list binding took 29.4 s for 60,000 rows on 1.5.6 and 0.20 s on 2.0.1.
+- Output equality: Silver, Gold stays, checkpoints, carried state, vessel history, the three facts, the three dimensions and the aggregates are identical, row for row, between the old stack and every new one (wall-clock columns excluded; facts compared through the vessel identity).
+- Changes: `duckdb>=2.0.1,<2.1`, `polars>=2.2,<3` (no pyarrow: DuckDB reads the frame through the Arrow C stream capsule; polars adds about 175 MB installed). `app/db/bulk.py` builds a typed polars frame from the table's column types; the CSV path is gone, so the text `\N` can now be stored too. `lake_flusher._copy` writes the target file as a literal, because DuckDB 2.0 no longer binds `COPY ... TO ?` together with query parameters.
+- Compatibility (checked): 2.0.1 opens the 1.5.6 hot buffer and keeps its storage version, so 1.5.6 can still open it after 2.0.1 wrote to it (rollback works). A file created by 2.0.1 cannot be opened by 1.5.6 ("version number 69"). spatial and httpfs install and load, `CREATE SECRET (TYPE r2 ...)` works, time zones load through the icu extension on first use.
+- Tests: 317 backend tests pass, ruff clean, frontend typecheck, build and 58 tests pass.

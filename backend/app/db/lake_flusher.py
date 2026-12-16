@@ -47,12 +47,17 @@ EVENTS = {
 }
 
 
+def _path_literal(path: str) -> str:
+    """COPY ... TO takes the file name as a literal since DuckDB 2.0 (no parameter)."""
+    return "'" + path.replace("'", "''") + "'"
+
+
 def _copy(db, uri: str, query: str, params: list, *, snapshot: bool = False) -> int:
     options = "FORMAT JSON" if snapshot else "FORMAT PARQUET, COMPRESSION ZSTD"
     if uri.startswith("r2://"):
         # An incomplete multipart upload cannot replace the existing R2 object.
         return db.execute(
-            f"COPY ({query}) TO ? ({options}, USE_TMP_FILE false)", [uri, *params]
+            f"COPY ({query}) TO {_path_literal(uri)} ({options}, USE_TMP_FILE false)", params
         ).fetchone()[0]
     target = Path(uri)
     new_parents = []
@@ -64,7 +69,7 @@ def _copy(db, uri: str, query: str, params: list, *, snapshot: bool = False) -> 
     temporary = target.with_name(f".{target.name}.tmp")
     try:
         count = db.execute(
-            f"COPY ({query}) TO ? ({options})", [str(temporary), *params]
+            f"COPY ({query}) TO {_path_literal(str(temporary))} ({options})", params
         ).fetchone()[0]
         with temporary.open("rb") as file:
             os.fsync(file.fileno())
