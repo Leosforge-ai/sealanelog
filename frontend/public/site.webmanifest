@@ -3,7 +3,7 @@
   "short_name": "SeaLaneLog",
   "description": "Free live vessel tracking, port calls and tank-to-wheel emissions activity for European waters.",
   "start_url": "/",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#071526",
   "theme_color": "#071526",
   "icons": [
