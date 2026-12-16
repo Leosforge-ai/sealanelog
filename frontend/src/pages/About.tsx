@@ -55,7 +55,7 @@ export const sources = [
   },
   {
     name: 'OpenSanctions',
-    use: 'Sanctions flag on vessels. The backend downloads the OpenSanctions maritime vessel list once a day and matches IMO and MMSI numbers. A matching vessel gets a Sanctioned badge and a red outline, and the names of the sanctions lists it appears on (for example us_ofac_sdn, eu_sanctions_map) are stored with it. No names of people or companies are taken from the dataset.',
+    use: 'Sanctions flag on vessels. The backend downloads the OpenSanctions maritime vessel list once a day and matches IMO and MMSI numbers. A matching vessel gets a Sanctioned badge in its vessel panel (see What we process and correct), and the names of the sanctions lists it appears on (for example us_ofac_sdn, eu_sanctions_map) are stored with it. No names of people or companies are taken from the dataset.',
     licence: 'CC BY-NC 4.0 (non-commercial). Data from OpenSanctions.org, https://www.opensanctions.org/, licensed CC BY-NC 4.0.',
     href: 'https://www.opensanctions.org/licensing/',
   },
@@ -96,7 +96,7 @@ const usedForDe: Record<string, string> = {
   'NGA World Port Index': 'Hafenstandorte und -namen für das Hafenregister.',
   'UNECE UN/LOCODE': 'Standardisierte Hafen- und Ortscodes.',
   'EMSA THETIS-MRV': 'Verifizierte Jahresberichte zu CO₂-Emissionen großer Schiffe in EU-/EWR-Häfen, genutzt zur Kalibrierung der Emissionsschätzungen.',
-  'OpenSanctions': 'Sanktionskennzeichen bei Schiffen. Das Backend lädt einmal täglich die OpenSanctions-Schiffsliste herunter und gleicht IMO- und MMSI-Nummern ab. Ein passendes Schiff erhält ein Sanctioned-Abzeichen und eine rote Umrandung; die Namen der Sanktionslisten, auf denen es steht (zum Beispiel us_ofac_sdn, eu_sanctions_map), werden mit gespeichert. Namen von Personen oder Unternehmen werden aus dem Datensatz nicht übernommen.',
+  'OpenSanctions': 'Sanktionskennzeichen bei Schiffen. Das Backend lädt einmal täglich die OpenSanctions-Schiffsliste herunter und gleicht IMO- und MMSI-Nummern ab. Ein passendes Schiff erhält im Schiffsfenster ein Sanctioned-Abzeichen (siehe Was wir verarbeiten und korrigieren); die Namen der Sanktionslisten, auf denen es steht (zum Beispiel us_ofac_sdn, eu_sanctions_map), werden mit gespeichert. Namen von Personen oder Unternehmen werden aus dem Datensatz nicht übernommen.',
   'OpenFreeMap / OpenStreetMap': 'Basiskarten Navy und Chart.',
   'GEBCO': 'Bathymetrie (Meerestiefe) als Schattierung der Basiskarte Chart.',
   'OpenSeaMap': 'Seezeichen-Ebene (Tonnen, Baken, Feuer).',
@@ -158,6 +158,8 @@ function AboutEn() {
         <li><strong>Jumps and jitter in stored tracks.</strong> An offline cleaning job removes isolated single-ping jumps (a position that implies more than 50 knots both to and from its neighbours) and collapses the scatter of a ship lying at a berth or swinging at anchor into one stay with an arrival and departure time. This job has been built and tested but is not yet applied to the live map, so you may still see jitter there.</li>
         <li><strong>Port matching.</strong> A ship is counted as in port when it stays inside a port&rsquo;s geofence, moving slowly or reported moored, for at least 15 minutes. It leaves port when it moves clearly out of the area at speed. Ships just passing a port are not counted. Ports come from the NGA World Port Index and UN/LOCODE.</li>
         <li><strong>Vessel types and flags.</strong> The category (cargo, tanker, passenger and so on) comes from the AIS ship type, and the flag from the MMSI number&rsquo;s country code.</li>
+        <li><strong>Sanctioned badge.</strong> A vessel gets this badge in its vessel panel when its IMO or MMSI number appears on a sanctions list collected by OpenSanctions (for example the US OFAC SDN list or the EU sanctions map). It means only that the vessel is listed. It says nothing about what the vessel is doing now, its cargo or its current owner, and a match can be outdated or wrong, for example when an MMSI number has been reused by another ship. Check the original list before drawing conclusions.</li>
+        <li><strong>Ports on the map.</strong> The port registry holds about 14,400 ports from the NGA World Port Index and UN/LOCODE; UN/LOCODE places without coordinates are not included. To keep the map fast, it draws at most 500 ports for the area you are looking at: ports with port calls in the last 30 days first, then larger harbours, then the rest. Zoom in to see smaller ports. Port calls are only detected where there is AIS coverage (mainly Nordic waters and selected port approaches), so most ports elsewhere show no activity.</li>
       </ul>
 
       <h2 id="emissions">CO₂ estimates and their limits</h2>
@@ -254,6 +256,8 @@ function AboutDe() {
         <li><strong>Sprünge und Rauschen in gespeicherten Tracks.</strong> Ein Offline-Bereinigungslauf entfernt vereinzelte Einzelpunkt-Sprünge (eine Position, die zu beiden Nachbarn mehr als 50 Knoten bedeuten würde) und fasst das Streuen eines Schiffs am Liegeplatz oder vor Anker zu einem Aufenthalt mit Ankunfts- und Abfahrtszeit zusammen. Dieser Lauf ist gebaut und getestet, wird aber noch nicht auf die Live-Karte angewendet; es kann also weiterhin Rauschen zu sehen sein.</li>
         <li><strong>Hafenzuordnung.</strong> Ein Schiff gilt als im Hafen, wenn es mindestens 15 Minuten innerhalb des Hafengebiets bleibt und sich langsam bewegt oder als festgemacht gemeldet ist. Es verlässt den Hafen, wenn es sich deutlich und mit Fahrt aus dem Gebiet entfernt. Schiffe, die einen Hafen nur passieren, zählen nicht. Die Häfen stammen aus dem NGA World Port Index und UN/LOCODE.</li>
         <li><strong>Schiffstypen und Flaggen.</strong> Die Kategorie (Fracht, Tanker, Passagier usw.) stammt aus dem AIS-Schiffstyp, die Flagge aus dem Ländercode der MMSI-Nummer.</li>
+        <li><strong>Sanctioned-Abzeichen.</strong> Ein Schiff erhält dieses Abzeichen im Schiffsfenster, wenn seine IMO- oder MMSI-Nummer auf einer Sanktionsliste steht, die OpenSanctions sammelt (zum Beispiel die US-OFAC-SDN-Liste oder die EU-Sanktionsübersicht). Es bedeutet nur, dass das Schiff gelistet ist. Es sagt nichts darüber, was das Schiff gerade tut, über seine Ladung oder den heutigen Eigner, und ein Treffer kann veraltet oder falsch sein, etwa wenn eine MMSI-Nummer an ein anderes Schiff vergeben wurde. Prüfen Sie die ursprüngliche Liste, bevor Sie Schlüsse ziehen.</li>
+        <li><strong>Häfen auf der Karte.</strong> Das Hafenregister enthält rund 14.400 Häfen aus dem NGA World Port Index und UN/LOCODE; UN/LOCODE-Orte ohne Koordinaten sind nicht enthalten. Damit die Karte schnell bleibt, zeigt sie für den sichtbaren Ausschnitt höchstens 500 Häfen: zuerst Häfen mit Anläufen in den letzten 30 Tagen, dann größere Häfen, dann die übrigen. Kleinere Häfen erscheinen beim Hineinzoomen. Hafenanläufe werden nur erkannt, wo es AIS-Abdeckung gibt (vor allem nordische Gewässer und ausgewählte Hafenzufahrten), daher zeigen die meisten Häfen anderswo keine Aktivität.</li>
       </ul>
 
       <h2 id="emissions">CO₂-Schätzungen und ihre Grenzen</h2>
