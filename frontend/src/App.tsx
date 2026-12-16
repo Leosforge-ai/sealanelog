@@ -22,10 +22,13 @@ import { useT } from './i18n'
 import { dockIsCollapsed } from './utils/routes'
 import { createVisibilityGate } from './utils/tabActivity'
 import {
-  validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type VesselDetail,
+  validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type TrackPoint, type VesselDetail,
 } from './types/maritime'
 
 // The map chunk (MapLibre + deck.gl) loads after the HUD has painted.
+
+const validTrack = (points: TrackPoint[] | undefined) => (points ?? []).filter(([longitude, latitude, timestamp]) =>
+  validCoordinates({ longitude, latitude }) && Number.isFinite(Date.parse(timestamp)))
 
 export default function App() {
   const t = useT()
@@ -72,8 +75,9 @@ export default function App() {
     ? detailRequest : undefined
   const detail = request?.data ?? null
   const detailStatus = request?.status ?? 'Loading vessel details…'
-  const track = useMemo(() => (detail?.track ?? []).filter(([longitude, latitude, timestamp]) =>
-    validCoordinates({ longitude, latitude }) && Number.isFinite(Date.parse(timestamp))), [detail])
+  const track = useMemo(() => validTrack(detail?.track), [detail])
+  // The map and the distance use the cleaned track: a ship swinging at anchor draws no path.
+  const path = useMemo(() => detail?.cleaned_track ? validTrack(detail.cleaned_track) : track, [detail, track])
 
   const select = useCallback((hit: LiveVessel | Port) => {
     setSelection(hit)
@@ -218,13 +222,13 @@ export default function App() {
 
   const vesselDrawer = selectedVessel && (
     <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile} replay={replayActive}
-      detail={detail} detailStatus={detailStatus} track={track} onClose={() => setSelection(null)} />
+      detail={detail} detailStatus={detailStatus} track={track} path={path} onClose={() => setSelection(null)} />
   )
 
   return (
     <main className="fixed inset-0 overflow-hidden">
         <MaritimeMap vessels={mapVessels} ports={showPorts ? ports : []}
-          track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
+          track={selectedVessel ? path : []} selectedMmsi={selectedMmsi}
           basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors} replay={replayActive}
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${

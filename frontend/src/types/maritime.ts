@@ -32,6 +32,10 @@ export interface LiveVessel extends Coordinates, Partial<LiveEmissions> {
   nav_status?: number | null
   /** Time of the last report, ISO 8601. */
   ts?: string
+  /** The stay the vessel is in now (Silver stay rules, run live); its centre is where the map draws it. */
+  stay_type?: 'berth' | 'anchorage' | null
+  stay_latitude?: number | null
+  stay_longitude?: number | null
   destination?: string | null
   sanctioned: boolean
 }
@@ -58,6 +62,8 @@ export type TrackPoint = [longitude: number, latitude: number, ts: string, sog: 
 
 export interface VesselDetail {
   mmsi: number
+  /** The 24 h track with jumps dropped and each stay at its centre. */
+  cleaned_track?: TrackPoint[]
   imo: number | null
   name: string | null
   callsign: string | null

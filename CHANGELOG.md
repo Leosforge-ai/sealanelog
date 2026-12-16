@@ -4,6 +4,20 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+## 0.3.0 (2026-12-16)
+
+### Changed
+- A ship lying at anchor or at a berth is drawn at the centre of its stay, as a ring, instead of at the spot its last report swung to. The live store runs the Silver stay rules on each ship's 24-hour track; the dot moves again as soon as the ship leaves the stay's area. The status label uses the stay when the AIS status says nothing.
+- The track in the vessel panel and on the map shows each stay as one place, with single-ping jumps dropped, so the observed distance no longer counts the swing: IKARIA ANGEL's 24 hours at anchor read 1.2 km instead of 21.6 km. The "AIS positions" count still counts every stored report.
+
+### Added
+- `/ws/live` records and `/api/vessels` results carry `stay_type`, `stay_latitude` and `stay_longitude` (null when the ship is not in a stay). `latitude` and `longitude` stay the last reported position.
+- `/api/vessels/{mmsi}` carries `cleaned_track` next to the unchanged `track`.
+
+### Known limits
+- The live stay starts from the 24 hours the API holds in memory, so after a restart a ship already lying at anchor is drawn at its centre once a report below 0.5 knots has started the stay and 10 minutes have passed.
+- The stay centre is built from the reports below 1 knot; faster swinging reports are held and do not move it.
+
 ## 0.2.0 (2026-12-16)
 
 ### Changed

@@ -93,6 +93,7 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
             "live_ttw_kg_co2_hr": point.live_ttw_kg_co2_hr,
             "live_ttw_kg_co2_nm": point.live_ttw_kg_co2_nm,
             "emissions_basis": point.emissions_basis,
+            **store.stay(mmsi),
         }
         if len(results) == MAX_VESSELS:
             break

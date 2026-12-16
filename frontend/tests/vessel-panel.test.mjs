@@ -44,6 +44,10 @@ test('the reported status names the stop, and speed overrules a status left unch
   assert.equal(motion({ sog: null, nav_status: null }), 'underway')
   assert.equal(motion({ sog: 11, nav_status: 5 }), 'underway')  // status left on moored
   assert.equal(motion({ sog: 1.2, nav_status: 0 }), 'underway')
+  // The live stay decides when the status says nothing; the reported status still comes first.
+  assert.equal(motion({ sog: 1.2, nav_status: 0, stay_type: 'anchorage' }), 'anchored')
+  assert.equal(motion({ sog: 0.1, nav_status: null, stay_type: 'berth', port_state: 'UNDERWAY' }), 'berthed')
+  assert.equal(motion({ sog: 0.3, nav_status: 1, stay_type: 'berth' }), 'anchored')
 })
 
 test('port call rows are newest first with name, country and duration', () => {

@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
+from app.engines.drift import DriftConfig, TrackRow, VesselDrift, clean_track
 from app.engines.emissions import estimate_ttw, has_mrv_intensity
 from app.engines.port_calls import PortCallDetector
 from app.engines.recognition import (
@@ -25,6 +26,7 @@ from app.schemas import (
     VesselEmissionsMRV,
     VesselLatestState,
     VesselStatic,
+    as_utc,
 )
 
 TRACK_WINDOW = timedelta(hours=24)
@@ -52,33 +54,50 @@ def _micros(ts: datetime) -> int:
 class _Track:
     """Time-ordered, thinned fixes for one vessel, stored as packed machine arrays."""
 
-    __slots__ = ("ts", "lon", "lat", "sog")
+    __slots__ = ("ts", "lon", "lat", "sog", "nav")
 
     def __init__(self) -> None:
         self.ts = array("q")
         self.lon = array("d")
         self.lat = array("d")
         self.sog = array("d")
+        self.nav = array("b")  # AIS navigational status, -1 when not reported
 
-    def add(self, ts: int, lon: float, lat: float, sog: float | None) -> None:
+    def add(
+        self, ts: int, lon: float, lat: float, sog: float | None, nav: int | None = None,
+    ) -> bool:
+        """Keep the fix unless it is within the thinning interval; True if it became the newest."""
         times = self.ts
         index = len(times) if not times or ts > times[-1] else bisect_left(times, ts)
         if index and ts - times[index - 1] < TRACK_MIN_INTERVAL_US:
-            return
+            return False
         if index < len(times) and times[index] - ts < TRACK_MIN_INTERVAL_US:
-            return
+            return False
         for column, value in zip(
-            (times, self.lon, self.lat, self.sog), (ts, lon, lat, nan if sog is None else sog),
+            (times, self.lon, self.lat, self.sog, self.nav),
+            (ts, lon, lat, nan if sog is None else sog, -1 if nav is None else nav),
             strict=True,
         ):
             column.insert(index, value)
         if len(times) > TRACK_MAX_POINTS:
             self.trim(len(times) - TRACK_MAX_POINTS)
+        return index == len(times) - 1
 
     def trim(self, count: int) -> None:
         if count:
-            for column in (self.ts, self.lon, self.lat, self.sog):
+            for column in (self.ts, self.lon, self.lat, self.sog, self.nav):
                 del column[:count]
+
+    def rows(self, cutoff: int) -> list[TrackRow]:
+        start = bisect_left(self.ts, cutoff)
+        return [
+            (
+                _EPOCH + self.ts[i] * _US, self.lat[i], self.lon[i],
+                None if isnan(self.sog[i]) else self.sog[i],
+                None if self.nav[i] < 0 else self.nav[i],
+            )
+            for i in range(start, len(self.ts))
+        ]  # fmt: skip
 
     def points(self, cutoff: int) -> list[TrackPoint]:
         start = bisect_left(self.ts, cutoff)
@@ -125,6 +144,10 @@ class LiveStore:
         self.mrv_types: dict[int, str] = {}
         self.mrv_intensities: dict[int, VesselEmissionsMRV] = {}
         self.tracks: dict[int, _Track] = {}
+        # The Silver stay rules run live on each track, so the map can draw a vessel that lies
+        # at anchor or at a berth at the centre of its stay instead of its swinging position.
+        self.drift_config = DriftConfig()
+        self.stays: dict[int, VesselDrift] = {}
         self.navigation: dict[int, tuple[str | None, str | None]] = {}
         self.active_feeds: set[str] = set()
         self._next_prune = datetime.min.replace(tzinfo=UTC)
@@ -201,7 +224,7 @@ class LiveStore:
         """Drop all live state of a vessel and queue deletion of its stored rows."""
         self.held.pop(mmsi, None)
         known = False
-        for state in (self.latest, self.vessels, self.tracks, self.navigation):
+        for state in (self.latest, self.vessels, self.tracks, self.navigation, self.stays):
             known = state.pop(mmsi, None) is not None or known
         known = self.port_calls.tracks.pop(mmsi, None) is not None or known
         if known:
@@ -235,16 +258,18 @@ class LiveStore:
         cutoff_us = _micros(cutoff)
         with self.writer.db.cursor() as reader:
             reader.execute(
-                """SELECT mmsi, ts, longitude, latitude, sog_knots, source, destination, eta_raw
+                """SELECT mmsi, ts, longitude, latitude, sog_knots, nav_status, source,
+                          destination, eta_raw
                    FROM ais_positions WHERE ts >= ? ORDER BY mmsi, ts""",
                 [cutoff],
             )
             while rows := reader.fetchmany(HYDRATE_CHUNK):
-                for mmsi, ts, lon, lat, sog, source, destination, eta in rows:
+                for mmsi, ts, lon, lat, sog, nav, source, destination, eta in rows:
                     ts_us = _micros(ts)
                     if ts_us < cutoff_us:
                         continue
-                    self.tracks.setdefault(mmsi, _Track()).add(ts_us, lon, lat, sog)
+                    if self.tracks.setdefault(mmsi, _Track()).add(ts_us, lon, lat, sog, nav):
+                        self._feed_stay(mmsi, as_utc(ts), lat, lon, sog, nav)
                     if eta is not None:
                         last_eta[(mmsi, source)] = (ts_us, destination, eta)
         return last_eta
@@ -347,10 +372,15 @@ class LiveStore:
                 track.trim(bisect_left(track.ts, cutoff_us))
                 if not track.ts:
                     del self.tracks[mmsi]
+                    self.stays.pop(mmsi, None)
             self._next_prune = now + timedelta(minutes=1)
-        if position.ts >= cutoff:
-            self.tracks.setdefault(position.mmsi, _Track()).add(
-                _micros(position.ts), position.longitude, position.latitude, position.sog_knots,
+        if position.ts >= cutoff and self.tracks.setdefault(position.mmsi, _Track()).add(
+            _micros(position.ts), position.longitude, position.latitude, position.sog_knots,
+            position.nav_status,
+        ):
+            self._feed_stay(
+                position.mmsi, position.ts, position.latitude, position.longitude,
+                position.sog_knots, position.nav_status,
             )
         self.writer.position(position)
 
@@ -428,6 +458,43 @@ class LiveStore:
             if track.open_call and track.open_call.imo is None and vessel.imo:
                 track.open_call = track.open_call.model_copy(update={"imo": vessel.imo})
                 self.writer.call(track.open_call)
+
+    def _feed_stay(
+        self, mmsi: int, ts: datetime, lat: float, lon: float, sog: float | None, nav: int | None,
+    ) -> None:
+        machine = self.stays.get(mmsi)
+        if machine is None:
+            vessel = self.vessels.get(mmsi)
+            machine = self.stays[mmsi] = VesselDrift(
+                self.drift_config, mmsi,
+                vessel.length_m if vessel else None, vessel.ais_ship_type if vessel else None,
+            )  # fmt: skip
+        machine.feed((ts, lat, lon, sog, None, None, nav, ""))
+        machine.discard_output()
+
+    def stay(self, mmsi: int) -> dict:
+        """Type and centre of the stay the vessel is in now, as API fields (None if none)."""
+        machine = self.stays.get(mmsi)
+        current = machine.current_stay() if machine else None
+        if current is None:
+            return {"stay_type": None, "stay_latitude": None, "stay_longitude": None}
+        lat, lon, kind = current
+        return {"stay_type": kind, "stay_latitude": round(lat, 6), "stay_longitude": round(lon, 6)}
+
+    def cleaned_track(self, mmsi: int) -> list[TrackPoint]:
+        """The 24 h track with jumps dropped and every stay drawn at its centre."""
+        track = self.tracks.get(mmsi)
+        if not track:
+            return []
+        vessel = self.vessels.get(mmsi)
+        rows = track.rows(_micros(self.now() - TRACK_WINDOW))
+        return [
+            TrackPoint(ts, lon, lat, sog)
+            for ts, lat, lon, sog in clean_track(
+                rows, self.drift_config,
+                vessel.length_m if vessel else None, vessel.ais_ship_type if vessel else None,
+            )
+        ]  # fmt: skip
 
     def now(self) -> datetime:
         """The wall clock, or the replay clock when replaying history."""

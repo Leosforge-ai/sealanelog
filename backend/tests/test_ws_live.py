@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -71,6 +72,9 @@ def test_websocket_snapshot_and_deltas(tmp_path):
                         "live_ttw_kg_co2_hr": None,
                         "live_ttw_kg_co2_nm": None,
                         "emissions_basis": None,
+                        "stay_type": None,
+                        "stay_latitude": None,
+                        "stay_longitude": None,
                     }
                 ],
                 "removed": [],
@@ -137,3 +141,33 @@ def test_long_unheard_vessels_leave_the_map(age, update, drawn):
     store.latest[MMSI] = point.model_copy(update=update)
     current = viewport(store, Subscription(action="subscribe", bbox=BBOX))
     assert (MMSI in current) is drawn
+
+
+def test_a_vessel_at_anchor_is_streamed_at_the_centre_of_its_stay():
+    import duckdb
+
+    from app.db.connection import migrate
+    from app.db.writer import BatchWriter
+
+    db = duckdb.connect(":memory:")
+    migrate(db)
+    store = LiveStore(BatchWriter(db))
+    store.vessel(VesselStatic(mmsi=MMSI, ais_ship_type=80, length_m=180), None, None)
+    start = datetime.now(UTC) - timedelta(hours=2)
+    # Anchoring at 0.2 kn, then swinging 150 m round the anchor at 0.6 to 1.2 kn, reported at
+    # anchor. The centre is built from the reports below 1 kn; faster ones are held.
+    for minute in range(90):
+        angle = 2 * math.pi * minute / 45  # two full turns
+        store.position(AISPosition(
+            mmsi=MMSI, ts=start + timedelta(minutes=minute), source="digitraffic",
+            latitude=5 + 150 * math.cos(angle) / 111_195, longitude=175 + 150 * math.sin(angle)
+            / 111_195, sog_knots=0.2 if minute < 20 else (0.6, 1.2)[minute % 2], nav_status=1,
+        ))  # fmt: skip
+    record = viewport(store, Subscription(action="subscribe", bbox=BBOX))[MMSI]
+    assert record["stay_type"] == "anchorage"
+    centre_m = math.hypot(record["stay_latitude"] - 5, record["stay_longitude"] - 175) * 111_195
+    raw_m = math.hypot(record["latitude"] - 5, record["longitude"] - 175) * 111_195
+    assert centre_m < 60 < raw_m
+    track = store.cleaned_track(MMSI)
+    assert len(track) == 2 and track[0][1:3] == track[1][1:3]  # one point per end of the stay
+    db.close()

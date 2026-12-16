@@ -41,6 +41,10 @@ function markerAtlas() {
 const iconAtlas = markerAtlas()
 const alpha = (color: ArrayLike<number>, a: number): [number, number, number, number] => [color[0], color[1], color[2], a]
 const position = ({ longitude, latitude }: Coordinates): [number, number] => [longitude, latitude]
+// A vessel in a stay is drawn at the stay's centre, not where its last report swung to.
+const vesselPosition = (vessel: LiveVessel): [number, number] =>
+  vessel.stay_latitude != null && vessel.stay_longitude != null
+    ? [vessel.stay_longitude, vessel.stay_latitude] : [vessel.longitude, vessel.latitude]
 const isMoored = (vessel: LiveVessel) => motion(vessel) !== 'underway'
 // Opacity of a vessel whose last report is over 3 hours old: its position is only the last known one.
 const STALE_ALPHA = 0.35
@@ -251,7 +255,7 @@ export default function MaritimeMap({
       layers.push(new ScatterplotLayer<LiveVessel>({
         id: 'vessel-dots',
         data: vessels,
-        getPosition: position,
+        getPosition: vesselPosition,
         getRadius: mode === 'contrast' ? 3.4 : 2.6,
         radiusUnits: 'pixels',
         radiusMinPixels: 2,
@@ -274,7 +278,7 @@ export default function MaritimeMap({
         data: vessels,
         iconAtlas,
         iconMapping,
-        getPosition: position,
+        getPosition: vesselPosition,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
         getColor: (vessel) => [2, 8, 20, fade(vessel, mode === 'contrast' ? 255 : 190)],
@@ -287,7 +291,7 @@ export default function MaritimeMap({
         data: vessels,
         iconAtlas,
         iconMapping,
-        getPosition: position,
+        getPosition: vesselPosition,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
         getColor: (vessel) => isMoored(vessel)
@@ -347,7 +351,7 @@ export default function MaritimeMap({
         new ScatterplotLayer<LiveVessel>({
           id: 'vessel-rings',
           data: rings,
-          getPosition: position,
+          getPosition: vesselPosition,
           getRadius: (vessel) => vessel.mmsi === selectedMmsi ? 15 + pulse * 4 : 13,
           radiusUnits: 'pixels',
           filled: false,

@@ -53,13 +53,15 @@ interface Props {
   detail: VesselDetail | null
   detailStatus: string
   track: TrackPoint[]
+  /** The cleaned track (stays at their centre), for the distance. */
+  path?: TrackPoint[]
   mobile: boolean
   /** Replay timestamps are historic, so wall-clock staleness does not apply. */
   replay?: boolean
   onClose: () => void
 }
 
-export default function VesselDrawer({ vessel, detail, detailStatus, track, mobile, replay = false, onClose }: Props) {
+export default function VesselDrawer({ vessel, detail, detailStatus, track, path = track, mobile, replay = false, onClose }: Props) {
   const t = useT()
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
   const { mode, palette } = useColourMode()
@@ -85,7 +87,8 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
   const flag = vessel.flag_iso2 ?? detail?.flag_iso2
   const glecClass = vessel.glec_vessel_class ?? detail?.glec_vessel_class
 
-  const state = motion({ sog: vessel.sog, nav_status: vessel.nav_status ?? latest?.nav_status, port_state: vessel.port_state })
+  const state = motion({ sog: vessel.sog, nav_status: vessel.nav_status ?? latest?.nav_status, port_state: vessel.port_state,
+    stay_type: vessel.stay_type })
   const lastReport = replay ? undefined : latest?.ts ?? vessel.ts
   const status = replay ? state
     : vesselStatus(lastReport, state, now, !detail && detailStatus.startsWith('Loading'))
@@ -168,7 +171,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
           <Specs entries={[
             [t('Track window'), t('Last 24 hours')],
             [t('AIS positions'), String(track.length)],
-            [t('Observed distance'), track.length > 1 ? `${trackDistance(track).toFixed(1)} km` : '—'],
+            [t('Observed distance'), path.length > 1 ? `${trackDistance(path).toFixed(1)} km` : '—'],
             [t('First position'), formatTime(track[0][2])],
             [t('Latest position'), formatTime(track[track.length - 1][2])],
           ]} />

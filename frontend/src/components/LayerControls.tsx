@@ -169,7 +169,7 @@ export function LegendList({ categories: selected, onCategories, dense = false }
         })}
       </ul>
       <p className="mt-1 flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
-        title={t('Shown as a ring when zoomed in: reported at anchor or moored below 2 knots, or 0.5 knots or less')}>
+        title={t('Shown as a ring when zoomed in, at the centre of its stay: reported at anchor or moored below 2 knots, lying in a stay, or 0.5 knots or less')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
           <circle cx="16" cy="16" r="9" fill="none" stroke={cssColor(mooredColor(mode))} strokeWidth="5" />
         </svg>
