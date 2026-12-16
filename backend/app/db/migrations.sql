@@ -180,3 +180,12 @@ CREATE TABLE IF NOT EXISTS mmsi_blocklist (
     source             VARCHAR,
     added_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 13. Whether a leg between two different ports ever left both port areas (side table; voyages
+--     unchanged). Filled while the leg's positions still exist; see app/db/legs.py.
+CREATE TABLE IF NOT EXISTS voyage_port_areas (
+    voyage_id          VARCHAR PRIMARY KEY,
+    positions          INTEGER NOT NULL,     -- positions from departure to arrival, inclusive
+    outside            INTEGER NOT NULL,     -- of them, outside both port areas
+    classified_at      TIMESTAMP NOT NULL
+);

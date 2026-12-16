@@ -175,6 +175,23 @@ function AboutEn() {
         and no allocation to cargo. Do not use them for reporting or compliance. Distances along a voyage are the sums of
         the sailed AIS legs and are only as complete as the AIS coverage.
       </p>
+      <h3>Legs between port calls</h3>
+      <p>
+        The Legs tab of a vessel lists each leg from one port call to the next, newest first, with the actual departure and
+        arrival times in UTC, the time between them, the distance sailed according to AIS, the tank-to-wheel CO₂ of the leg in
+        tonnes, its intensity in kg CO₂ per nautical mile (for comparing legs and ships), the basis of the estimate and the AIS
+        coverage. With low coverage the distance and the CO₂ are lower bounds. The tab opens as a full table and downloads as
+        CSV with unrounded values. Legs start on 1 December 2026; the leg a ship is sailing now shows its destination and ETA
+        only as the crew typed them, and its distance and CO₂ follow on arrival.
+      </p>
+      <p>
+        A leg back to the same port is a <strong>round trip</strong>. Some port areas overlap, and a ship lying in the overlap can
+        be counted in one port and then the other. A leg between two such ports whose positions never left both port areas is
+        a <strong>shift in port</strong>: it is shown under the bigger of the two ports (by harbour size, then by port calls),
+        and so are the legs arriving at and leaving that port call. It keeps its own distance, time and CO₂, so totals over
+        legs stay complete, and the original port is named next to it. Legs older than the stored positions count as a shift
+        when the two port areas overlap and less than half a nautical mile was sailed.
+      </p>
 
       <h2 id="updates">Update frequency</h2>
       <ul>
@@ -273,6 +290,26 @@ function AboutDe() {
         die Treibstoffart noch die Ladung. Sie decken nur Tank-to-Wheel ab: keine Treibstoff-Lieferkette (Well-to-Tank), keine kürzeste Route
         und keine Zuordnung zur Ladung. Verwenden Sie sie nicht für Berichte oder Nachweise. Strecken einer Reise sind die Summen der gefahrenen AIS-Abschnitte
         und nur so vollständig wie die AIS-Abdeckung.
+      </p>
+      <h3>Fahrten zwischen Hafenanläufen</h3>
+      <p>
+        Der Reiter Fahrten eines Schiffs listet jede Fahrt von einem Hafenanlauf zum nächsten, neueste zuerst, mit der
+        tatsächlichen Abfahrts- und Ankunftszeit in UTC, der Dauer, der laut AIS gefahrenen Strecke, dem Tank-to-Wheel-CO₂ der
+        Fahrt in Tonnen, seiner Intensität in kg CO₂ pro Seemeile (zum Vergleich von Fahrten und Schiffen), der Grundlage der
+        Schätzung und der AIS-Abdeckung. Bei geringer Abdeckung sind Strecke und CO₂ Untergrenzen. Der Reiter öffnet sich als
+        vollständige Tabelle und lässt sich als CSV mit ungerundeten Werten herunterladen. Die Fahrten beginnen am 1. Dezember
+        2026; die Fahrt, auf der ein Schiff gerade ist, zeigt Ziel und ETA nur so, wie die Besatzung sie eingegeben hat, und
+        Strecke und CO₂ folgen bei Ankunft.
+      </p>
+      <p>
+        Eine Fahrt zurück in denselben Hafen ist eine <strong>Rundfahrt</strong>. Manche Hafengebiete überlappen sich, und ein
+        Schiff in der Überlappung kann erst dem einen, dann dem anderen Hafen zugerechnet werden. Eine Fahrt zwischen zwei
+        solchen Häfen, deren Positionen beide Hafengebiete nie verlassen, ist ein <strong>Verholen im Hafen</strong>: Sie wird
+        unter dem größeren der beiden Häfen gezeigt (nach Hafengröße, dann nach Anläufen), ebenso die Fahrten, die an diesem
+        Hafenanlauf ankommen und ihn verlassen. Sie behält ihre eigene Strecke, Dauer und ihr CO₂, sodass Summen über Fahrten
+        vollständig bleiben, und der ursprüngliche Hafen wird daneben genannt. Fahrten, die älter sind als die gespeicherten
+        Positionen, gelten als Verholen, wenn sich die beiden Hafengebiete überlappen und weniger als eine halbe Seemeile
+        gefahren wurde.
       </p>
 
       <h2 id="updates">Aktualisierung</h2>

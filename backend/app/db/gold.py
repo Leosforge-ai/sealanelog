@@ -31,6 +31,7 @@ from app.config import Settings
 from app.db import suppression
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.lake_flusher import _copy
+from app.db.legs import classify_pending
 from app.db.writer import BatchWriter, prune_silver, table_exists
 from app.engines.drift import STAY_RULES
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY
@@ -816,6 +817,8 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             aggregated = writer.serialized(aggregate_weeks)
             logger.info("Gold: %s vessel versions, %s stubs, published %s, aggregates %s",
                         changed, stubs, published, aggregated)
+            classified = writer.serialized(classify_pending)
+            logger.info("Legs checked against their port areas: %s", classified)
             today = datetime.now(UTC).date()
             if writer.serialized(
                 lambda db: snapshot_due(db, today, settings.gold_snapshot_interval_days)

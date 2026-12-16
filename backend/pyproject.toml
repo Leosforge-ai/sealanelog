@@ -1,6 +1,6 @@
 [project]
 name = "sealanelog"
-version = "0.3.0"
+version = "0.4.0"
 license = "PolyForm-Noncommercial-1.0.0"
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.12"

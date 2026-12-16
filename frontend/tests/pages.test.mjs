@@ -249,7 +249,8 @@ test('every translated text in the code has a German entry, and no German entry 
     'Blue-yellow safe', 'High contrast', 'Navy', 'Chart', 'Satellite', 'Port data unavailable.', 'Loading vessel details…',
     'Vessel details unavailable.', 'WebGL is unavailable. Use search to look up vessels and ports.', 'The basemap could not be loaded.',
     'Replay action failed.', 'Loading replay…', 'Cargo', 'Tanker', 'Passenger', 'High speed', 'Fishing', 'Tug', 'Other',
-    'About', 'Impressum', 'Datenschutz', 'Contact', 'Language', 'At anchor', 'Berthed', 'Stopped', 'Underway']
+    'About', 'Impressum', 'Datenschutz', 'Contact', 'Language', 'At anchor', 'Berthed', 'Stopped', 'Underway', 'Legs', 'Voyage', 'Round trip', 'Shift in port',
+    'Loading legs…', 'Legs unavailable.']
   for (const text of [...used, ...indirect]) assert.ok(text in pages.de, `no German text for: ${text}`)
   const known = new Set([...used, ...indirect])
   for (const key of Object.keys(pages.de)) assert.ok(known.has(key), `stale German entry: ${key}`)

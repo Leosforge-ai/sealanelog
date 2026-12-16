@@ -218,3 +218,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - The live store runs the stay rules per vessel (`LiveStore.stays`, `_feed_stay`, `stay`, `cleaned_track`); `/ws/live` and `/api/vessels` add `stay_type`, `stay_latitude`, `stay_longitude`; the vessel detail adds `cleaned_track`. The map draws vessels in a stay at the centre; the panel distance uses the cleaned track. Details and limits in [docs/progress/drift-cleaning.md](docs/progress/drift-cleaning.md).
 - Measured on the 16 December copy: hydration 24 s to 35 s, peak memory +40 MB; IKARIA ANGEL's 24 h at anchor 21.6 km of raw track to 1.2 km cleaned (448 to 19 points).
 - Tests: 339 backend tests pass (new: cleaned track with a jump and a departure, an open stay and `current_stay`, a vessel at anchor streamed at its centre), ruff clean; frontend typecheck, build and 59 tests pass.
+
+## Release 0.4.0: legs between port calls with their TTW CO₂ (2026-12-16)
+
+- Owner decisions: TTW only (the WTT column was a typo); keep both the leg CO₂ (for future tracking and reporting of a ship or fleet) and the intensity (for comparison); show round trips; merge ports under the more important one while keeping the original movement.
+- Measurement that set the rule: grouping ports by overlapping areas mislabelled 738 real trips over 10 nm and left 412 short hops; sailed distance alone did not separate flips from trips (positions showed a shift in 56 of 58 legs under 0.5 nm but in only 82 of 2,699 legs of 5 nm or more, inside large areas such as Antwerp). So a leg is a shift when no position between its port calls lies outside both port areas (`app/db/legs.py`, `voyage_port_areas`); legs without positions use areas overlap and under 0.5 nm (36 of 36 shifts by positions in that band).
+- Declared ETAs from the three feeds read the same: Digitraffic's packed AIS field and the JSON of Open Waters and BarentsWatch become "MM-DD HH:MM", and "not available" (month 0, day 0, hour 24, minute 60) becomes empty; 1.37 million stored Open Waters reports carry month 0.
+- Checked in a browser against the database copy (desktop and phone): the Legs tab, the table dialog and the CSV.
+- Tests: 351 backend tests pass (new: shifts by positions and by fallback, round trips, under way, lake hours, ETA formats), ruff clean; frontend typecheck, build and 62 tests pass.
