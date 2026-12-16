@@ -1,4 +1,5 @@
 from asyncio import to_thread
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -19,6 +20,11 @@ class PortCallResponse(PortCall):
     pass
 
 
+# The map asks for at most 500 ports per view. When more lie in the view, ports with port calls in
+# the last ACTIVITY_DAYS come first, then larger WPI harbours (L, M, S, V), then the rest by name.
+ACTIVITY_DAYS = 30
+
+
 @router.get("")
 async def list_ports(
     request: Request,
@@ -28,24 +34,32 @@ async def list_ports(
 ) -> list[PortSummary]:
     west, south, east, north = _bbox(bbox) if bbox is not None else (-180, -90, 180, 90)
     term = search.strip().lower()
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=ACTIVITY_DAYS)
     rows = await to_thread(
         read_rows,
         request.app.state.store.writer.db,
         """
+        WITH activity AS (
+            SELECT port_id, count(*) AS recent_calls FROM port_calls
+            WHERE arrival_ts >= ? GROUP BY port_id
+        )
         SELECT p.*,
             (SELECT count(DISTINCT mmsi) FROM port_calls c
              WHERE c.port_id = p.port_id AND c.departure_ts IS NULL
                AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
                AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')) AS berthed_vessel_count
-        FROM ports p
+        FROM ports p LEFT JOIN activity a USING (port_id)
         WHERE latitude BETWEEN ? AND ?
           AND CASE WHEN ? THEN longitude BETWEEN ? AND ? ELSE longitude >= ? OR longitude <= ?
               END
           AND (contains(lower(name), ?) OR contains(lower(coalesce(unlocode, '')), ?))
-        ORDER BY name, port_id
+        ORDER BY coalesce(a.recent_calls, 0) DESC,
+            CASE p.harbor_size WHEN 'L' THEN 0 WHEN 'M' THEN 1 WHEN 'S' THEN 2
+                WHEN 'V' THEN 3 ELSE 4 END,
+            p.name, p.port_id
         LIMIT ?
         """,
-        [south, north, west <= east, west, east, west, east, term, term, limit],
+        [recent, south, north, west <= east, west, east, west, east, term, term, limit],
     )
     return [PortSummary.model_validate(row) for row in rows]
 

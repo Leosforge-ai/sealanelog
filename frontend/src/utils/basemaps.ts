@@ -93,13 +93,14 @@ export function applyNavyOverrides(map: MapLibreMap) {
   const paint = (id: string, property: string, value: string) => {
     if (has(id)) safely(() => map.setPaintProperty(id, property, value))
   }
-  paint('background', 'background-color', '#111c2b')
-  paint('water', 'fill-color', '#071526')
-  paint('waterway', 'line-color', '#0b1d33')
+  // Land clearly lighter than water: the two used to differ by only a few shades of navy.
+  paint('background', 'background-color', '#2a3a4f')
+  paint('water', 'fill-color', '#061629')
+  paint('waterway', 'line-color', '#0a2240')
   for (const id of ['landuse_residential', 'landcover_wood', 'landcover_ice_shelf', 'park']) {
-    paint(id, 'fill-color', '#142234')
+    paint(id, 'fill-color', '#2f4058')
   }
-  paint('park_outline', 'line-color', '#1b2d44')
+  paint('park_outline', 'line-color', '#3a4d66')
   paint('water_name', 'text-color', '#4f7aa8')
   const clutter = new Set(['transportation', 'transportation_name', 'building', 'aeroway', 'poi', 'housenumber'])
   for (const layer of layers) {
@@ -110,8 +111,23 @@ export function applyNavyOverrides(map: MapLibreMap) {
   }
 }
 
+// English place names only: the OpenFreeMap styles print the English and the local name on two lines.
+const ENGLISH_NAME = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]
+
+export function applyEnglishLabels(map: MapLibreMap) {
+  const layers = (map.getStyle()?.layers ?? []) as AnyLayer[]
+  for (const layer of layers) {
+    if (layer.type !== 'symbol') continue
+    let field: unknown
+    try { field = map.getLayoutProperty(layer.id, 'text-field') } catch { continue }
+    if (field === undefined || !JSON.stringify(field).includes('name')) continue
+    safely(() => map.setLayoutProperty(layer.id, 'text-field', ENGLISH_NAME))
+  }
+}
+
 export function installOverlays(map: MapLibreMap, basemap: BasemapId) {
   if (basemap === 'navy') applyNavyOverrides(map)
+  if (basemap !== 'satellite') applyEnglishLabels(map)
   if (basemap === 'chart' && !map.getSource('gebco')) {
     map.addSource('gebco', {
       type: 'raster',

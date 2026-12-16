@@ -169,6 +169,14 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Real-data check on a scratch copy of the 2026-12-16 backup (local lake, R2 blank): the job took 162 s (5,535,059 Silver rows, 30,742 versions, 33,801 port-call, 40,844 stay and 11,131 voyage facts, one snapshot). A bounded removal (one vessel, 54 stays) erased the 26 overlapping stays in the database and the snapshot; the stay starting exactly at `until` stayed and the vessel version stayed. A whole-vessel removal by IMO erased 226 port-call, 29 stay and 42 voyage facts, the version, the `vessels` row and 1,632 Bronze positions, in the database and in all four snapshot files. Both requests were complete; a rerun of the Gold steps brought nothing back. Aggregates (run as of 2027-01-04, since no week had passed its grace period yet): 3 weeks, 915 published cells, 6,368 suppressed cells, 14,229 of 33,575 port calls in published cells. Scratch copies deleted.
 - Not enabled: `SILVER_GOLD_ENABLED` stays false; the static-harvest CLI has not been run against production.
 
+## Map clarity, port ordering and the job summary in the log (2026-12-16)
+
+- Map: no more red ring around sanctioned vessels (the badge in the vessel panel stays); Navy and Chart show English place names only (one line instead of English plus local name); Navy land is clearly lighter than water (land #2a3a4f, water #061629).
+- Ports: `/api/ports` used to return the first 500 ports in view sorted by name, so in a wide view most ports were missing (alphabetical cut-off). It now returns ports with port calls in the last 30 days first, then larger WPI harbours, then the rest. Test in `test_api.py`.
+- About page (English and German): what the Sanctioned badge means and why ports seem missing; README and DATA_SOURCES no longer mention the red outline.
+- The Silver/Gold job's one-line summary per run is now written to the log (logger `app.db.gold` at INFO; everything else stays at WARNING).
+- Not verifiable headless: the map rendering (no WebGL in the test browser); checked by the owner in a real browser.
+
 ## DuckDB 2.0.1 and polars bulk loading (2026-12-16)
 
 - Measured on a copy of the 2026-12-16 backup (13.66 million raw positions), full Silver/Gold run with a fixed end time and a local lake:

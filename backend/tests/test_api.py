@@ -176,3 +176,34 @@ def test_vessel_detail_reports_port_calls_with_port_names(tmp_path):
             assert calls[0]["port_country"] == port.country_code
 
     asyncio.run(run())
+
+
+
+def test_ports_in_a_crowded_view_put_active_and_large_harbours_first(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2)
+
+    def seed(db):
+        db.execute("DELETE FROM ports")
+        rows = [(f"P{i:03d}", f"Aaa {i:03d}", None) for i in range(10)]
+        rows += [("BIG", "Zzz Large", "L"), ("BUSY", "Zzz Busy", None)]
+        db.executemany(
+            "INSERT INTO ports (port_id, name, country_code, latitude, longitude, harbor_size, "
+            "source) VALUES (?, ?, 'FI', 60.0, 24.0, ?, 'TEST')", rows,
+        )
+        db.execute(
+            "INSERT INTO port_calls (call_id, mmsi, port_id, arrival_ts, departure_ts, "
+            "detection_source) VALUES ('c1', 230000001, 'BUSY', ?, ?, 'LOCAL_GEOFENCE')",
+            [recent, recent + timedelta(hours=3)],
+        )
+
+    async def run():
+        async with api(settings) as (client, store):
+            store.writer.serialized(seed)
+            ports = (await client.get("/api/ports?bbox=23,59,25,61&limit=3")).json()
+            # Activity first, then harbour size, then name (it used to be name only).
+            assert [p["port_id"] for p in ports] == ["BUSY", "BIG", "P000"]
+
+    asyncio.run(run())

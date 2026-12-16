@@ -102,7 +102,7 @@ export default function MaritimeMap({
   const options = useRef({ basemap, seamarks, grid, calm: false })
   const shownBasemap = useRef(basemap)
   const [mapError, setMapError] = useState('')
-  const { mode, palette } = useColourMode()
+  const { mode } = useColourMode()
   const [lod, setLod] = useState(0)
   const [hover, setHover] = useState<Hover | null>(null)
   // Touch screens have no hover: a tap must not leave a tooltip stranded over the drawer.
@@ -290,7 +290,7 @@ export default function MaritimeMap({
 
   const hoverMmsi = hover?.vessel?.mmsi
   const rings = useMemo(() => vessels.filter((vessel) =>
-    vessel.sanctioned || vessel.mmsi === selectedMmsi || vessel.mmsi === hoverMmsi),
+    vessel.mmsi === selectedMmsi || vessel.mmsi === hoverMmsi),
   [vessels, selectedMmsi, hoverMmsi])
 
   const compose = useRef<(phase: number) => void>(() => {})
@@ -337,8 +337,7 @@ export default function MaritimeMap({
           radiusUnits: 'pixels',
           filled: false,
           stroked: true,
-          getLineColor: (vessel) => vessel.sanctioned && vessel.mmsi !== selectedMmsi
-            ? alpha(palette.alert, 240) : [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
+          getLineColor: (vessel) => [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
           lineWidthUnits: 'pixels',
           getLineWidth: 2,
           updateTriggers: { getRadius: [phase], getLineColor: [phase] },
