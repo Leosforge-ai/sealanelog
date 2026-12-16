@@ -65,6 +65,9 @@ export default function App() {
   const selectedVessel = selection && 'mmsi' in selection
     ? vessels.find(({ mmsi }) => mmsi === selectedMmsi) ?? selection : null
   const selectedPort = selection && 'port_id' in selection ? selection : null
+  // A vessel found by search may no longer be streamed (unheard too long): draw it at its last known position.
+  const mapVessels = useMemo(() => selectedVessel && !vessels.some(({ mmsi }) => mmsi === selectedVessel.mmsi)
+    ? [...vessels, selectedVessel] : vessels, [vessels, selectedVessel])
   const request = detailRequest?.mmsi === selectedMmsi && detailRequest?.replay === replayActive
     ? detailRequest : undefined
   const detail = request?.data ?? null
@@ -220,7 +223,7 @@ export default function App() {
 
   return (
     <main className="fixed inset-0 overflow-hidden">
-        <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
+        <MaritimeMap vessels={mapVessels} ports={showPorts ? ports : []}
           track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
           basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors} replay={replayActive}
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />

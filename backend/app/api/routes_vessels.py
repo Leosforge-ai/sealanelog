@@ -71,6 +71,8 @@ async def list_vessels(
                 "sog": point.sog_knots,
                 "cog": point.cog_deg,
                 "heading": point.heading_deg,
+                "nav_status": point.nav_status,
+                "ts": point.ts.isoformat(),
                 "category": vessel.vessel_category if vessel else None,
                 "glec_vessel_class": vessel.glec_vessel_class if vessel else None,
                 "flag_iso2": vessel.flag_iso2 if vessel else None,

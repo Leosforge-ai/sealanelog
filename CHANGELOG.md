@@ -13,7 +13,8 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 - Stay rules (version 2): a stay ends when the ship leaves the area it has been lying in, not when it reports speed. A ship swinging round its anchor or shifting along a quay stays in one stay, and the departure is the first report of the move that took it out. The stay type follows the navigational status most of its reports gave, otherwise the swing.
 
 ### Added
-- `/ws/live` records carry `ts` (time of the last report) and `nav_status`.
+- `/ws/live` records and `/api/vessels` results carry `ts` (time of the last report) and `nav_status`.
+- A vessel opened from search that the map no longer streams is drawn faded at its last known position.
 - `silver_rules` records which stay-rule version built Silver and the stays, and the one-off rebuild when it changes.
 
 ### Data correction
