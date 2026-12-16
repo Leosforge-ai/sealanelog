@@ -1,3 +1,4 @@
+import json
 import math
 import random
 from datetime import datetime, timedelta
@@ -8,7 +9,7 @@ import pytest
 from app.db.connection import migrate
 from app.db.drift_pipeline import DriftPipeline, report
 from app.db.writer import BatchWriter
-from app.engines.drift import DriftConfig
+from app.engines.drift import DriftConfig, VesselDrift, _ping_json
 
 T0 = datetime(2026, 12, 10, 18, 0)
 LAT, LON = 60.0, 24.0
@@ -399,3 +400,120 @@ def test_ping_outside_an_unconfirmed_candidate_is_kept_not_dropped(writer):
     stats = run(writer, 4)
     assert stats.strays == 0
     assert bad[3]["ts"] in {row[1] for row in silver(writer) if row[9] == "underway"}
+
+
+def swing(start_s, end_s, radius=200.0, nav=1, step=60):
+    """A ship swinging round its anchor: one turn per 3 h, reporting 0.3 kn for the first hour
+    of every four and 1.4 kn for the other three, as wind and current turn it."""
+    return [
+        ping(t, radius * math.cos(t / 1700), radius * math.sin(t / 1700),
+             0.3 if (t // 3600) % 4 == 0 else 1.4, nav=nav)
+        for t in range(start_s, end_s, step)
+    ]  # fmt: skip
+
+
+def test_reported_at_anchor_holds_the_stay_while_swinging(writer):
+    pings = swing(0, 12 * 3600)
+    load(writer, pings + leave(12 * 3600, 4), length=180, ship_type=80)
+    run(writer, 13, window=5)
+    (stay,) = gold(writer)
+    assert stay[1] == pings[0]["ts"] and stay[2] == pings[-1]["ts"]
+    assert stay[8] == "anchorage" and stay[9] is False
+    # Without the status, three hours of 1.4 kn are a departure: the stays are the slow hours.
+    plain_db = duckdb.connect(":memory:")
+    migrate(plain_db)
+    plain = BatchWriter(plain_db)
+    load(plain, [dict(p, nav=None) for p in pings] + leave(12 * 3600, 4), length=180, ship_type=80)
+    run(plain, 13, window=5)
+    assert len(gold(plain)) == 3 and all(row[3] < 3600 for row in gold(plain))
+    plain_db.close()
+
+
+def test_held_status_neither_starts_a_stay_nor_delays_a_departure(writer):
+    rest = still(random.Random(30), 0, 3600)
+    sailing = [dict(p, nav=5) for p in sail(3600, 7200, knots=1.8)]  # status left on "moored"
+    load(writer, rest + sailing, length=100, ship_type=70)
+    run(writer, 3)
+    (stay,) = gold(writer)
+    # The departure is late only by the time to cross the 300 m area at 1.8 kn (~5.4 min).
+    late = stay[2] - sailing[0]["ts"]
+    assert timedelta(0) < late <= timedelta(seconds=300 / (1.8 * 0.514444))
+    underway = [row[1] for row in silver(writer) if row[9] == "underway"]
+    assert underway == [p["ts"] for p in sailing if p["ts"] > stay[2]]
+
+
+def test_reported_status_decides_berth_or_anchorage(writer):
+    rng = random.Random(31)
+    moored = [dict(p, nav=5) for p in still(rng, 0, 3 * 3600, radius=120.0)]
+    load(writer, moored + leave(3 * 3600), length=150, ship_type=70)
+    anchored = [dict(p, nav=1) for p in still(rng, 0, 3 * 3600, radius=10.0)]
+    load(writer, anchored + leave(3 * 3600), MMSI + 1, length=150, ship_type=70)
+    run(writer, 4)
+    assert gold(writer)[0][6] > 50 and gold(writer)[0][8] == "berth"  # GPS jitter at a quay
+    assert gold(writer, MMSI + 1)[0][8] == "anchorage"  # short chain, still at anchor
+
+
+def warped(rng):
+    """Three hours at a quay, five minutes moving 50 m along it at 3 kn, three hours more."""
+    before = still(rng, 0, 3 * 3600)
+    warp = [ping(3 * 3600 + 60 * i, 10.0 * i, 0.0, 3.0) for i in range(1, 6)]
+    after = still(rng, 3 * 3600 + 360, 6 * 3600, centre=(50.0, 0.0))
+    return before, warp, after
+
+
+def test_moving_inside_the_area_and_resting_again_is_one_stay(writer):
+    before, warp, after = warped(random.Random(32))
+    load(writer, before + warp + after + leave(6 * 3600), length=150, ship_type=70)
+    stats = run(writer, 7, window=3)
+    (stay,) = gold(writer)
+    assert stay[1] == before[0]["ts"] and stay[2] == after[-1]["ts"]
+    assert stats.strays == len(warp)
+    assert kinds(writer) == ["arrival", "departure"]
+
+
+def test_moving_for_too_long_inside_the_area_departs_at_first_moving_ping(writer):
+    rest = still(random.Random(33), 0, 3 * 3600)
+    # Circling within 100 m at 2 kn for 40 minutes, longer than departure_confirm_s.
+    circling = [
+        ping(3 * 3600 + 60 * i, 80 * math.cos(i / 3), 80 * math.sin(i / 3), 2.0)
+        for i in range(1, 41)
+    ]
+    load(writer, rest + circling + leave(3 * 3600 + 2460), length=150, ship_type=70)
+    run(writer, 4)
+    (stay,) = gold(writer)
+    assert stay[2] == rest[-1]["ts"]
+    underway = [row[1] for row in silver(writer) if row[9] == "underway"]
+    assert underway[0] == circling[0]["ts"] and {p["ts"] for p in circling} <= set(underway)
+
+
+@pytest.mark.parametrize("edge_s", [60, 180])  # the window edge falls inside the moving pings
+def test_held_pings_carry_over_a_window_edge(writer, edge_s):
+    before, warp, after = warped(random.Random(34))
+    data = [dict(p, ts=p["ts"] - timedelta(seconds=edge_s))
+            for p in before + warp + after + leave(6 * 3600)]  # fmt: skip
+    load(writer, data, length=150, ship_type=70)
+    run(writer, 7, window=3)
+    split = silver(writer), gold(writer)
+    assert len(split[1]) == 1
+    fresh_db = duckdb.connect(":memory:")
+    migrate(fresh_db)
+    fresh = BatchWriter(fresh_db)
+    load(fresh, data, length=150, ship_type=70)
+    run(fresh, 7, window=24)
+    assert split == (silver(fresh), gold(fresh))
+    fresh_db.close()
+
+
+def test_state_stored_before_0_2_0_resumes():
+    old = ping(0)
+    held = (old["ts"], old["latitude"], old["longitude"], 2.0, None, None, None, "digitraffic")
+    machine = VesselDrift.resume(DriftConfig(), MMSI, 150, 70, {
+        "last_ts": T0, "last_lat": LAT, "last_lon": LON, "phase": "stay", "first_ts": T0,
+        "origin_lat": LAT, "origin_lon": LON, "ping_count": 20, "sum_east_m": 0.0,
+        "sum_north_m": 0.0, "max_drift_m": 5.0, "radius_m": 450.0, "service": False,
+        "ref_ts": T0, "ref_east_m": 0.0, "ref_north_m": 0.0, "last_emit_ts": T0,
+        "last_ping": json.dumps(_ping_json(held)), "pending": "[]",
+        "suspect": json.dumps(_ping_json(held)),  # one ping, not a list
+    })  # fmt: skip
+    assert machine.suspects == [held] and machine.outside_run == 0
+    assert machine.nav_anchor == machine.nav_moored == 0

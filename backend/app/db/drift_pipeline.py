@@ -29,6 +29,7 @@ STATE_COLUMNS = (
     "mmsi", "last_ts", "last_lat", "last_lon", "phase", "first_ts", "origin_lat", "origin_lon",
     "ping_count", "sum_east_m", "sum_north_m", "max_drift_m", "radius_m", "service", "ref_ts",
     "ref_east_m", "ref_north_m", "last_emit_ts", "last_ping", "pending", "suspect", "suspect_ts",
+    "nav_anchor", "nav_moored",
 )  # fmt: skip
 STREAM_CHUNK = 20_000
 WRITE_BATCH = 20_000
@@ -205,7 +206,7 @@ class DriftPipeline:
         """Drop everything derived at or after `start`, including late-resolved pending pings."""
 
         def operation(db):
-            # Pings carried unwritten (pending candidates, a held suspect) may predate `start`.
+            # Pings carried unwritten (pending candidates, held suspects) may predate `start`.
             (pending,) = db.execute(
                 """SELECT min(ts) FROM (
                        SELECT first_ts AS ts FROM silver_stay_state

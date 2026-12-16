@@ -429,7 +429,10 @@ class LiveStore:
                 track.open_call = track.open_call.model_copy(update={"imo": vessel.imo})
                 self.writer.call(track.open_call)
 
+    def now(self) -> datetime:
+        """The wall clock, or the replay clock when replaying history."""
+        return self._track_time if self.historical else datetime.now(UTC)
+
     def track(self, mmsi: int) -> list[TrackPoint]:
-        now = self._track_time if self.historical else datetime.now(UTC)
         track = self.tracks.get(mmsi)
-        return track.points(_micros(now - TRACK_WINDOW)) if track else []
+        return track.points(_micros(self.now() - TRACK_WINDOW)) if track else []

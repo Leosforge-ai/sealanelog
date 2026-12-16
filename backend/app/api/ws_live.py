@@ -1,17 +1,35 @@
 import asyncio
 import re
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.engines.recognition import ais_category
-from app.schemas import Latitude, Longitude
+from app.schemas import Latitude, Longitude, VesselLatestState
 from app.state.live_store import LiveStore
 
 router = APIRouter()
 MAX_VESSELS = 5_000
 TICK_SECONDS = 1.0
+# A vessel unheard for longer than this is left off the live map: it has left receiver
+# coverage or switched AIS off, and its last position says less with every hour. Search and
+# the vessel panel still find it. Vessels last seen at anchor, moored or stopped barely move
+# while unheard, so they stay longer. The map fades vessels after 3 hours (frontend).
+HIDE_MOVING_AFTER = timedelta(hours=24)
+HIDE_STATIONARY_AFTER = timedelta(days=7)
+STATIONARY_SOG_KN = 0.5
+HELD_NAV_STATUS = (1, 5)  # at anchor, moored
+
+
+def shown(point: VesselLatestState, now: datetime) -> bool:
+    stationary = (
+        point.nav_status in HELD_NAV_STATUS
+        or point.port_state == "BERTHED"
+        or (point.sog_knots is not None and point.sog_knots <= STATIONARY_SOG_KN)
+    )
+    return now - point.ts <= (HIDE_STATIONARY_AFTER if stationary else HIDE_MOVING_AFTER)
 
 
 class Subscription(BaseModel):
@@ -34,8 +52,9 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
     if sub.categories == set():
         return results
 
+    now = store.now()
     for mmsi, point in store.latest.items():
-        if mmsi in store.privacy.blocked:
+        if mmsi in store.privacy.blocked or not shown(point, now):
             continue
         latitude, longitude = point.latitude, point.longitude
         if not south <= latitude <= north:
@@ -61,6 +80,8 @@ def viewport(store: LiveStore, sub: Subscription) -> dict[int, dict]:
             "sog": point.sog_knots,
             "cog": point.cog_deg,
             "heading": point.heading_deg,
+            "nav_status": point.nav_status,
+            "ts": point.ts.isoformat(),
             "category": category,
             "name": vessel.name if vessel else None,
             "imo": vessel.imo if vessel else None,

@@ -62,13 +62,13 @@ The Silver and Gold job is switched on in the user unit (`Environment=SILVER_GOL
 
 ## What exists today
 
-Built and tested, **off by default** (`SILVER_GOLD_ENABLED=false`); production has no Silver or Gold tables yet.
+Built and tested. Off by default in the code (`SILVER_GOLD_ENABLED=false`), on in production since 2026-12-16.
 
 | Piece | Where | Notes |
 | --- | --- | --- |
 | `vessel_history`, versioned `dim_vessel` view | `app/db/gold.py` | New row when MMSI, name, call sign, flag or category changes; chain by IMO (else MMSI); sizes refreshed in place on the latest version; first version valid from first seen |
 | Stubs | `ensure_stub_vessels` | MMSI-only version for an event vessel without a row |
-| Facts `fact_port_call`, `fact_stay`, `fact_voyage` | `app/db/gold.py` | Tables. Closed events only, never rewritten; hashed keys; `vessel_match`; no MMSI/IMO |
+| Facts `fact_port_call`, `fact_stay`, `fact_voyage` | `app/db/gold.py` | Tables. Closed events only, never rewritten (except `fact_stay` once per stay-rule change, below); hashed keys; `vessel_match`; no MMSI/IMO |
 | Weekly snapshot | `build_snapshot` | `gold/snapshot=YYYY-MM-DD/<table>.parquet` (local lake path, or R2 through the existing DuckDB secret), manifest in `gold_snapshot`; an existing date is never rewritten; `GOLD_SNAPSHOT_INTERVAL_DAYS` (7) |
 | Silver prune guard | `prune_silver` in `app/db/writer.py` | Deletes only rows older than `SILVER_RETENTION_DAYS` **and** older than the newest snapshot's `data_through`; no snapshot, no deletion |
 | Scoped purge | `purge_mmsis(..., windows)` in `app/db/writer.py`, `LakeFlusher.purge_mmsis(..., windows)` | Rows inside the periods only; without periods everything goes |
@@ -76,7 +76,8 @@ Built and tested, **off by default** (`SILVER_GOLD_ENABLED=false`); production h
 | Removal register and handling | `app/db/removal.py`, `python -m app.blocklist add --justification-category ...`, `python -m app.blocklist retry` | `removal_requests` (with the period and the resolved MMSIs); erase only; per-step outcomes in `removal_actions`; stored snapshot files rewritten; expired blocks lifted; requester contact and free text cleared by `prune_requester_data` (3 years, not scheduled) |
 | Anonymous aggregate | `aggregate_weeks` | `agg_port_activity`, cells under 5 vessels suppressed, `agg_weeks` log; in every snapshot |
 | Static data from historic files | `app/ingestion/static_harvest.py`, `historical_backfill.py`, `backfill_commit.py` | Majority value per field; only missing `vessels` rows; CLI with `--dry-run` |
-| Job | `make_silver_gold_job` | clean Bronze, record vessel changes, stubs, publish closed events, aggregate finished weeks, snapshot when due, prune Silver |
+| Stay-rule correction | `apply_stay_rules` in `app/db/gold.py`, `silver_rules` | When `STAY_RULES` (`app/engines/drift.py`) is newer than the version that built Silver, the job rebuilds Silver, `gold_stationary_stays` and `fact_stay` once from the first Silver window, reading hours that left the hot buffer back from the lake. Stops before any change if an hour holding Silver rows is in neither; a failure is logged and retried next run while the regular cleaning continues. Earlier snapshots keep the old stays. Rules and measurements: [progress/drift-cleaning.md](progress/drift-cleaning.md) |
+| Job | `make_silver_gold_job` | apply new stay rules once, clean Bronze, record vessel changes, stubs, publish closed events, aggregate finished weeks, snapshot when due, prune Silver |
 
 Removal examples (justified requests):
 

@@ -74,7 +74,22 @@ CREATE TABLE IF NOT EXISTS silver_stay_state (
     last_emit_ts        TIMESTAMP,
     last_ping           VARCHAR,
     pending             VARCHAR,
-    suspect             VARCHAR,             -- held out-of-gate ping awaiting the next ping
+    suspect             VARCHAR,             -- held pings (JSON list) awaiting the departure
     suspect_ts          TIMESTAMP,
+    nav_anchor          INTEGER,             -- pings of the stay reporting at anchor
+    nav_moored          INTEGER,             -- pings of the stay reporting moored
     PRIMARY KEY (as_of, mmsi)
+);
+-- Added in 0.2.0 to tables created before it.
+ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_anchor INTEGER;
+ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_moored INTEGER;
+
+-- Which version of the stay rules (app.engines.drift.STAY_RULES) built Silver and the stays.
+-- A newer version rebuilds them once from rebuild_from; finished_at is set when that is done.
+CREATE TABLE IF NOT EXISTS silver_rules (
+    version             INTEGER PRIMARY KEY,
+    rebuild_from        TIMESTAMP,           -- NULL when there was nothing to rebuild
+    started_at          TIMESTAMP NOT NULL,
+    finished_at         TIMESTAMP,
+    summary             VARCHAR
 );

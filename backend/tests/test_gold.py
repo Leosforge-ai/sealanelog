@@ -12,11 +12,12 @@ import pytest
 from app import blocklist
 from app.config import Settings
 from app.db.connection import migrate
-from app.db.drift_pipeline import ensure_schema
+from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.gold import (
     FACT_KEY,
     FACTS,
     aggregate_weeks,
+    apply_stay_rules,
     build_snapshot,
     ensure_gold_views,
     ensure_stub_vessels,
@@ -40,6 +41,7 @@ from app.db.removal import (
     validate_removal,
 )
 from app.db.writer import BatchWriter, prune_silver, purge_mmsis, removal_windows
+from app.engines.drift import STAY_RULES
 from app.schemas import AISPosition
 from app.state.live_store import LiveStore
 
@@ -987,3 +989,102 @@ def test_job_prunes_old_silver_only_after_its_first_snapshot(writer, tmp_path):
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "gold_snapshot") == 1
     assert count(writer.db, "silver_ais_positions") == 0
+
+
+# --- stay rule corrections --------------------------------------------------------------------
+
+def at_rest(db, start, hours, mmsi=MMSI, stray_every=None):
+    """A ship lying still for `hours` from `start`, one ping a minute; every `stray_every`-th ping
+    is a single GPS jump of 700 m."""
+    rows = []
+    for i in range(int(hours * 60)):
+        north = 700.0 if stray_every and i % stray_every == stray_every - 1 else (i % 7) * 2.0
+        rows.append((mmsi, start + timedelta(minutes=i), 60.0 + north / 111_195.0, 24.0, 0.1,
+                     None, None, None, "digitraffic"))  # fmt: skip
+    db.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, cog_deg,"
+        " heading_deg, nav_status, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows,
+    )
+
+
+def sail_away(db, start, mmsi=MMSI):
+    db.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, source)"
+        " VALUES (?, ?, ?, 24.0, 8.0, 'digitraffic')",
+        [(mmsi, start + timedelta(minutes=i), 60.0 + 0.01 * (i + 1)) for i in range(4)],
+    )
+
+
+def old_rules_build(writer, start, end):
+    """Silver and the stays as an older rule set built them (each stray splits the stay)."""
+    from app.engines.drift import DriftConfig
+
+    DriftPipeline(writer, DriftConfig(stray_tolerance=False)).run(start, end)
+    vessel(writer.db, length=100, ship_type=70)
+    writer.serialized(ensure_stub_vessels)
+    writer.serialized(lambda db: publish_events(db, NOW))
+
+
+def to_lake(db, base, hour):
+    """Move one hour of Bronze to a lake file, as the hourly flush and the 48 h prune do."""
+    path = base / "ais" / f"dt={hour:%Y-%m-%d}" / f"hour={hour:%H}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db.execute(f"COPY (SELECT * FROM ais_positions WHERE ts >= ? AND ts < ?) TO '{path}'",
+               [hour, hour + timedelta(hours=1)])  # fmt: skip
+    db.execute("DELETE FROM ais_positions WHERE ts >= ? AND ts < ?",
+               [hour, hour + timedelta(hours=1)])  # fmt: skip
+    db.execute("INSERT INTO lake_watermarks (dataset, last_flushed_ts, last_flush_uri)"
+               " VALUES (?, ?, ?)", [f"ais_positions/dt={hour:%Y-%m-%d}/hour={hour:%H}",
+                                     hour + timedelta(hours=1), str(path)])  # fmt: skip
+
+
+def test_a_fresh_install_has_nothing_to_rebuild(writer):
+    assert apply_stay_rules(writer, NOW) is None
+    assert writer.db.execute("SELECT version, summary FROM silver_rules").fetchall() == [
+        (STAY_RULES, "nothing to rebuild")
+    ]
+    assert apply_stay_rules(writer, NOW) is None
+
+
+def test_new_stay_rules_rebuild_silver_stays_and_facts_once(writer, tmp_path):
+    db = writer.db
+    start = datetime(2026, 12, 14, 12)
+    at_rest(db, start, 6, stray_every=90)
+    sail_away(db, start + timedelta(hours=6))
+    old_rules_build(writer, start, start + timedelta(hours=7))
+    assert count(db, "fact_stay") == 4  # each stray split the stay
+    db.execute("DELETE FROM silver_rules")  # built before the rules were versioned
+    to_lake(db, tmp_path, start)  # the first hour has left the hot buffer
+
+    summary = apply_stay_rules(writer, start + timedelta(hours=7))
+    assert summary["lake_hours"] == 1 and summary["bronze_rows"] == 364
+    assert (summary["stays_before"], summary["stays_after"]) == (4, 1)
+    assert (summary["fact_stay_before"], summary["fact_stay_after"]) == (4, 1)
+    (stay,) = db.execute("SELECT entered_at, departed_at FROM gold_stationary_stays").fetchall()
+    assert stay == (start, start + timedelta(hours=6, minutes=-2))  # the last minute is a jump
+    (fact,) = db.execute("SELECT entered_at, departed_at FROM fact_stay").fetchall()
+    assert fact == stay
+    assert db.execute("SELECT count(*) FROM information_schema.tables"
+                      " WHERE table_name LIKE 'stay_rebuild%'").fetchone() == (0,)  # fmt: skip
+    finished = db.execute("SELECT finished_at IS NOT NULL FROM silver_rules").fetchone()
+    assert finished == (True,)
+    assert apply_stay_rules(writer, start + timedelta(hours=8)) is None
+
+
+def test_a_lake_hour_that_is_missing_stops_the_rebuild_before_any_change(writer, tmp_path):
+    db = writer.db
+    start = datetime(2026, 12, 14, 12)
+    at_rest(db, start, 4, stray_every=90)
+    old_rules_build(writer, start, start + timedelta(hours=4))
+    db.execute("DELETE FROM silver_rules")
+    to_lake(db, tmp_path, start)
+    lost = db.execute("SELECT last_flush_uri FROM lake_watermarks").fetchone()[0]
+    db.execute("DELETE FROM lake_watermarks")
+    before = count(db, "silver_ais_positions"), count(db, "fact_stay")
+    with pytest.raises(RuntimeError, match="neither the hot buffer nor the lake"):
+        apply_stay_rules(writer, start + timedelta(hours=4))
+    assert (count(db, "silver_ais_positions"), count(db, "fact_stay")) == before
+    db.execute("INSERT INTO lake_watermarks (dataset, last_flushed_ts, last_flush_uri)"
+               " VALUES ('ais_positions/dt=2026-12-14/hour=12', ?, ?)",
+               [start + timedelta(hours=1), lost])  # fmt: skip
+    assert apply_stay_rules(writer, start + timedelta(hours=4))["lake_hours"] == 1

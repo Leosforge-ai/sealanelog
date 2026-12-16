@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useColourMode } from '../hooks/useColourMode'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
-import { lastSeenText, vesselStatus } from '../utils/lastSeen'
+import { lastSeenText, motion, motionLabel, vesselStatus } from '../utils/lastSeen'
 import { portCallRows } from '../utils/portCalls'
 import { badgeStyle, categoryLabel, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
@@ -85,10 +85,10 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
   const flag = vessel.flag_iso2 ?? detail?.flag_iso2
   const glecClass = vessel.glec_vessel_class ?? detail?.glec_vessel_class
 
-  const berthed = vessel.port_state === 'BERTHED' || (vessel.sog != null && vessel.sog <= 0.5)
-  const lastReport = replay ? undefined : latest?.ts
-  const status = replay ? (berthed ? 'berthed' : 'underway')
-    : vesselStatus(lastReport, berthed, now, !detail && detailStatus.startsWith('Loading'))
+  const state = motion({ sog: vessel.sog, nav_status: vessel.nav_status ?? latest?.nav_status, port_state: vessel.port_state })
+  const lastReport = replay ? undefined : latest?.ts ?? vessel.ts
+  const status = replay ? state
+    : vesselStatus(lastReport, state, now, !detail && detailStatus.startsWith('Loading'))
   const stale = status === 'stale'
   const lastSeen = lastReport ? lastSeenText(lastReport, now, t) : ''
   const sog = vessel.sog ?? latest?.sog_knots
@@ -113,8 +113,8 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
         </div>
         {status !== 'pending' && (
           <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
-            style={badgeStyle(stale ? palette.warn : berthed ? palette.moored : palette.ok)}>
-            {stale ? lastSeen : berthed ? t('Berthed') : t('Underway')}
+            style={badgeStyle(stale ? palette.warn : state === 'underway' ? palette.ok : palette.moored)}>
+            {stale ? lastSeen : t(motionLabel[state])}
           </span>
         )}
         <button type="button" className="close" aria-label={t('Close vessel details')} onClick={onClose}>×</button>
@@ -151,7 +151,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, mobi
         {detailStatus && <p role="status" className="muted">{t(detailStatus)}</p>}
         {stale && tab === 'Specs' && (
           <p className="mb-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-slate-200" title={latest?.ts}>
-            {lastSeen}. {t('Speed, course and status below come from that report.')}
+            {lastSeen}. {t('The map shows its last known position, faded. Speed, course and status below come from that report.')}
           </p>
         )}
         {tab === 'Specs' && <Specs entries={[

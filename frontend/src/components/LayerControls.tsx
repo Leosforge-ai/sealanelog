@@ -169,11 +169,18 @@ export function LegendList({ categories: selected, onCategories, dense = false }
         })}
       </ul>
       <p className="mt-1 flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
-        title={t('Shown as a ring when zoomed in: speed 0.5 knots or less, or reported as berthed')}>
+        title={t('Shown as a ring when zoomed in: reported at anchor or moored below 2 knots, or 0.5 knots or less')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
           <circle cx="16" cy="16" r="9" fill="none" stroke={cssColor(mooredColor(mode))} strokeWidth="5" />
         </svg>
-        {t('Berthed or at anchor')}
+        {t('At anchor, berthed or stopped')}
+      </p>
+      <p className="flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
+        title={t('Drawn faded at its last known position, without a course vector. Not shown after 24 hours, or 7 days if it was stationary.')}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
+          <circle cx="16" cy="16" r="7" fill={cssColor(shipColor('Cargo', mode))} fillOpacity="0.35" />
+        </svg>
+        {t('No report for over 3 hours')}
       </p>
       {selected.length > 0 && (
         <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium hover:underline tap:min-h-[44px] tap:text-sm"
