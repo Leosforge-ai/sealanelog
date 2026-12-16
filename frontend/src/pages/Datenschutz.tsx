@@ -52,7 +52,7 @@ function DatenschutzDe() {
   return (
     <PageShell title="Datenschutzerklärung" path="/datenschutz">
       <h1>Datenschutzerklärung</h1>
-      <p className="lang">Stand: 15. Dezember 2026. Diese deutsche Fassung ist verbindlich; es gibt eine englische Fassung.</p>
+      <p className="lang">Stand: 16. Dezember 2026. Diese deutsche Fassung ist verbindlich; es gibt eine englische Fassung.</p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
@@ -159,11 +159,14 @@ function DatenschutzDe() {
       </p>
       <ul>
         <li><strong>Nur Berufsschifffahrt:</strong> Es werden nur gewerblich betriebene Schiffe verarbeitet. Sport- und Freizeitboote, Segelschiffe, Militärschiffe und Schiffe mit AIS-Class-B-Transponder werden bereits bei der Aufnahme verworfen und nie gespeichert.</li>
-        <li><strong>Speicherdauer:</strong> Rohpositionen werden 30 Tage gespeichert. Hafenanläufe, Reisen und Schiffsstammdaten werden so lange gespeichert, wie es für den Dienst erforderlich ist; es gibt dafür keine feste Frist, sie werden aber gelöscht, wenn sie nicht mehr gebraucht werden oder ein Entfernungsantrag vorliegt.</li>
+        <li><strong>Speicherdauer:</strong> Rohpositionen werden 30 Tage gespeichert. Bereinigte Positionen (ohne Positionsrauschen) werden höchstens 90 Tage gespeichert. Abgeleitete Datensätze (Liegezeiten, Hafenanläufe und Reisen) werden ohne feste Frist aufbewahrt, Schiffsstammdaten so lange, wie es für den Dienst erforderlich ist. Sie werden gelöscht oder von der Identität des Schiffs befreit, wenn sie nicht mehr gebraucht werden oder ein berechtigter Entfernungsantrag vorliegt.</li>
         <li><strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1 lit. f DSGVO (Information der Öffentlichkeit über den Schiffsverkehr). Ein Personenbezug ist nur mittelbar möglich, etwa über den Eigner oder Kapitän eines Schiffs.</li>
         <li>
           <strong>Entfernung auf Antrag:</strong> Schiffseigner können per E-Mail an <ContactEmail /> mit dem Betreff „{removalSubject}“, der MMSI- oder IMO-Nummer, dem Zeitraum (ab wann oder von–bis) und einem Eigentumsnachweis
-          die Entfernung eines Schiffs verlangen. Das Schiff wird dann bei der Aufnahme gesperrt und in der monatlichen Löschung aus allen Beständen entfernt.
+          die Entfernung eines Schiffs verlangen, wenn das berechtigt ist. Das Schiff wird dann für den genannten Zeitraum bei der Aufnahme gesperrt, seine Positionen werden gelöscht, und seine abgeleiteten Datensätze werden gelöscht oder von der Identität befreit (Typ, Größe und Flagge bleiben erhalten).
+        </li>
+        <li>
+          <strong>Register der Anträge:</strong> MMSI oder IMO, Zeitraum, Datum, Entscheidung und Begründungskategorie bleiben dauerhaft gespeichert, damit das Schiff nicht wieder aufgenommen wird (Art. 6 Abs. 1 lit. f DSGVO, Nachweis der Umsetzung). Name und Kontaktdaten der antragstellenden Person und der Begründungstext werden nach drei Jahren gelöscht. Kopien von Eigentumsnachweisen speichere ich nicht.
         </li>
       </ul>
 
@@ -205,7 +208,7 @@ function DatenschutzEn() {
   return (
     <PageShell title="Privacy notice" path="/datenschutz">
       <h1>Privacy notice</h1>
-        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 15 December 2026.</p>
+        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 16 December 2026.</p>
         <h3>1. Controller</h3>
         <p>
           {operator.name}, {addressLine}, {operator.countryEn}. Email: <ContactEmail />. The same address handles all privacy requests.
@@ -296,11 +299,13 @@ function DatenschutzEn() {
         </p>
         <ul>
           <li><strong>Commercial shipping only:</strong> only commercially operated vessels are processed. Leisure craft, sailing vessels, military vessels and vessels with an AIS Class B transponder are dropped at ingestion and never stored.</li>
-          <li><strong>Retention:</strong> raw positions are kept for 30 days. Port calls, voyages and vessel reference data are kept as long as needed for the service; there is no fixed period, but they are deleted when no longer needed or when a removal request applies.</li>
+          <li><strong>Retention:</strong> raw positions are kept for 30 days. Cleaned positions (with drift removed) are kept for at most 90 days. Derived records (stays, port calls and voyages) are kept without a fixed end, and vessel reference data as long as the service needs it. They are deleted or stripped of the vessel&rsquo;s identity when they are no longer needed or a justified removal request applies.</li>
           <li><strong>Legal basis:</strong> Art. 6(1)(f) GDPR (informing the public about shipping). A link to a person is only indirect, for example through a vessel&rsquo;s owner or master.</li>
           <li>
-            <strong>Removal on request:</strong> vessel owners can ask by email to <ContactEmail /> with the subject &ldquo;{removalSubject}&rdquo;, the MMSI or IMO number, the period (since when, or from and to) and proof of ownership. Listed vessels are blocked
-            at ingestion and purged from all stores monthly.
+            <strong>Removal on request:</strong> vessel owners can ask by email to <ContactEmail /> with the subject &ldquo;{removalSubject}&rdquo;, the MMSI or IMO number, the period (since when, or from and to) and proof of ownership, if the request is justified. For the period named, the vessel is then blocked at ingestion, its positions are deleted, and its derived records are deleted or stripped of its identity (type, size and flag are kept).
+          </li>
+          <li>
+            <strong>Register of requests:</strong> the MMSI or IMO, the period, the date, the decision and the reason category are kept permanently so the vessel is not taken in again (Art. 6(1)(f) GDPR, proof that requests were carried out). The requester&rsquo;s name and contact details and the free-text reason are deleted after three years. I do not keep copies of proof-of-ownership documents.
           </li>
         </ul>
 

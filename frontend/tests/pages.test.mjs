@@ -115,8 +115,8 @@ test('the privacy notice names the controller, the Cloudflare cookies and servic
   for (const part of ['Erika Mustermann', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
     'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE &lt;MMSI or IMO&gt;', 'IMO', 'Alt-Moabit 59-61', '10555 Berlin',
-    'Art. 77', 'Stand: 15. Dezember 2026', 'Class B', '30 Tage', 'nicht angeboten', 'Kontaktformular', 'challenges.cloudflare.com']) assert.ok(page.includes(part), part)
-  for (const part of ['30 days', 'not offered', 'Class B', 'REMOVE &lt;MMSI or IMO&gt;', 'the period (since when', 'Art. 77 GDPR', 'Contact form', 'Turnstile']) assert.ok(page.includes(part), part)
+    'Art. 77', 'Stand: 16. Dezember 2026', 'Class B', '30 Tage', '90 Tage', 'Register der Anträge', 'nicht angeboten', 'Kontaktformular', 'challenges.cloudflare.com']) assert.ok(page.includes(part), part)
+  for (const part of ['30 days', '90 days', 'Register of requests', 'not offered', 'Class B', 'REMOVE &lt;MMSI or IMO&gt;', 'the period (since when', 'Art. 77 GDPR', 'Contact form', 'Turnstile']) assert.ok(page.includes(part), part)
   assert.match(page, /href="\/about#sources"/)
   // The old claims that no longer match reality must be gone.
   assert.doesNotMatch(text(page), /__cf_bm|POST an|Without access protection it does not exist\. Recognize/)
