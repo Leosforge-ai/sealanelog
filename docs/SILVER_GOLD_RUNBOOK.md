@@ -54,7 +54,11 @@ The owner followed the reviewer's recommendation:
 
 Also found and fixed while testing: two `vessels` rows with the same IMO (after a reflag) made `record_vessel_changes` insert a duplicate key; now one row per identity is taken (newest update first).
 
-No dbt: the transformations stay plain SQL in `app/db/gold.py`, run by the single writer. dbt would add a second runtime and its own DuckDB connection for about ten statements.
+dbt is not needed now (owner, 2026-12-16): the transformations stay plain SQL in `app/db/gold.py`, run by the single writer. dbt would add a second runtime and open its own DuckDB connection, which conflicts with the single-writer rule. Revisit if the number of models grows.
+
+## Enabled
+
+The Silver and Gold job is switched on in the user unit (`Environment=SILVER_GOLD_ENABLED=true` in `deploy/systemd/sealanelog-api.service`, 2026-12-16), after the notice was published and the database was backed up. To switch it off, remove that line, reinstall the unit and restart the API.
 
 ## What exists today
 
