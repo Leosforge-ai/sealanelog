@@ -37,5 +37,7 @@ def configure_logging(settings: Settings) -> None:
         setattr(handler, _HANDLER_MARK, True)
         root.addHandler(handler)
     root.setLevel(logging.WARNING)
+    # The Silver/Gold job logs one summary per run at INFO; keep it visible.
+    logging.getLogger("app.db.gold").setLevel(logging.INFO)
     for name in NOISY:
         logging.getLogger(name).setLevel(logging.ERROR)
