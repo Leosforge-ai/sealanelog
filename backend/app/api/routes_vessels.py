@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import TypeAdapter, ValidationError
 
 from app.db.connection import read_rows
+from app.db.legs import vessel_legs
 from app.schemas import (
     Latitude,
     Longitude,
@@ -219,3 +220,21 @@ async def vessel_track(
     recent.update((lon, lat, as_utc(ts), sog) for lon, lat, ts, sog in persisted)
     ordered = sorted(recent, key=lambda row: (row[2], row[0], row[1], row[3] or 0))
     return [[lon, lat, ts.isoformat().replace("+00:00", "Z"), sog] for lon, lat, ts, sog in ordered]
+
+
+@router.get("/{mmsi}/legs")
+async def vessel_legs_route(
+    request: Request,
+    mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)],
+    replay: bool = False,
+) -> dict:
+    """Legs between port calls, newest first: shifts inside overlapping port areas are labelled
+    with the more important port; see ``app.db.legs``."""
+    store = request.app.state.store
+    if replay and request.app.state.replay.active:
+        store = request.app.state.replay.store
+    if mmsi in store.privacy.blocked:
+        return {"legs": [], "under_way": None}
+    return await to_thread(
+        vessel_legs, store.writer.db, mmsi, navigation=store.navigation.get(mmsi)
+    )

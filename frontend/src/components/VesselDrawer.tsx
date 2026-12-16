@@ -6,10 +6,11 @@ import { portCallRows } from '../utils/portCalls'
 import { badgeStyle, categoryLabel, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
 import ClassGlyph from './ClassGlyph'
+import LegsPanel from './LegsPanel'
 import { PRODUCT_NAME } from '../brand'
 import { useT } from '../i18n'
 
-const tabs = ['Specs', 'Emissions', 'Port Calls', 'Anomalies'] as const
+const tabs = ['Specs', 'Emissions', 'Port Calls', 'Legs', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
   value === null || value === undefined || value === '' ? '—' : `${value}${unit}`
 
@@ -237,6 +238,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
             )}
           </>
         )}
+        {tab === 'Legs' && <LegsPanel mmsi={vessel.mmsi} replay={replay} />}
         {tab === 'Anomalies' && detail && (
           detail.anomalies.length ? (
             <ul className="port-calls">

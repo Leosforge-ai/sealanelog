@@ -4,6 +4,20 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+## 0.4.0 (2026-12-16)
+
+### Added
+- A **Legs** tab in the vessel panel: every leg from one port call to the next, newest first, with the actual departure and arrival time (UTC), the time between, the distance sailed according to AIS, the tank-to-wheel CO₂ of the leg (t), its intensity (kg CO₂/nm), the basis of the estimate and the AIS coverage. The leg under way shows the destination and ETA as the crew typed them. It opens as a full table and downloads as CSV with unrounded values.
+- Legs back to the same port are marked as round trips. A leg between two ports whose areas overlap, and whose positions never left both areas, is a shift in port: it and the legs around it are shown under the bigger port (harbour size, then port calls), the original port is named, and the shift keeps its own distance, time and CO₂, so totals over legs stay complete. Legs older than the stored positions count as a shift when the areas overlap and less than 0.5 nm was sailed.
+- `GET /api/vessels/{mmsi}/legs` and the side table `voyage_port_areas` (filled by the Silver/Gold job from the hot buffer and the lake).
+
+### Unchanged
+- The stored voyages, `fact_voyage`, the voyage Parquet export and the Carbon-Agents contract. The labels are derived when the legs are read.
+
+### Measured on the 16 December copy
+- 13,088 legs: 6,313 voyages, 6,119 round trips, 656 shifts (554 decided by positions, 102 by the fallback); 972 legs carry the bigger port's label. TTW CO₂ summed over all legs equals the stored total (58,246.5 t).
+- 208 legs have exactly one position outside both areas and count as voyages; a single stray position therefore keeps a leg under its own ports rather than merging it.
+
 ## 0.3.0 (2026-12-16)
 
 ### Changed

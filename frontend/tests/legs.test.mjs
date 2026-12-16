@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { build } from 'esbuild'
+
+// legs.ts imports portCalls.ts, so bundle it instead of transforming one file.
+const { outputFiles } = await build({
+  entryPoints: [new URL('../src/utils/legs.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false,
+})
+const legs = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+
+const port = (unlocode, name) => ({ port_id: unlocode ? `UN:${unlocode}` : 'WPI:1', unlocode, name, country_code: 'FI' })
+const leg = {
+  voyage_id: 'a>b', kind: 'shift', shift_decided_by: 'positions', from: port('BEANR', 'Antwerpen'),
+  to: port('BEANR', 'Antwerpen'), from_original: port('BEKOU', 'Kallo, "Beveren"'), to_original: null,
+  departed: '2026-12-14T08:24:15Z', arrived: '2026-12-14T11:32:14Z', elapsed_s: 11279, sailed_nm: 3.871,
+  ttw_t_co2: 0.4123, ttw_kg_co2_per_nm: 106.5, basis: 'EU_THETIS_MRV', mrv_reporting_year: 2025, ais_coverage_pct: 0.954,
+}
+
+test('ports read as UN/LOCODE and name, times in UTC, values rounded for reading', () => {
+  assert.equal(legs.portLabel(leg.from), 'BEANR Antwerpen')
+  assert.equal(legs.portLabel(port(null, 'Smallport')), 'Smallport')
+  assert.equal(legs.utcTime(leg.departed), '14 Dec 08:24')
+  assert.equal(legs.elapsedText(leg.elapsed_s), '3 h 8 min')
+  assert.equal(legs.nmText(leg.sailed_nm), '3.9')
+  assert.equal(legs.tonnesText(leg.ttw_t_co2), '0.41')
+  assert.equal(legs.intensityText(106.5), '107')
+  assert.equal(legs.intensityText(7.25), '7.3')
+  assert.equal(legs.coverageText(leg.ais_coverage_pct), '95%')
+  assert.equal(legs.basisText(leg), 'MRV-calibrated 2025')
+  assert.equal(legs.basisText({ basis: 'AIS_PHYSICS', mrv_reporting_year: null }), 'AIS model')
+})
+
+test('the CSV keeps every leg unrounded, the original port and the leg under way', () => {
+  const csv = legs.legsCsv({ legs: [leg], under_way: {
+    from: port('BEANR', 'Antwerpen'), from_original: null, departed: '2026-12-15T09:00:00Z',
+    destination_declared: 'NLRTM', eta_declared: '12-16 04:00' } })
+  const [header, underWay, row] = csv.trimEnd().split('\r\n')
+  assert.match(header, /^voyage_id,kind,from_unlocode,.*,ttw_t_co2,ttw_kg_co2_per_nm,basis,/)
+  assert.match(underWay, /^,under_way,BEANR,Antwerpen,,2026-12-15T09:00:00Z,.*NLRTM,12-16 04:00$/)
+  assert.ok(row.startsWith('a>b,shift,BEANR,Antwerpen,UN:BEKOU,2026-12-14T08:24:15Z,2026-12-14T11:32:14Z,'))
+  assert.ok(row.includes(',3.133,3.871,0.4123,106.5,EU_THETIS_MRV,2025,0.954,positions,'))
+  const quoted = legs.legsCsv({ legs: [{ ...leg, from: port('X', 'Kallo, "Beveren"') }], under_way: null })
+  assert.ok(quoted.includes(',X,"Kallo, ""Beveren""",'))  // commas and quotes are escaped
+})
+
+test('the vessel panel has a Legs tab', async () => {
+  const source = await readFile(new URL('../src/components/VesselDrawer.tsx', import.meta.url), 'utf8')
+  assert.match(source, /'Port Calls', 'Legs', 'Anomalies'/)
+})

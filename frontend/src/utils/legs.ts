@@ -1,0 +1,108 @@
+import { durationText } from './portCalls'
+
+export interface LegPort {
+  port_id: string
+  unlocode: string | null
+  name: string | null
+  country_code: string | null
+}
+
+export interface Leg {
+  voyage_id: string
+  /** 'shift': moved between overlapping port areas without leaving them; labelled with the bigger port. */
+  kind: 'voyage' | 'round_trip' | 'shift'
+  shift_decided_by: 'positions' | 'distance' | null
+  from: LegPort
+  to: LegPort
+  /** The port of the port call itself, when the label is the bigger port it was merged into. */
+  from_original: LegPort | null
+  to_original: LegPort | null
+  departed: string
+  arrived: string
+  elapsed_s: number
+  sailed_nm: number
+  ttw_t_co2: number | null
+  ttw_kg_co2_per_nm: number | null
+  basis: 'EU_THETIS_MRV' | 'AIS_PHYSICS' | string
+  mrv_reporting_year: number | null
+  ais_coverage_pct: number | null
+}
+
+export interface UnderWay {
+  from: LegPort
+  from_original: LegPort | null
+  departed: string
+  destination_declared: string | null
+  eta_declared: string | null
+}
+
+export interface LegsResponse {
+  legs: Leg[]
+  under_way: UnderWay | null
+}
+
+type Translate = (text: string, params?: Record<string, string | number>) => string
+const english: Translate = (text, params) => text.replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
+
+/** "FIHEL Helsinki"; the name alone for a World Port Index port without a UN/LOCODE. */
+export const portLabel = (port: LegPort | null | undefined) =>
+  port ? [port.unlocode, port.name ?? port.port_id].filter(Boolean).join(' ') : '—'
+
+/** "14 Dec 08:24", always in UTC. */
+export const utcTime = (timestamp: string) => {
+  const time = Date.parse(timestamp)
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '')
+    : '—'
+}
+
+export const elapsedText = (seconds: number) => durationText(seconds * 1000)
+
+const fixed = (value: number | null | undefined, digits: number) =>
+  value == null || !Number.isFinite(value) ? '—' : value.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+
+export const nmText = (value: number) => fixed(value, 1)
+export const tonnesText = (value: number | null) => fixed(value, 2)
+export const intensityText = (value: number | null) => fixed(value, value != null && Math.abs(value) < 10 ? 1 : 0)
+export const coverageText = (value: number | null) => value == null ? '—' : `${Math.round(value * 100)}%`
+
+export function basisText(leg: Pick<Leg, 'basis' | 'mrv_reporting_year'>, t: Translate = english) {
+  if (leg.basis === 'EU_THETIS_MRV') {
+    return leg.mrv_reporting_year ? t('MRV-calibrated {year}', { year: leg.mrv_reporting_year }) : t('MRV-calibrated')
+  }
+  return leg.basis === 'AIS_PHYSICS' ? t('AIS model') : leg.basis
+}
+
+export const kindText: Record<Leg['kind'], string> = {
+  voyage: 'Voyage',
+  round_trip: 'Round trip',
+  shift: 'Shift in port',
+}
+
+const CSV_COLUMNS = [
+  'voyage_id', 'kind', 'from_unlocode', 'from_name', 'from_original', 'departed_utc', 'arrived_utc',
+  'to_unlocode', 'to_name', 'to_original', 'elapsed_hours', 'sailed_nm', 'ttw_t_co2', 'ttw_kg_co2_per_nm',
+  'basis', 'mrv_reporting_year', 'ais_coverage_pct', 'shift_decided_by', 'destination_declared', 'eta_declared',
+]
+
+const cell = (value: unknown) => {
+  if (value == null) return ''
+  const text = String(value)
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+/** Every leg, plus the one under way, as CSV: UTC ISO times, dot decimals, unrounded values. */
+export function legsCsv({ legs, under_way }: LegsResponse): string {
+  const rows: unknown[][] = []
+  if (under_way) {
+    rows.push(['', 'under_way', under_way.from.unlocode, under_way.from.name, under_way.from_original?.port_id,
+      under_way.departed, '', '', '', '', '', '', '', '', '', '', '', '', under_way.destination_declared, under_way.eta_declared])
+  }
+  for (const leg of legs) {
+    rows.push([leg.voyage_id, leg.kind, leg.from.unlocode, leg.from.name, leg.from_original?.port_id, leg.departed,
+      leg.arrived, leg.to.unlocode, leg.to.name, leg.to_original?.port_id, (leg.elapsed_s / 3600).toFixed(3),
+      leg.sailed_nm, leg.ttw_t_co2, leg.ttw_kg_co2_per_nm, leg.basis, leg.mrv_reporting_year, leg.ais_coverage_pct,
+      leg.shift_decided_by, '', ''])
+  }
+  return [CSV_COLUMNS, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
+}
