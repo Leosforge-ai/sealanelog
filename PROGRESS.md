@@ -153,3 +153,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Diagrams are now drawn by `docs/diagrams/build_diagrams.py` (hand-set layouts, brand colours, light and dark SVG and PNG): architecture, Bronze/Silver/Gold, AI workflow, source tables, Gold star (full and key columns). The Mermaid sources and exports were removed.
 - New `docs/DATA_MODEL.md` with the layer table, the twelve source tables and a column table for every Gold table; README uses the new images with dark-mode variants.
 - Verification: images checked by eye at full size (no crossings through tables, legible text); `make test` exit 0.
+
+## Faster Silver and Gold loading (2026-12-16)
+
+- Finding: the first test of the Silver/Gold job on real data (13.7 million Bronze rows) was far slower than the algorithm needs. A profile of one hour of data (365,845 positions) showed 87% of the time in `_insert`: DuckDB converts a Python list passed as `unnest(?)` value by value (4.2 million import checks), about 0.4 ms per row of 16 columns.
+- Fix: `app/db/bulk.py` writes rows to a CSV file and loads them with `read_csv` and explicit column types (vectorised). NULL is `\N`, so an empty string stays an empty string; floats keep their exact representation; timezone-aware datetimes are stored as naive UTC. `_insert` and the Silver update statements in `drift_pipeline.py` use it. Nothing else about the algorithm changed.
+- Verification: the same hour on real data took 328 s with the old insert and 14 s with the new one (profiled), and the output is identical: 163,416 Silver rows, 8,937 Gold stays, the checkpoint and the carried state compare equal table by table. `backend/tests/test_bulk.py` also proves exact round trips (NULL versus empty string, quotes, newlines, unicode, NaN and infinity, microseconds, time zones), equality with the old implementation on 1,500 rows, and identical pipeline output with both implementations on a synthetic fleet.
+- Not changed: the live writer (`app/db/writer.py`) still binds lists of structs; at about 50 positions per second its cost is small, but it is worth measuring before the feeds grow.
