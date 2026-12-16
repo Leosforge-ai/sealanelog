@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 
+const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 const productName = /PRODUCT_NAME\s*=\s*'([^']+)'/.exec(readFileSync(new URL('./src/brand.ts', import.meta.url), 'utf8'))![1]
 
 export default defineConfig(({ mode }) => {
@@ -12,6 +13,7 @@ export default defineConfig(({ mode }) => {
   const port = Number(env.VITE_PORT ?? 5173)
   return {
     envDir,
+    define: { __APP_VERSION__: JSON.stringify(appVersion) },
     plugins: [react(), tailwindcss(), {
       // The Impressum needs the operator's name and address, which are not in git: fail the build without them.
       name: 'operator-details',

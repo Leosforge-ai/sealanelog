@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import LegalLinks from '../components/LegalLinks'
 import { PRODUCT_NAME } from '../brand'
 import { LanguageSwitch, useT } from '../i18n'
+import { APP_VERSION, RELEASES_URL } from '../version'
 
 /** Shared frame for the static pages: a way back to the map, the content, and the legal footer. */
 export default function PageShell({ title, path, children }: { title: string; path: string; children: ReactNode }) {
@@ -34,6 +35,7 @@ export default function PageShell({ title, path, children }: { title: string; pa
         <nav aria-label={t('About and legal')} className="mx-auto max-w-[50rem] px-4 py-5 text-sm text-slate-300 [&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3">
           <LegalLinks current={path} />
           <span aria-hidden="true"> · </span><a href="/">{t('Map')}</a>
+          <span aria-hidden="true"> · </span><a href={RELEASES_URL}>v{APP_VERSION}</a>
         </nav>
       </footer>
     </div>

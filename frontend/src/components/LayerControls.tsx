@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useColourMode } from '../hooks/useColourMode'
 import { basemapOrder, basemaps, type BasemapId } from '../utils/basemaps'
 import { colourModeLabels, colourModeOrder, isColourMode } from '../utils/colourMode'
-import { categories, categoryLabel, shipColor } from '../utils/shipColors'
+import { categories, categoryLabel, cssColor, mooredColor, shipColor } from '../utils/shipColors'
 import ClassGlyph from './ClassGlyph'
 import { useT } from '../i18n'
 
@@ -168,6 +168,13 @@ export function LegendList({ categories: selected, onCategories, dense = false }
           )
         })}
       </ul>
+      <p className="mt-1 flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
+        title={t('Shown as a ring when zoomed in: speed 0.5 knots or less, or reported as berthed')}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
+          <circle cx="16" cy="16" r="9" fill="none" stroke={cssColor(mooredColor(mode))} strokeWidth="5" />
+        </svg>
+        {t('Berthed or at anchor')}
+      </p>
       {selected.length > 0 && (
         <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium hover:underline tap:min-h-[44px] tap:text-sm"
           style={{ color: `rgb(${palette.info.join(' ')})` }} onClick={() => onCategories([])}>{t('Show all')}</button>
