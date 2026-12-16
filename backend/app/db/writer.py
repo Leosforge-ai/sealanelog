@@ -7,6 +7,7 @@ from threading import RLock
 import duckdb
 
 from app.config import Settings
+from app.db import suppression
 from app.db.connection import connect, migrate
 from app.engines.recognition import infer_glec_vessel_class
 from app.engines.voyages import assemble_voyage
@@ -232,12 +233,14 @@ def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -
     return deleted
 
 
-# Table and the time column a removal period is compared with. None: the row describes the
-# vessel as it is now, so it goes only when the period covers the present.
+# Table and the time a removal period is compared with: one column is a point in time (the row
+# goes when ``since <= t < until``), two columns are an event interval (it goes when it overlaps
+# the period; an open end is ongoing). None: the row describes the vessel as it is now, so it goes
+# only when the period covers the present. See app/db/suppression.py.
 PURGE_TIME = (
-    ("port_call_provenance", None),
-    ("port_calls", "arrival_ts"),
-    ("voyages", "departure_ts"),
+    ("port_call_provenance", ("arrival_ts", "departure_ts")),
+    ("port_calls", ("arrival_ts", "departure_ts")),
+    ("voyages", ("departure_ts", "arrival_ts")),
     ("vessel_anomalies", "detected_ts"),
     ("vessel_latest_state", None),
     ("vessels", None),
@@ -246,16 +249,22 @@ PURGE_TIME = (
 SILVER_GOLD_TIME = (
     ("silver_ais_positions", "ts"),
     ("silver_stay_state", "as_of"),
-    ("gold_stationary_stays", "entered_at"),
+    ("gold_stationary_stays", ("entered_at", "departed_at")),
 )
 
 Window = tuple[datetime | None, datetime | None]
 
 
-def _in_window(alias: str, column: str | None) -> str:
+def _in_window(alias: str, column: str | tuple[str, str] | None) -> str:
     """SQL: row ``alias`` of a purge is inside a window of ``purge_windows``."""
     if column is None:
         return "(w.w_end IS NULL OR w.w_end > $now)"
+    if isinstance(column, tuple):
+        start, end = (f"{alias}.{name}" for name in column)
+        return (
+            f"(w.w_end IS NULL OR {start} < w.w_end) "
+            f"AND (w.w_start IS NULL OR coalesce({end}, TIMESTAMP '9999-12-31') > w.w_start)"
+        )
     return (
         f"(w.w_start IS NULL OR {alias}.{column} >= w.w_start) "
         f"AND (w.w_end IS NULL OR {alias}.{column} < w.w_end)"
@@ -302,7 +311,7 @@ def purge_mmsis(
                 if table == "port_call_provenance":
                     condition = (
                         "call_id IN (SELECT t.call_id FROM port_calls t JOIN purge_windows w "
-                        f"ON w.mmsi = t.mmsi WHERE {_in_window('t', 'arrival_ts')})"
+                        f"ON w.mmsi = t.mmsi WHERE {_in_window('t', column)})"
                     )
                     sql = f"DELETE FROM {table} WHERE {condition}"
                 else:
@@ -325,19 +334,14 @@ def purge_mmsis(
 def removal_windows(
     db: duckdb.DuckDBPyConnection, mmsis: list[int]
 ) -> dict[int, list[Window]] | None:
-    """The periods granted removal requests cover, per MMSI; None when there is no register.
+    """The suppression windows of these MMSIs; None when there is no register yet.
 
-    An MMSI that is blocklisted without a request in the register is removed without limit.
+    Comes from the single source, ``app.db.suppression``, which also resolves an IMO to every MMSI
+    known for it. A plain block (no request in the register) is the window ``(None, None)``.
     """
     if not table_exists(db, "removal_requests"):
         return None
-    windows: dict[int, list[Window]] = {}
-    for resolved, start, end in db.execute(
-        "SELECT resolved_mmsis, period_start, period_end FROM removal_requests "
-        "WHERE decision LIKE 'granted%'"
-    ).fetchall():
-        for mmsi in (int(part) for part in resolved.split(",") if part):
-            windows.setdefault(mmsi, []).append((start, end))
+    windows = suppression.windows_by_mmsi(db)
     return {mmsi: windows[mmsi] for mmsi in mmsis if mmsi in windows}
 
 

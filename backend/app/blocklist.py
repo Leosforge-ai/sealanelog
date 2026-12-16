@@ -2,8 +2,9 @@
 
 ``python -m app.blocklist add --mmsi N --reason TEXT --source TEXT`` and
 ``python -m app.blocklist purge`` (``make block-mmsi`` / ``make purge-blocklist``).
-A justified removal adds ``--mode``, a justification category, ``--imo`` and a period
-(``--since``, ``--until``); see ``app/db/removal.py``.
+A justified removal adds a justification category, ``--imo`` and a period (``--since``,
+``--until``); it erases the vessel's data in that period (see ``app/db/removal.py``).
+``python -m app.blocklist retry`` finishes requests whose snapshot rewrite failed.
 DuckDB allows one process, so while the API runs the CLI cannot open the database: it drops a
 request file into ``BLOCKLIST_SPOOL_DIR`` and the service applies it within a minute through the
 single writer. There is deliberately no HTTP endpoint for this.
@@ -20,17 +21,19 @@ from datetime import UTC, datetime
 import duckdb
 
 from app.config import Settings
+from app.db.gold import ensure_gold_schema
 from app.db.lake_flusher import LakeFlusher
 from app.db.removal import (
     JUSTIFICATION_CATEGORIES,
-    MODES,
     apply_removal,
+    complete_pending_removals,
     prepare_removal,
     purge_request,
+    release_expired_blocks,
     validate_removal,
 )
 from app.db.removal import blocklist_rows as removal_blocklist_rows
-from app.db.writer import BatchWriter, removal_windows
+from app.db.writer import BatchWriter, removal_windows, table_exists
 from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
@@ -169,12 +172,30 @@ async def sync(store: LiveStore, settings: Settings, stop: asyncio.Event) -> Non
                     lambda db, p=prep: apply_removal(db, settings.lake_base_uri, p),
                 )
                 logger.warning("Removal request recorded: %s %s", done, purged)
+            await asyncio.to_thread(writer.serialized, lambda db: _maintain(db, settings))
+            store.apply_blocklist(await asyncio.to_thread(writer.blocklisted))
         except (duckdb.Error, OSError):
             logger.exception("Blocklist sync failed")
         try:
             await asyncio.wait_for(stop.wait(), timeout=SYNC_SECONDS)
         except TimeoutError:
             pass
+
+
+def _maintain(db: duckdb.DuckDBPyConnection, settings: Settings) -> dict:
+    """Finish incomplete removals and lift blocks whose requested periods have ended.
+
+    Does nothing before the first justified removal created the register.
+    """
+    if not table_exists(db, "removal_requests"):
+        return {"retried": [], "released": 0}
+    ensure_gold_schema(db)
+    retried = complete_pending_removals(db, settings.lake_base_uri)
+    released = release_expired_blocks(db)
+    if retried or released:
+        logger.warning("Removal maintenance: %d retried, %d blocks released", len(retried),
+                       released)
+    return {"retried": retried, "released": released}
 
 
 def _when(value: str | None) -> datetime | None:
@@ -185,14 +206,14 @@ def _when(value: str | None) -> datetime | None:
 
 
 def _removal(args) -> dict | None:
-    if not args.mode:
-        if args.imo or args.since or args.until:
-            raise ValueError("--imo, --since and --until need --mode (a justified removal)")
-        return None
     if not args.justification_category:
-        raise ValueError("--justification-category is required with --mode")
+        if args.imo or args.since or args.until:
+            raise ValueError(
+                "--imo, --since and --until need --justification-category (a justified removal)"
+            )
+        return None
     return {
-        "mode": args.mode, "justification_category": args.justification_category,
+        "justification_category": args.justification_category,
         "justification_text": args.justification, "verification_method": args.verification,
         "requester_contact": args.requester_contact, "imo": args.imo,
         "since": _when(args.since), "until": _when(args.until),
@@ -225,6 +246,17 @@ def _add(settings: Settings, args) -> str:
         writer.db.close()
 
 
+def _retry(settings: Settings, _args) -> str:
+    try:
+        writer = BatchWriter.open(settings)
+    except duckdb.IOException:
+        return "The API service holds the database; it retries incomplete removals by itself."
+    try:
+        return json.dumps(writer.serialized(lambda db: _maintain(db, settings)), default=str)
+    finally:
+        writer.db.close()
+
+
 def _purge(settings: Settings, _args) -> str:
     try:
         writer = BatchWriter.open(settings)
@@ -244,8 +276,8 @@ def main() -> None:
     add.add_argument("--mmsi", type=int, help="nine digits; give this or --imo")
     add.add_argument("--reason", required=True)
     add.add_argument("--source", default="operator")
-    add.add_argument("--mode", choices=MODES, help="justified removal: record it and handle Gold")
-    add.add_argument("--justification-category", choices=JUSTIFICATION_CATEGORIES)
+    add.add_argument("--justification-category", choices=JUSTIFICATION_CATEGORIES,
+                     help="makes it a justified removal: recorded in the register and erased")
     add.add_argument("--justification", help="free text; cleared after three years")
     add.add_argument("--verification", help="how ownership was verified, no document copies")
     add.add_argument("--requester-contact", help="cleared after three years")
@@ -253,9 +285,11 @@ def main() -> None:
     add.add_argument("--since", help="UTC date or time the request starts; default: from the start")
     add.add_argument("--until", help="UTC date or time it ends; default: ongoing")
     commands.add_parser("purge", help="delete stored rows of all blocklisted MMSIs")
+    commands.add_parser("retry", help="finish incomplete removals, lift ended blocks")
     args = parser.parse_args()
+    actions = {"add": _add, "purge": _purge, "retry": _retry}
     try:
-        print((_add if args.command == "add" else _purge)(Settings(), args))
+        print(actions[args.command](Settings(), args))
     except (ValueError, duckdb.Error, OSError) as error:
         parser.exit(1, f"Blocklist {args.command} failed: {error}\n")
 

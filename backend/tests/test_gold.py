@@ -7,7 +7,6 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import duckdb
-import httpx
 import pytest
 
 from app import blocklist
@@ -17,6 +16,7 @@ from app.db.drift_pipeline import ensure_schema
 from app.db.gold import (
     FACT_KEY,
     FACTS,
+    aggregate_weeks,
     build_snapshot,
     ensure_gold_views,
     ensure_stub_vessels,
@@ -29,15 +29,17 @@ from app.db.gold import (
 from app.db.lake_flusher import LakeFlusher
 from app.db.removal import (
     apply_removal,
+    complete_pending_removals,
     covers_now,
+    pending_requests,
     prepare_removal,
     prune_requester_data,
     purge_request,
+    release_expired_blocks,
     resolve_targets,
     validate_removal,
 )
 from app.db.writer import BatchWriter, prune_silver, purge_mmsis, removal_windows
-from app.ingestion import vessel_backfill
 from app.schemas import AISPosition
 from app.state.live_store import LiveStore
 
@@ -485,7 +487,7 @@ def test_the_unwindowed_purge_still_deletes_everything(db):
 def test_a_blocklisted_vessel_without_a_request_is_removed_without_limit(db):
     bronze(db, MMSI, NOW - timedelta(days=10))
     db.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'x')", [MMSI])
-    assert removal_windows(db, [MMSI]) == {}
+    assert removal_windows(db, [MMSI]) == {MMSI: [(None, None)]}  # a plain block: no limit
     purge_mmsis(db, [MMSI], removal_windows(db, [MMSI]) or None)
     assert count(db, "ais_positions") == 0
 
@@ -514,33 +516,32 @@ def test_lake_partitions_are_rewritten_only_inside_the_period(tmp_path):
         writer.db.close()
 
 
-# --- 5. removal ------------------------------------------------------------------------------
+# --- 5. removal (erase only) ----------------------------------------------------------------
 
 
-def removal(mode="tombstone", **extra):
-    return {"mode": mode, "justification_category": "owner_request",
+def removal(**extra):
+    return {"justification_category": "owner_request",
             "verification_method": "ownership verified by email", "imo": IMO,
             "justification_text": "owner asked", "requester_contact": "owner@example.org"} | extra
 
 
-def remove(db, base, mode="tombstone", mmsi=MMSI, now=NOW, **extra):
+def remove(db, base, mmsi=MMSI, now=NOW, **extra):
     entry = {"mmsi": mmsi, "requested_at": now, "reason": "x", "source": "mail",
-             "removal": removal(mode, **extra)}
+             "removal": removal(**extra)}
     prep = prepare_removal(db, entry, now)
     purge_request(db, prep, now)
     return prep, apply_removal(db, base, prep, now)
 
 
-def test_validation_rejects_unknown_modes_categories_and_bad_periods():
+def test_validation_rejects_unknown_categories_and_bad_periods():
     with pytest.raises(ValueError):
-        validate_removal({"mode": "erase", "justification_category": "other"})
-    with pytest.raises(ValueError):
-        validate_removal({"mode": "delete", "justification_category": "because"})
+        validate_removal({"justification_category": "because"})
     with pytest.raises(ValueError, match="before"):
         validate_removal({"justification_category": "other", "since": "2026-05-01",
                           "until": "2026-04-01"})
-    ok = validate_removal({"justification_category": "other", "since": "2026-04-01T00:00:00+00:00"})
-    assert ok["mode"] == "tombstone" and ok["since"] == datetime(2026, 4, 1) and ok["until"] is None
+    ok = validate_removal({"justification_category": "other", "since": "2026-04-01T00:00:00+00:00",
+                           "mode": "tombstone"})
+    assert ok["since"] == datetime(2026, 4, 1) and ok["until"] is None and "mode" not in ok
 
 
 def test_covers_now_for_ongoing_and_future_periods():
@@ -568,59 +569,130 @@ def test_resolving_by_mmsi_alone_covers_only_that_mmsi_when_the_imo_is_unknown(d
         resolve_targets(db, None, None)
 
 
-def test_tombstone_empties_identity_but_keeps_type_size_flag_and_the_index(db, tmp_path):
+def test_a_whole_vessel_request_erases_versions_facts_and_snapshot_rows(db, tmp_path):
     seed(db)
-    db.execute("UPDATE vessels SET length_m = 200, beam_m = 30, gross_tonnage = 40000, "
-               "draught_m = 9, glec_vessel_class = 'bulk_carrier'")
-    record_vessel_changes(db, T0)
     silver(db, MMSI, NOW)
     build_snapshot(db, str(tmp_path), date(2026, 12, 7))
-    (key,) = db.execute("SELECT vessel_key FROM dim_vessel").fetchone()
     prep, done = remove(db, str(tmp_path))
-    assert done["mode"] == "tombstone" and done["vessel_versions"] == 1
-    assert count(db, "silver_ais_positions") == 0 and count(db, "vessels") == 0
-    assert count(db, "port_calls") == 0 and count(db, "voyages") == 0
-    assert count(db, "fact_port_call") == 1 and count(db, "fact_voyage") == 1
-    row = db.execute(
-        "SELECT vessel_key, imo, mmsi, name, callsign, flag_iso2, vessel_category, length_m, "
-        "beam_m, gross_tonnage, draught_m, redaction_id FROM dim_vessel"
-    ).fetchone()
-    assert row == (key, None, None, None, None, "FI", "Cargo", 200, 30, 40000, 9,
-                   done["request_id"])
-    dim = tmp_path / "gold/snapshot=2026-12-07/dim_vessel.parquet"
-    assert db.execute(
-        "SELECT vessel_key, mmsi, name, flag_iso2, length_m, redaction_id FROM read_parquet(?)",
-        [str(dim)],
-    ).fetchone() == (key, None, None, "FI", 200, done["request_id"])
-    assert done["snapshot_files_rewritten"] == 1
-    register = db.execute(
-        "SELECT decision, justification_category, verification_method, requester_contact, "
-        "resolved_mmsis, imo FROM removal_requests"
-    ).fetchone()
-    assert register == ("granted_tombstone", "owner_request", "ownership verified by email",
-                        "owner@example.org", str(MMSI), IMO)
-
-
-def test_tombstone_publishes_closed_events_before_the_operational_rows_go(db, tmp_path):
-    vessel(db, first_seen=T0 - timedelta(days=1))
-    port(db)
-    call(db)
-    remove(db, str(tmp_path))
-    assert count(db, "fact_port_call") == 1
-    assert db.execute("SELECT vessel_key FROM fact_port_call").fetchone()[0] is not None
-
-
-def test_delete_mode_removes_the_vessel_from_gold_and_the_snapshots(db, tmp_path):
-    seed(db)
-    build_snapshot(db, str(tmp_path), date(2026, 12, 7))
-    prep, done = remove(db, str(tmp_path), mode="delete")
-    for table in ("fact_port_call", "fact_stay", "fact_voyage", "vessel_history"):
-        assert count(db, table) == 0
+    assert done["complete"] is True and done["snapshot_files_failed"] == []
+    for table in ("fact_port_call", "fact_stay", "fact_voyage", "vessel_history",
+                  "silver_ais_positions", "vessels", "port_calls", "voyages"):
+        assert count(db, table) == 0, table
     for name in ("dim_vessel", "fact_port_call", "fact_stay", "fact_voyage"):
         uri = str(tmp_path / f"gold/snapshot=2026-12-07/{name}.parquet")
         assert db.execute("SELECT count(*) FROM read_parquet(?)", [uri]).fetchone()[0] == 0
-    assert done["snapshot_files_rewritten"] == 4
-    assert db.execute("SELECT decision FROM removal_requests").fetchone()[0] == "granted_delete"
+    register = db.execute(
+        "SELECT decision, justification_category, verification_method, requester_contact, "
+        "resolved_mmsis, imo, redaction_run IS NOT NULL FROM removal_requests"
+    ).fetchone()
+    assert register == ("granted", "owner_request", "ownership verified by email",
+                        "owner@example.org", str(MMSI), IMO, True)
+    actions = dict(db.execute(
+        "SELECT target, rows_deleted FROM removal_actions WHERE target LIKE 'db:%'").fetchall())
+    assert actions["db:vessel_history"] == 1
+    files = db.execute(
+        "SELECT count(*) FROM removal_actions WHERE target LIKE '%.parquet' AND status = 'done'"
+    ).fetchone()[0]
+    assert files == 4
+
+
+def test_no_stub_and_no_version_comes_back_after_a_whole_vessel_request(db, tmp_path):
+    seed(db)
+    remove(db, str(tmp_path))
+    vessel(db, first_seen=T0)  # the feed sends the vessel again, a late event arrives
+    call(db, arrival=T0 + timedelta(days=9))
+    record_vessel_changes(db, NOW)
+    ensure_stub_vessels(db)
+    publish_events(db, NOW)
+    assert count(db, "vessel_history") == 0 and count(db, "fact_port_call") == 0
+
+
+def test_a_bounded_period_keeps_the_registry_identity(db, tmp_path):
+    vessel(db, first_seen=T0 - timedelta(days=30))
+    port(db)
+    record_vessel_changes(db, T0 - timedelta(days=30))
+    call(db, arrival=T0 + timedelta(days=10))
+    publish_events(db, T0 + timedelta(days=20))
+    remove(db, str(tmp_path), since=T0 + timedelta(days=5), until=T0 + timedelta(days=13))
+    assert db.execute("SELECT imo, mmsi, name FROM dim_vessel").fetchall() == [
+        (IMO, MMSI, "Alpha")]
+    assert count(db, "fact_port_call") == 0
+
+
+def test_event_boundaries_are_half_open_overlaps(db, tmp_path):
+    vessel(db, first_seen=T0 - timedelta(days=30))
+    port(db)
+    record_vessel_changes(db, T0 - timedelta(days=30))
+    since, until = T0 + timedelta(days=5), T0 + timedelta(days=13)
+    call(db, arrival=since - timedelta(hours=1), hours=2)   # overlaps since: goes
+    call(db, arrival=since - timedelta(hours=5), hours=5)   # ends exactly at since: stays
+    call(db, arrival=until, hours=2)                        # starts exactly at until: stays
+    call(db, arrival=until - timedelta(hours=1), hours=3)   # overlaps until: goes
+    publish_events(db, T0 + timedelta(days=20))
+    remove(db, str(tmp_path), since=since, until=until)
+    kept = db.execute("SELECT arrival_ts FROM fact_port_call ORDER BY 1").fetchall()
+    assert kept == [(since - timedelta(hours=5),), (until,)]
+    left = db.execute("SELECT arrival_ts FROM port_calls ORDER BY 1").fetchall()
+    assert left == kept  # the operational rows follow the same rule
+
+
+def test_positions_at_the_boundaries(db, tmp_path):
+    vessel(db, first_seen=T0 - timedelta(days=30))
+    since, until = T0 + timedelta(days=5), T0 + timedelta(days=13)
+    for ts in (since - timedelta(seconds=1), since, until - timedelta(seconds=1), until):
+        bronze(db, MMSI, ts)
+        silver(db, MMSI, ts)
+    remove(db, str(tmp_path), since=since, until=until)
+    for table in ("ais_positions", "silver_ais_positions"):
+        kept = db.execute(f"SELECT ts FROM {table} ORDER BY 1").fetchall()
+        assert kept == [(since - timedelta(seconds=1),), (until,)], table
+
+
+def test_a_late_event_overlapping_a_closed_period_is_never_published(db, tmp_path):
+    vessel(db, first_seen=T0 - timedelta(days=30))
+    port(db)
+    record_vessel_changes(db, T0 - timedelta(days=30))
+    since, until = T0 + timedelta(days=5), T0 + timedelta(days=13)
+    remove(db, str(tmp_path), since=since, until=until)
+    call(db, arrival=since + timedelta(days=1), closed=False)  # still open at the purge
+    db.execute("UPDATE port_calls SET departure_ts = arrival_ts + INTERVAL 3 HOUR")  # closes later
+    call(db, arrival=until + timedelta(days=1))  # outside the period
+    publish_events(db, NOW)
+    assert db.execute("SELECT arrival_ts FROM fact_port_call").fetchall() == [
+        (until + timedelta(days=1),)]
+
+
+def test_applying_a_finished_request_again_deletes_nothing(db, tmp_path):
+    seed(db)
+    build_snapshot(db, str(tmp_path), date(2026, 12, 7))
+    prep, first = remove(db, str(tmp_path))
+    again = apply_removal(db, str(tmp_path), prep, NOW)
+    assert again["complete"] and sum(again["deleted"].values()) == 0
+    assert again["snapshot_files_rewritten"] == 0
+    statuses = {row[0] for row in db.execute(
+        "SELECT status FROM removal_actions WHERE attempt = 2").fetchall()}
+    assert statuses == {"unchanged"}
+
+
+def test_a_missing_snapshot_file_keeps_the_request_incomplete_until_a_rerun(db, tmp_path):
+    seed(db)
+    build_snapshot(db, str(tmp_path), date(2026, 12, 7))
+    target = tmp_path / "gold/snapshot=2026-12-07/fact_port_call.parquet"
+    moved = tmp_path / "away.parquet"
+    target.rename(moved)
+    prep, done = remove(db, str(tmp_path))
+    dim = str(tmp_path / "gold/snapshot=2026-12-07/dim_vessel.parquet")
+    assert done["complete"] is False and done["snapshot_files_failed"] == [str(target), dim]
+    assert db.execute(  # the dimension waits, so the retry can still map the facts
+        "SELECT detail FROM removal_actions WHERE target = ?", [dim]).fetchone()[0].startswith(
+        "deferred")
+    assert count(db, "removal_requests", "WHERE redaction_run IS NULL") == 1
+    assert [p["request_id"] for p in pending_requests(db)] == [prep["request_id"]]
+    moved.rename(target)  # the file is back (R2 reachable again)
+    (retried,) = complete_pending_removals(db, str(tmp_path), NOW)
+    assert retried["complete"] is True
+    assert db.execute("SELECT count(*) FROM read_parquet(?)", [str(target)]).fetchone()[0] == 0
+    assert pending_requests(db) == []
 
 
 def test_other_vessels_are_untouched_by_a_removal(db, tmp_path):
@@ -630,32 +702,31 @@ def test_other_vessels_are_untouched_by_a_removal(db, tmp_path):
     call(db, mmsi=OTHER, arrival=T0 + timedelta(days=3))
     publish_events(db, T0 + timedelta(days=4))
     build_snapshot(db, str(tmp_path), date(2026, 12, 7))
-    remove(db, str(tmp_path), mode="delete")
+    remove(db, str(tmp_path))
     assert count(db, "fact_port_call") == 1
     assert db.execute("SELECT name FROM dim_vessel").fetchall() == [("Other",)]
     uri = str(tmp_path / "gold/snapshot=2026-12-07/dim_vessel.parquet")
     assert db.execute("SELECT name FROM read_parquet(?)", [uri]).fetchall() == [("Other",)]
 
 
-def test_a_period_limits_what_a_delete_removes(db, tmp_path):
-    vessel(db, first_seen=T0 - timedelta(days=30))
-    port(db)
-    record_vessel_changes(db, T0 - timedelta(days=30))
-    for days in (0, 10, 20):
-        call(db, arrival=T0 + timedelta(days=days))
-        bronze(db, MMSI, T0 + timedelta(days=days))
-    publish_events(db, T0 + timedelta(days=30))
-    build_snapshot(db, str(tmp_path), date(2026, 12, 7))
-    since, until = T0 + timedelta(days=5), T0 + timedelta(days=13)
-    prep, done = remove(db, str(tmp_path), mode="delete", since=since, until=until)
-    assert covers_now(prep["until"], NOW) is False
-    remaining = db.execute("SELECT arrival_ts FROM fact_port_call ORDER BY 1").fetchall()
-    assert remaining == [(T0,), (T0 + timedelta(days=20),)]
-    assert count(db, "ais_positions") == 2 and count(db, "vessels") == 1
-    uri = str(tmp_path / "gold/snapshot=2026-12-07/fact_port_call.parquet")
-    assert db.execute("SELECT count(*) FROM read_parquet(?)", [uri]).fetchone()[0] == 2
-    # The version overlaps the period, so it loses its identity: the version is the smallest unit.
-    assert db.execute("SELECT name FROM dim_vessel").fetchone() == (None,)
+def test_a_new_mmsi_of_the_same_imo_is_covered_from_then_on(db, tmp_path):
+    seed(db)
+    remove(db, str(tmp_path))  # whole vessel, by IMO
+    vessel(db, mmsi=OTHER, flag="SE", first_seen=NOW)  # the ship reappears under a new MMSI
+    record_vessel_changes(db, NOW)
+    assert count(db, "vessel_history") == 0
+
+
+def test_expired_blocks_are_released_but_plain_blocks_stay(db, tmp_path):
+    vessel(db, first_seen=T0)
+    entry = {"mmsi": MMSI, "requested_at": NOW, "reason": "x", "source": "mail",
+             "removal": removal(since=T0, until=NOW + timedelta(days=1))}
+    prepare_removal(db, entry, NOW)
+    db.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'request'), (?, 'plain')",
+               [MMSI, OTHER])
+    assert release_expired_blocks(db, NOW) == 0
+    assert release_expired_blocks(db, NOW + timedelta(days=2)) == 1
+    assert [row[0] for row in db.execute("SELECT mmsi FROM mmsi_blocklist").fetchall()] == [OTHER]
 
 
 def test_requester_data_is_cleared_after_three_years_but_the_register_stays(db, tmp_path):
@@ -667,7 +738,91 @@ def test_requester_data_is_cleared_after_three_years_but_the_register_stays(db, 
         "SELECT decision, justification_category, justification_text, requester_contact "
         "FROM removal_requests"
     ).fetchone()
-    assert row == ("granted_tombstone", "owner_request", None, None)
+    assert row == ("granted", "owner_request", None, None)
+
+
+def test_two_mmsis_with_the_same_imo_give_one_current_version(db):
+    vessel(db, mmsi=MMSI, first_seen=T0)
+    vessel(db, mmsi=OTHER, flag="SE", first_seen=T0)  # the old MMSI row is still in vessels
+    db.execute("UPDATE vessels SET last_updated_at = ? WHERE mmsi = ?", [T0, MMSI])
+    db.execute("UPDATE vessels SET last_updated_at = ? WHERE mmsi = ?",
+               [T0 + timedelta(days=1), OTHER])
+    assert record_vessel_changes(db, NOW) == 1
+    assert record_vessel_changes(db, NOW + timedelta(days=1)) == 0  # no flip-flop
+    assert db.execute("SELECT mmsi FROM dim_vessel").fetchall() == [(OTHER,)]
+
+
+def test_an_old_tombstone_schema_is_migrated():
+    db = duckdb.connect(":memory:")
+    migrate(db)
+    db.execute("CREATE TABLE vessel_history (vessel_key VARCHAR PRIMARY KEY, identity_key VARCHAR "
+               "NOT NULL, imo BIGINT, mmsi BIGINT, name VARCHAR, callsign VARCHAR, flag_iso2 "
+               "VARCHAR, vessel_category VARCHAR, glec_vessel_class VARCHAR, length_m DOUBLE, "
+               "beam_m DOUBLE, gross_tonnage INTEGER, draught_m DOUBLE, is_stub BOOLEAN NOT NULL "
+               "DEFAULT FALSE, observed_at TIMESTAMP NOT NULL, redaction_id VARCHAR)")
+    db.execute("CREATE TABLE enrichment_attempts (mmsi BIGINT)")
+    ensure_gold_views(db)
+    columns = {r[0] for r in db.execute("DESCRIBE vessel_history").fetchall()}
+    assert "redaction_id" not in columns
+    assert count(db, "information_schema.tables", "WHERE table_name = 'enrichment_attempts'") == 0
+    db.close()
+
+
+# --- 6. aggregates ---------------------------------------------------------------------------
+
+
+def fleet_calls(db, n, week_monday, port_id="UN:FIHEL", category="Cargo", length=150,
+                first_mmsi=231000000):
+    for i in range(n):
+        mmsi = first_mmsi + i
+        vessel(db, mmsi=mmsi, imo=9000000 + (mmsi // 1000000 - 230) * 100000 + mmsi % 1000000,
+               name=f"V{i}", category=category,
+               first_seen=week_monday - timedelta(days=30), length=length)
+        call(db, mmsi=mmsi, arrival=datetime.combine(week_monday, datetime.min.time())
+             + timedelta(days=1, hours=i), port_id=port_id)
+
+
+def test_aggregates_keep_only_cells_with_five_vessels_and_are_append_only(db, tmp_path):
+    port(db)
+    port(db, "UN:SESTO")
+    monday = date(2026, 11, 2)
+    fleet_calls(db, 5, monday)                                           # kept
+    fleet_calls(db, 4, monday, port_id="UN:SESTO", first_mmsi=232000000)  # suppressed
+    record_vessel_changes(db, datetime(2026, 10, 1))
+    publish_events(db, datetime(2026, 11, 20))
+    result = aggregate_weeks(db, today=date(2026, 12, 15), now=NOW)
+    assert result == {"weeks": 1, "cells": 1, "suppressed_cells": 1}
+    row = db.execute("SELECT week_start, vessel_category, length_band, vessels, port_calls, "
+                     "dwell_hours FROM agg_port_activity").fetchone()
+    assert row == (monday, "Cargo", "100-200 m", 5, 5, 15.0)
+    assert db.execute("SELECT cells, suppressed_cells FROM agg_weeks").fetchone() == (1, 1)
+    # A later removal changes facts, not the stored week.
+    remove(db, str(tmp_path), mmsi=231000000, imo=None)
+    assert aggregate_weeks(db, today=date(2026, 12, 22), now=NOW)["weeks"] == 0
+    assert db.execute("SELECT vessels FROM agg_port_activity").fetchone() == (5,)
+
+
+def test_a_week_is_aggregated_only_after_the_grace_period(db):
+    port(db)
+    monday = date(2026, 12, 7)
+    fleet_calls(db, 5, monday)
+    record_vessel_changes(db, datetime(2026, 11, 1))
+    publish_events(db, NOW)
+    assert aggregate_weeks(db, today=date(2026, 12, 15))["weeks"] == 0  # closed, but too recent
+    assert aggregate_weeks(db, today=date(2026, 12, 29))["weeks"] == 1
+
+
+def test_snapshots_include_the_aggregates(db, tmp_path):
+    port(db)
+    fleet_calls(db, 5, date(2026, 11, 2))
+    record_vessel_changes(db, datetime(2026, 10, 1))
+    publish_events(db, datetime(2026, 11, 20))
+    aggregate_weeks(db, today=date(2026, 12, 15))
+    counts = build_snapshot(db, str(tmp_path), date(2026, 12, 14))
+    assert counts["agg_port_activity"] == 1
+
+
+# --- 7. the CLI and the running service -------------------------------------------------------
 
 
 def cli_settings(tmp_path, monkeypatch):
@@ -697,9 +852,8 @@ def test_cli_records_a_removal_by_imo_with_a_period_and_blocks_while_it_is_open(
         writer.db.close()
     monkeypatch.setattr("sys.argv", [
         "blocklist", "add", "--imo", str(IMO), "--reason", "owner request", "--source", "mail",
-        "--mode", "tombstone", "--justification-category", "owner_request",
-        "--since", "2026-11-20", "--verification", "email proof",
-        "--requester-contact", "owner@example.org",
+        "--justification-category", "owner_request", "--since", "2026-11-20",
+        "--verification", "email proof", "--requester-contact", "owner@example.org",
     ])
     blocklist.main()
     assert "until further notice" in capsys.readouterr().out
@@ -707,12 +861,13 @@ def test_cli_records_a_removal_by_imo_with_a_period_and_blocks_while_it_is_open(
     try:
         db = writer.db
         assert count(db, "ais_positions") == 1  # the ping from before "since" stays
-        assert count(db, "vessels") == 0 and count(db, "fact_port_call") == 1
+        assert count(db, "vessels") == 0 and count(db, "port_calls") == 0
         assert writer.blocklisted() == [MMSI]
         register = db.execute(
-            "SELECT mmsi, imo, period_start, period_end, resolved_mmsis FROM removal_requests"
+            "SELECT mmsi, imo, period_start, period_end, resolved_mmsis, decision "
+            "FROM removal_requests"
         ).fetchone()
-        assert register == (None, IMO, datetime(2026, 11, 20), None, str(MMSI))
+        assert register == (None, IMO, datetime(2026, 11, 20), None, str(MMSI), "granted")
     finally:
         writer.db.close()
 
@@ -728,7 +883,7 @@ def test_cli_with_a_closed_period_purges_but_does_not_block(tmp_path, monkeypatc
     finally:
         writer.db.close()
     monkeypatch.setattr("sys.argv", [
-        "blocklist", "add", "--mmsi", str(MMSI), "--reason", "sold", "--mode", "delete",
+        "blocklist", "add", "--mmsi", str(MMSI), "--reason", "sold",
         "--justification-category", "owner_request", "--since", "2026-05-01",
         "--until", "2026-06-01",
     ])
@@ -742,7 +897,7 @@ def test_cli_with_a_closed_period_purges_but_does_not_block(tmp_path, monkeypatc
         writer.db.close()
 
 
-def test_cli_rejects_missing_targets_and_periods_without_a_mode(tmp_path, monkeypatch):
+def test_cli_rejects_missing_targets_and_periods_without_a_category(tmp_path, monkeypatch):
     cli_settings(tmp_path, monkeypatch)
     for argv in (
         ["blocklist", "add", "--reason", "x"],
@@ -754,9 +909,18 @@ def test_cli_rejects_missing_targets_and_periods_without_a_mode(tmp_path, monkey
             blocklist.main()
 
 
+def test_cli_retry_finishes_incomplete_requests(tmp_path, monkeypatch, capsys):
+    settings = cli_settings(tmp_path, monkeypatch)
+    monkeypatch.setattr("sys.argv", ["blocklist", "retry"])
+    blocklist.main()  # no register yet: nothing to do
+    assert '"retried": []' in capsys.readouterr().out
+    writer = BatchWriter.open(settings)
+    writer.db.close()
+
+
 def test_a_removal_by_imo_survives_the_spool_to_the_running_service(tmp_path):
     settings = settings_for(tmp_path)
-    entry = blocklist.make_entry(None, "owner request", "mail", removal=removal("delete",
+    entry = blocklist.make_entry(None, "owner request", "mail", removal=removal(
                                  since=datetime(2026, 5, 1), until=None))
     blocklist.spool_entry(settings, entry)
     entries, purge = blocklist.drain_spool(settings)
@@ -776,7 +940,9 @@ def test_the_running_service_applies_a_spooled_removal(tmp_path):
         port(writer.db)
         call(writer.db)
         bronze(writer.db, MMSI, T0)
-        entry = blocklist.make_entry(MMSI, "owner request", "mail", removal=removal("tombstone"))
+        record_vessel_changes(writer.db, T0)
+        publish_events(writer.db, T0 + timedelta(days=1))
+        entry = blocklist.make_entry(MMSI, "owner request", "mail", removal=removal())
         blocklist.spool_entry(settings, entry)
 
         async def once():
@@ -788,7 +954,7 @@ def test_the_running_service_applies_a_spooled_removal(tmp_path):
 
         asyncio.run(once())
         assert count(writer.db, "ais_positions") == 0 and count(writer.db, "vessels") == 0
-        assert count(writer.db, "fact_port_call") == 1
+        assert count(writer.db, "fact_port_call") == 0 and count(writer.db, "vessel_history") == 0
         assert writer.blocklisted() == [MMSI]
         assert count(writer.db, "removal_requests", "WHERE redaction_run IS NOT NULL") == 1
     finally:
@@ -821,114 +987,3 @@ def test_job_prunes_old_silver_only_after_its_first_snapshot(writer, tmp_path):
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "gold_snapshot") == 1
     assert count(writer.db, "silver_ais_positions") == 0
-
-
-# --- the weekly static-data backfill ------------------------------------------------------------
-
-
-def digitraffic_answer(mmsi, ship_type=70, name="Backfilled", imo=9111111):
-    return {
-        "callSign": "OHXX", "destination": "HELSINKI", "draught": 55, "eta": 0, "imo": imo,
-        "mmsi": mmsi, "name": name, "posType": 1, "referencePointA": 100, "referencePointB": 40,
-        "referencePointC": 10, "referencePointD": 10, "shipType": ship_type,
-        "timestamp": 1_796_000_000_000,
-    }
-
-
-def backfill_env(tmp_path, handler):
-    settings = settings_for(tmp_path, enrich_backfill_delay_s=0, enrich_backfill_batch=10)
-    writer = BatchWriter.open(settings)
-    ensure_gold_views(writer.db)
-    store = LiveStore(writer)
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    return settings, writer, store, client
-
-
-def test_backfill_fills_a_stub_through_the_open_digitraffic_endpoint(tmp_path):
-    seen = []
-
-    def handler(request):
-        seen.append(str(request.url))
-        return httpx.Response(200, json=digitraffic_answer(MMSI))
-
-    settings, writer, store, client = backfill_env(tmp_path, handler)
-    try:
-        port(writer.db)
-        call(writer.db)
-        record_vessel_changes(writer.db, T0)
-        ensure_stub_vessels(writer.db)
-        counts = asyncio.run(vessel_backfill.run_pass(
-            store, settings, client, vessel_backfill.DigitrafficVessels()))
-        asyncio.run(writer._flush())
-        assert counts == {"asked": 1, "filled": 1, "not_found": 0, "failed": 0}
-        assert seen == [f"https://meri.digitraffic.fi/api/ais/v1/vessels/{MMSI}"]
-        assert writer.db.execute(
-            "SELECT name, imo, callsign, ais_ship_type FROM vessels"
-        ).fetchone() == ("Backfilled", 9111111, "OHXX", 70)
-        # The next history pass records the data as a new version of the same ship.
-        record_vessel_changes(writer.db, T0 + timedelta(days=1))
-        assert count(writer.db, "vessel_history", "WHERE NOT is_stub") == 1
-        # It is not asked about again inside the retry window.
-        again = asyncio.run(vessel_backfill.run_pass(
-            store, settings, client, vessel_backfill.DigitrafficVessels()))
-        assert again["asked"] == 0 and len(seen) == 1
-    finally:
-        writer.db.close()
-
-
-def test_backfill_skips_blocklisted_vessels_and_privacy_excluded_types(tmp_path):
-    asked = []
-
-    def handler(request):
-        mmsi = int(str(request.url).rsplit("/", 1)[1])
-        asked.append(mmsi)
-        return httpx.Response(200, json=digitraffic_answer(mmsi, ship_type=37))  # leisure
-
-    settings, writer, store, client = backfill_env(tmp_path, handler)
-    try:
-        vessel(writer.db, mmsi=MMSI, name=None, imo=None)
-        vessel(writer.db, mmsi=OTHER, name=None, imo=None)
-        writer.db.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'x')", [MMSI])
-        counts = asyncio.run(vessel_backfill.run_pass(
-            store, settings, client, vessel_backfill.DigitrafficVessels()))
-        asyncio.run(writer._flush())
-        assert asked == [OTHER] and counts["asked"] == 1
-        # A leisure craft is forgotten by the privacy filter instead of being stored.
-        assert OTHER not in store.vessels
-        assert writer.db.execute(
-            "SELECT count(*) FROM vessels WHERE mmsi = ? AND name IS NOT NULL", [OTHER]
-        ).fetchone()[0] == 0
-    finally:
-        writer.db.close()
-
-
-def test_backfill_records_not_found_and_stops_on_a_rate_limit(tmp_path):
-    def handler(request):
-        mmsi = int(str(request.url).rsplit("/", 1)[1])
-        if mmsi == MMSI:
-            return httpx.Response(404)
-        if mmsi == OTHER:
-            return httpx.Response(429, headers={"Retry-After": "60"})
-        return httpx.Response(200, json=digitraffic_answer(mmsi))
-
-    settings, writer, store, client = backfill_env(tmp_path, handler)
-    try:
-        for mmsi in (MMSI, OTHER, OTHER + 1):
-            vessel(writer.db, mmsi=mmsi, name=None, imo=None)
-        counts = asyncio.run(vessel_backfill.run_pass(
-            store, settings, client, vessel_backfill.DigitrafficVessels()))
-        assert counts == {"asked": 1, "filled": 0, "not_found": 1, "failed": 1}  # stopped at 429
-        outcomes = dict(writer.db.execute(
-            "SELECT mmsi, outcome FROM enrichment_attempts").fetchall())
-        assert outcomes == {MMSI: "not_found"}  # the rate-limited one is retried next time
-    finally:
-        writer.db.close()
-
-
-def test_backfill_is_due_weekly(db):
-    assert vessel_backfill.is_due(db, "digitraffic_vessels", 7, NOW)
-    db.execute("INSERT INTO enrichment_attempts VALUES (?, 'digitraffic_vessels', ?, 'filled')",
-               [MMSI, NOW - timedelta(days=3)])
-    assert not vessel_backfill.is_due(db, "digitraffic_vessels", 7, NOW)
-    assert vessel_backfill.is_due(db, "digitraffic_vessels", 7, NOW + timedelta(days=5))
-

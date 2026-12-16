@@ -46,7 +46,7 @@ Bronze, Silver and Gold:
 - **Bronze** is the raw position table, kept 30 days (48 hours in the hot buffer, `LAKE_RETENTION_DAYS` in the lake).
 - **Silver** is the cleaned track (drift removed, berth jitter collapsed), kept 90 days (`SILVER_RETENTION_DAYS`).
 - **Gold** is a small star: facts for port calls, stays and voyages with vessel, port and source dimensions. It has no fixed end. The vessel dimension keeps one row per version (a new name or flag makes a new row), and facts point at the version that applied at the time. Every key is a hash of the same kind. Gold is written weekly as a dated Parquet snapshot, which is also its backup. Full columns: [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
-- A removal request names a vessel by MMSI or IMO and a period. Bronze and Silver positions are deleted; Gold rows are tombstoned (identity emptied, type, size and flag kept) or deleted. The register keeps the decision; the requester's contact data is kept for three years.
+- A removal request names a vessel by MMSI or IMO and a period. Positions and derived records inside the period are deleted, in Gold and in the stored snapshots; there are no tombstones. Anonymous weekly counts per port are kept only for groups of at least five vessels. The register keeps the decision; the requester's contact data is kept for three years.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/gold-star-brief-dark.svg">
