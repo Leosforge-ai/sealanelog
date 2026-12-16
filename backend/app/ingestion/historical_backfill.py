@@ -1,7 +1,10 @@
 """Derive port calls from historical AIS (BarentsWatch Historic, DMA daily files).
 
-Only port calls leave this module; raw positions stay in a scratch DuckDB that is deleted per day.
-The geofence logic is the live ``PortCallDetector``, so backfilled calls match live detection.
+Only port calls and static vessel data leave this module; raw positions stay in a scratch DuckDB
+that is deleted per day. The geofence logic is the live ``PortCallDetector``, so backfilled calls
+match live detection. Static data (name, call sign, IMO, ship type, size) is counted per MMSI and
+value in ``staged_static``, so ``app/ingestion/static_harvest.py`` can take the majority value over
+all rows of a vessel, from the same files, without any external request.
 """
 
 import json
@@ -16,6 +19,7 @@ from pathlib import Path
 
 import duckdb
 
+from app.db.bulk import bulk_insert
 from app.engines.port_calls import PortCallDetector, VesselTrack
 from app.schemas import Port, PortCall, VesselLatestState, VesselPosition
 
@@ -60,6 +64,43 @@ CREATE TABLE IF NOT EXISTS skipped_calls (
 CREATE TABLE IF NOT EXISTS excluded_vessels (
     mmsi BIGINT, source VARCHAR, reason VARCHAR, near_port BOOLEAN, PRIMARY KEY (mmsi, source));
 CREATE TABLE IF NOT EXISTS carry (source VARCHAR, mmsi BIGINT, payload VARCHAR);
+CREATE TABLE IF NOT EXISTS staged_static (
+    source VARCHAR, day DATE, mmsi BIGINT, field VARCHAR, value VARCHAR, n BIGINT);
+"""
+
+# Static fields counted per MMSI and value; the harvest keeps the most frequent value.
+STATIC_FIELDS = ("name", "callsign", "imo", "ship_type", "ais_ship_type", "width", "length",
+                 "draught")
+
+
+def _text(column: str) -> str:
+    return f"nullif(trim({column}), '')"
+
+
+def _positive(column: str) -> str:
+    return (f"CASE WHEN TRY_CAST({column} AS DOUBLE) > 0 "
+            f"THEN CAST(TRY_CAST({column} AS DOUBLE) AS VARCHAR) END")
+
+
+# Counts one DMA chunk (scratch table ``raw``) into ``day_static``: Class A rows only, 'Unknown',
+# 'Undefined', empty and 0 ignored, IMO only when it has seven digits.
+DMA_STATIC_SQL = f"""
+INSERT INTO day_static
+SELECT mmsi, field, value, count(*) FROM (
+    SELECT mmsi, 'name' AS field, {_text('name_txt')} AS value FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'callsign', {_text('callsign_txt')} FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'imo', CASE WHEN TRY_CAST(imo_txt AS BIGINT)
+                                       BETWEEN 1000000 AND 9999999
+                                  THEN CAST(TRY_CAST(imo_txt AS BIGINT) AS VARCHAR) END
+              FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'ship_type', {_text('ship_type')} FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'width', {_positive('width_txt')} FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'length', {_positive('length_txt')} FROM raw WHERE mobile = 'Class A'
+    UNION ALL SELECT mmsi, 'draught', {_positive('draught_txt')} FROM raw WHERE mobile = 'Class A'
+)
+WHERE value IS NOT NULL AND lower(value) NOT IN ('unknown', 'undefined')
+  AND mmsi BETWEEN 100000000 AND 999999999
+GROUP BY ALL
 """
 
 
@@ -307,6 +348,16 @@ class Backfill:
             added += 1
         return added, duplicates
 
+    def stage_static(self, source: str, day: date, scratch: duckdb.DuckDBPyConnection) -> int:
+        """Keep the day's static value counts of vessels that are not excluded."""
+        rows = scratch.execute(
+            "SELECT ?, ?, mmsi, field, value, sum(n) FROM day_static "
+            "WHERE mmsi NOT IN (SELECT mmsi FROM flagged) GROUP BY ALL", [source, day],
+        ).fetchall()
+        bulk_insert(self.staging, "staged_static",
+                    ("source", "day", "mmsi", "field", "value", "n"), rows)
+        return len(rows)
+
     def complete(self, source: str, day: date, positions: int, added: int, duplicates: int) -> None:
         self.staging.execute(
             "INSERT INTO progress VALUES (?, ?, ?, now(), ?, ?, ?)",
@@ -345,6 +396,7 @@ class Backfill:
             finished += done
             positions += count
         added, duplicates = self.stage_calls(source, finished)
+        self.stage_static(source, day, scratch)
         save_state(self.staging, source, detector)
         self.complete(source, day, positions, added, duplicates)
         return positions, added, duplicates
@@ -363,6 +415,7 @@ def _new_scratch(scratch: duckdb.DuckDBPyConnection) -> None:
         CREATE OR REPLACE TABLE day_rows (mmsi BIGINT, ts TIMESTAMP, latitude DOUBLE,
             longitude DOUBLE, sog_knots DOUBLE, nav_status INTEGER);
         CREATE OR REPLACE TABLE flagged (mmsi BIGINT, reason VARCHAR);
+        CREATE OR REPLACE TABLE day_static (mmsi BIGINT, field VARCHAR, value VARCHAR, n BIGINT);
     """)
 
 
@@ -388,6 +441,19 @@ def load_barentswatch_day(
         WHERE ts >= ? AND ts < ?
         """,
         [parquet_glob, start, end],
+    )
+    scratch.execute(
+        """
+        INSERT INTO day_static
+        SELECT mmsi, field, value, count(*) FROM (
+            SELECT mmsi, 'name' AS field, nullif(trim(name), '') AS value
+            FROM read_parquet(?) WHERE ts >= ? AND ts < ?
+            UNION ALL SELECT mmsi, 'ais_ship_type', CAST(ship_type AS VARCHAR)
+            FROM read_parquet(?) WHERE ts >= ? AND ts < ? AND ship_type BETWEEN 1 AND 99
+        ) WHERE value IS NOT NULL AND lower(value) NOT IN ('unknown', 'undefined')
+        GROUP BY ALL
+        """,
+        [parquet_glob, start, end, parquet_glob, start, end],
     )
     flagged = scratch.execute(
         "SELECT DISTINCT mmsi, ship_type FROM read_parquet(?) WHERE ship_type IN (35, 36, 37)",
@@ -435,12 +501,15 @@ def load_dma_day(
                    TRY_CAST(MMSI AS BIGINT) AS mmsi, TRY_CAST(Latitude AS DOUBLE) AS latitude,
                    TRY_CAST(Longitude AS DOUBLE) AS longitude,
                    "Navigational status" AS nav, TRY_CAST(SOG AS DOUBLE) AS sog,
-                   "Ship type" AS ship_type
+                   "Ship type" AS ship_type, "IMO" AS imo_txt, "Callsign" AS callsign_txt,
+                   "Name" AS name_txt, "Width" AS width_txt, "Length" AS length_txt,
+                   "Draught" AS draught_txt
             FROM read_csv(?, header = true, all_varchar = true, ignore_errors = true,
                           columns = {{{", ".join(f"'{c}': 'VARCHAR'" for c in _all_columns())}}})
             """,
             [str(chunk)],
         )
+        scratch.execute(DMA_STATIC_SQL)
         scratch.execute(f"""
             INSERT INTO flagged
             SELECT DISTINCT mmsi, CASE WHEN mobile = 'Class B' THEN 'class_b'

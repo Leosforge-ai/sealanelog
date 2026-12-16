@@ -1,15 +1,20 @@
-"""Gold: versioned vessel dimension, immutable event facts, dated snapshots and the optional job.
+"""Gold: versioned vessel dimension, immutable event facts, anonymous aggregates, snapshots, job.
 
 Every dimension and fact has one surrogate key of the same kind: the first 16 hex characters of a
 SHA-256 (``vessel_key``, ``port_key``, ``source_key``, ``port_call_key``, ``stay_key``,
 ``voyage_key``). Hashes do not shift when rows are deleted and say nothing about the vessel.
 
-Facts hold no MMSI or IMO. They point at a ``vessel_key``, a version row of ``vessel_history``
-(``dim_vessel``), and a removal can therefore keep the index: the identity columns of the dimension
-are emptied (type, size and flag stay) and every key, timing and port stays. Only closed events
-enter the facts, and a published row never changes except through a removal. Each week the
-dimensions and facts are written as a dated, immutable Parquet snapshot
-(``gold/snapshot=YYYY-MM-DD/``), which is also the Gold backup.
+Facts hold no MMSI or IMO; they point at a ``vessel_key``, a version row of ``vessel_history``
+(``dim_vessel``). Only closed events enter the facts, and a published row never changes. A
+granted removal request erases: the vessel's facts that overlap the request period are deleted,
+and for a whole-vessel request its versions too (see ``app/db/suppression.py`` for the rules and
+``app/db/removal.py`` for the flow). Nothing is blanked or kept as an unlinked row; what survives
+for analysis are the anonymous weekly aggregates in ``agg_port_activity``, whose cells hold at
+least ``AGG_MIN_VESSELS`` distinct vessels.
+
+Each week the dimensions, facts and aggregates are written as a dated Parquet snapshot
+(``gold/snapshot=YYYY-MM-DD/``), which is also the Gold backup. Snapshots are immutable except for
+recorded removals: a removal rewrites the stored files and records the outcome of every file.
 """
 
 import logging
@@ -18,6 +23,7 @@ from datetime import UTC, date, datetime, timedelta
 import duckdb
 
 from app.config import Settings
+from app.db import suppression
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.lake_flusher import _copy
 from app.db.writer import BatchWriter, prune_silver, table_exists
@@ -29,8 +35,6 @@ DIMENSIONS = ("dim_vessel", "dim_port", "dim_source")
 FACTS = ("fact_port_call", "fact_stay", "fact_voyage")
 FACT_KEY = {"fact_port_call": "port_call_key", "fact_stay": "stay_key",
             "fact_voyage": "voyage_key"}
-FACT_TIME = {"fact_port_call": "arrival_ts", "fact_stay": "entered_at",
-             "fact_voyage": "departure_ts"}
 DIMENSION_ORDER = {"dim_vessel": "vessel_key", "dim_port": "port_key", "dim_source": "source_key"}
 EVENT_SOURCES = "('LOCAL_GEOFENCE', 'DIGITRAFFIC')"
 VESSEL_MATCHES = ("exact", "earliest_known", "stub")
@@ -45,9 +49,8 @@ SCHEMA_SQL = """
 -- Append-only: a new row only when the name, flag, call sign, category or MMSI of a vessel
 -- changes. identity_key is 'imo:N' when the IMO is known, else 'mmsi:N'. The size columns are
 -- refreshed in place on the latest version (they are corrections, not new versions). A stub is a
--- version with an MMSI only, made for an event whose vessel we know nothing else about. A removal
--- empties imo, mmsi, name and call sign and sets redaction_id; the row, its key and its type,
--- size and flag stay.
+-- version with an MMSI only, made for an event whose vessel we know nothing else about. A
+-- whole-vessel removal deletes the vessel's rows; a removal with a period leaves them alone.
 CREATE TABLE IF NOT EXISTS vessel_history (
     vessel_key        VARCHAR PRIMARY KEY,
     identity_key      VARCHAR NOT NULL,
@@ -63,8 +66,7 @@ CREATE TABLE IF NOT EXISTS vessel_history (
     gross_tonnage     INTEGER,
     draught_m         DOUBLE,
     is_stub           BOOLEAN NOT NULL DEFAULT FALSE,
-    observed_at       TIMESTAMP NOT NULL,
-    redaction_id      VARCHAR
+    observed_at       TIMESTAMP NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS fact_port_call (
@@ -123,7 +125,8 @@ CREATE TABLE IF NOT EXISTS gold_snapshot (
 );
 
 -- Append-only register of removal requests; see app/db/removal.py. The period says which data
--- the request covers: since empty = from the beginning, until empty = ongoing.
+-- the request covers: since empty = from the beginning, until empty = ongoing. redaction_run is
+-- set only when the database and every stored snapshot file are done (see removal_actions).
 CREATE TABLE IF NOT EXISTS removal_requests (
     request_id             VARCHAR PRIMARY KEY,
     mmsi                   BIGINT,
@@ -141,13 +144,38 @@ CREATE TABLE IF NOT EXISTS removal_requests (
     redaction_run          VARCHAR
 );
 
--- When the weekly static-data backfill last tried an MMSI, so it does not ask again too soon.
-CREATE TABLE IF NOT EXISTS enrichment_attempts (
-    mmsi         BIGINT NOT NULL,
-    source       VARCHAR NOT NULL,
-    attempted_at TIMESTAMP NOT NULL,
-    outcome      VARCHAR NOT NULL,
-    PRIMARY KEY (mmsi, source)
+-- What a removal did, one row per database table and per snapshot file: the accountability
+-- record. status: done | unchanged | failed. A request with a failed row stays incomplete.
+CREATE TABLE IF NOT EXISTS removal_actions (
+    request_id   VARCHAR NOT NULL,
+    attempt      INTEGER NOT NULL,
+    target       VARCHAR NOT NULL,
+    rows_deleted BIGINT,
+    status       VARCHAR NOT NULL,
+    detail       VARCHAR,
+    recorded_at  TIMESTAMP NOT NULL
+);
+
+-- Anonymous weekly port activity: one row per ISO week, port, vessel category and length band,
+-- only for cells with at least AGG_MIN_VESSELS distinct vessels. Append-only: a week is computed
+-- once, after it has been closed for AGG_GRACE_DAYS, and never changes afterwards.
+CREATE TABLE IF NOT EXISTS agg_port_activity (
+    week_start      DATE NOT NULL,
+    port_key        VARCHAR NOT NULL,
+    vessel_category VARCHAR NOT NULL,
+    length_band     VARCHAR NOT NULL,
+    vessels         INTEGER NOT NULL,
+    port_calls      INTEGER NOT NULL,
+    dwell_hours     DOUBLE NOT NULL,
+    PRIMARY KEY (week_start, port_key, vessel_category, length_band)
+);
+
+-- Weeks already aggregated, with the number of cells kept and suppressed.
+CREATE TABLE IF NOT EXISTS agg_weeks (
+    week_start       DATE PRIMARY KEY,
+    built_at         TIMESTAMP NOT NULL,
+    cells            INTEGER NOT NULL,
+    suppressed_cells INTEGER NOT NULL
 );
 """
 
@@ -165,8 +193,7 @@ CREATE OR REPLACE VIEW dim_vessel AS
 WITH h AS (
     SELECT *, coalesce(imo, max(imo) OVER (PARTITION BY mmsi)) AS canon_imo FROM vessel_history
 ), k AS (
-    SELECT *, CASE WHEN redaction_id IS NOT NULL THEN 'redacted:' || redaction_id
-                   WHEN canon_imo IS NOT NULL THEN 'imo:' || canon_imo
+    SELECT *, CASE WHEN canon_imo IS NOT NULL THEN 'imo:' || canon_imo
                    WHEN mmsi IS NOT NULL THEN 'mmsi:' || mmsi
                    ELSE 'key:' || vessel_key END AS chain
     FROM h
@@ -175,8 +202,7 @@ SELECT vessel_key, imo, mmsi, name, callsign, flag_iso2, vessel_category, glec_v
        length_m, beam_m, gross_tonnage, draught_m, is_stub,
        observed_at AS valid_from,
        lead(observed_at) OVER w AS valid_to,
-       lead(observed_at) OVER w IS NULL AS is_current,
-       redaction_id
+       lead(observed_at) OVER w IS NULL AS is_current
 FROM k WINDOW w AS (PARTITION BY chain ORDER BY observed_at, vessel_key);
 
 CREATE OR REPLACE VIEW dim_port AS
@@ -200,10 +226,25 @@ def _drop_old_fact_views(db: duckdb.DuckDBPyConnection) -> None:
             db.execute(f"DROP VIEW {name}")
 
 
+def _drop_retired_parts(db: duckdb.DuckDBPyConnection) -> None:
+    """Earlier iterations had tombstones (redaction_id) and an API backfill (enrichment_attempts).
+
+    Both are gone (owner decision 2026-12-16: erase only; static data from the source files).
+    """
+    db.execute("DROP TABLE IF EXISTS enrichment_attempts")
+    if db.execute(
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'vessel_history' AND column_name = 'redaction_id'"
+    ).fetchone()[0]:
+        db.execute("DROP VIEW IF EXISTS dim_vessel")
+        db.execute("ALTER TABLE vessel_history DROP COLUMN redaction_id")
+
+
 def ensure_gold_schema(db: duckdb.DuckDBPyConnection) -> None:
     """Tables only; also what the removal CLI needs (``removal_requests``)."""
     _drop_old_fact_views(db)
     db.execute(SCHEMA_SQL)
+    _drop_retired_parts(db)
 
 
 def ensure_gold_views(db: duckdb.DuckDBPyConnection) -> None:
@@ -222,10 +263,13 @@ WITH cur AS (
     SELECT coalesce('imo:' || imo, 'mmsi:' || mmsi) AS identity_key, imo, mmsi, name, callsign,
            flag_iso2, vessel_category, glec_vessel_class, length_m, beam_m, gross_tonnage,
            draught_m, first_seen_at
-    FROM vessels
-    WHERE mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+    FROM vessels v
+    WHERE NOT {suppression.whole_suppressed('v.mmsi')}
+    -- Two MMSIs can carry the same IMO (a reflag); the most recently updated row is current.
+    QUALIFY row_number() OVER (PARTITION BY coalesce('imo:' || imo, 'mmsi:' || mmsi)
+                               ORDER BY last_updated_at DESC NULLS LAST, mmsi DESC) = 1
 ), last AS (
-    SELECT * FROM vessel_history WHERE redaction_id IS NULL
+    SELECT * FROM vessel_history
     QUALIFY row_number() OVER (PARTITION BY identity_key ORDER BY observed_at DESC, vessel_key DESC)
             = 1
 ), new AS (
@@ -249,10 +293,10 @@ UPDATE vessel_history h SET
     gross_tonnage = coalesce(v.gross_tonnage, h.gross_tonnage),
     draught_m = coalesce(v.draught_m, h.draught_m)
 FROM vessels v
-WHERE h.mmsi = v.mmsi AND h.redaction_id IS NULL
+WHERE h.mmsi = v.mmsi
   AND NOT EXISTS (
       SELECT 1 FROM vessel_history n
-      WHERE n.identity_key = h.identity_key AND n.redaction_id IS NULL
+      WHERE n.identity_key = h.identity_key
         AND (n.observed_at, n.vessel_key) > (h.observed_at, h.vessel_key))
   AND (h.length_m, h.beam_m, h.gross_tonnage, h.draught_m)
       IS DISTINCT FROM (coalesce(v.length_m, h.length_m), coalesce(v.beam_m, h.beam_m),
@@ -265,8 +309,9 @@ def record_vessel_changes(db: duckdb.DuckDBPyConnection, now: datetime | None = 
     """Append a version row for every new vessel and every change of a tracked attribute.
 
     A vessel's first version starts when we first saw it (``vessels.first_seen_at``), later
-    versions when the change was detected.
+    versions when the change was detected. A vessel removed as a whole is never recorded again.
     """
+    suppression.materialize(db)
     before = db.execute("SELECT count(*) FROM vessel_history").fetchone()[0]
     db.execute(RECORD_CHANGES, {"now": now or datetime.now(UTC).replace(tzinfo=None)})
     added = db.execute("SELECT count(*) FROM vessel_history").fetchone()[0] - before
@@ -274,30 +319,36 @@ def record_vessel_changes(db: duckdb.DuckDBPyConnection, now: datetime | None = 
     return added
 
 
-def _event_times() -> str:
+def _event_intervals(db: duckdb.DuckDBPyConnection) -> str:
+    """Every closed event of the operational tables as (mmsi, start, end)."""
     parts = [
-        f"SELECT mmsi, arrival_ts AS ts FROM port_calls "
+        f"SELECT mmsi, arrival_ts AS t_start, departure_ts AS t_end FROM port_calls "
         f"WHERE departure_ts IS NOT NULL AND detection_source IN {EVENT_SOURCES}",
-        "SELECT mmsi, departure_ts AS ts FROM voyages",
+        "SELECT mmsi, departure_ts, arrival_ts FROM voyages",
     ]
+    if table_exists(db, "gold_stationary_stays"):
+        parts.append(
+            "SELECT mmsi, entered_at, departed_at FROM gold_stationary_stays WHERE NOT is_open"
+        )
     return " UNION ALL ".join(parts)
 
 
 def ensure_stub_vessels(db: duckdb.DuckDBPyConnection) -> int:
     """A stub version for every event vessel that has no version yet (MMSI only, name empty).
 
-    It starts at the vessel's earliest event, so no Gold event is ever without a vessel key.
+    It starts at the vessel's earliest event that is not suppressed, so no Gold event is ever
+    without a vessel key and a suppressed event cannot leak through the stub's start time.
     """
-    events = _event_times()
-    if table_exists(db, "gold_stationary_stays"):
-        events += " UNION ALL SELECT mmsi, entered_at FROM gold_stationary_stays WHERE NOT is_open"
+    suppression.materialize(db)
+    events = _event_intervals(db)
+    suppressed = suppression.interval_suppressed("e.mmsi", "e.t_start", "e.t_end")
     before = db.execute("SELECT count(*) FROM vessel_history").fetchone()[0]
     db.execute(f"""
         INSERT INTO vessel_history (vessel_key, identity_key, mmsi, is_stub, observed_at)
         SELECT {hkey("'mmsi:' || mmsi || '|' || observed_at::VARCHAR || '|stub'")},
                'mmsi:' || mmsi, mmsi, TRUE, observed_at
-        FROM (SELECT mmsi, min(ts) AS observed_at FROM ({events}) e
-              WHERE mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+        FROM (SELECT mmsi, min(t_start) AS observed_at FROM ({events}) e
+              WHERE NOT {suppressed}
                 AND mmsi NOT IN (SELECT mmsi FROM vessel_history WHERE mmsi IS NOT NULL)
               GROUP BY mmsi)
     """)
@@ -306,11 +357,12 @@ def ensure_stub_vessels(db: duckdb.DuckDBPyConnection) -> int:
 
 # --- 2. facts (closed events only, never rewritten) ------------------------------------------
 
+# Per fact: source, filter, key, anchor time, event interval (start, end) and the value columns.
 FACT_SOURCES = {
     "fact_port_call": (
         "port_calls e LEFT JOIN port_call_provenance p USING (call_id)",
         "e.departure_ts IS NOT NULL AND e.detection_source IN " + EVENT_SOURCES,
-        hkey("e.call_id"), "e.arrival_ts",
+        hkey("e.call_id"), "e.arrival_ts", ("e.arrival_ts", "e.departure_ts"),
         f"""{hkey('e.port_id')}, {hkey('p.source')} , e.arrival_ts, e.departure_ts, e.dwell_hours,
             e.detection_source, e.confidence""",
     ),
@@ -318,12 +370,13 @@ FACT_SOURCES = {
         "gold_stationary_stays e",
         "NOT e.is_open",
         hkey("e.mmsi::VARCHAR || '|' || e.entered_at::VARCHAR"), "e.entered_at",
+        ("e.entered_at", "e.departed_at"),
         f"{hkey('e.port_id')}, e.entered_at, e.departed_at, e.duration_s, e.stay_type",
     ),
     "fact_voyage": (
         "voyages e",
         "TRUE",
-        hkey("e.voyage_id"), "e.departure_ts",
+        hkey("e.voyage_id"), "e.departure_ts", ("e.departure_ts", "e.arrival_ts"),
         f"""{hkey('e.origin_port_id')}, {hkey('e.dest_port_id')}, e.departure_ts, e.arrival_ts,
             e.actual_sailed_km, e.actual_sailed_nm, e.avg_sog_knots, e.ais_coverage_pct,
             e.estimated_voyage_ttw_t_co2, e.ttw_kg_co2_per_nm, e.intensity_source,
@@ -332,15 +385,22 @@ FACT_SOURCES = {
     ),
 }
 # A NULL port gives a NULL key: sha256(NULL) is NULL, which fact_stay allows.
+# The event interval of each fact table's own columns, for removals and snapshot rewrites.
+FACT_INTERVAL = {
+    "fact_port_call": ("arrival_ts", "departure_ts"),
+    "fact_stay": ("entered_at", "departed_at"),
+    "fact_voyage": ("departure_ts", "arrival_ts"),
+}
 
 
 def _publish_sql(fact: str, only: str) -> str:
-    source, where, key, when, values = FACT_SOURCES[fact]
+    source, where, key, when, (start, end), values = FACT_SOURCES[fact]
+    suppressed = suppression.interval_suppressed("e.mmsi", start, end)
     return f"""
     INSERT INTO {fact}
     WITH ev AS (
         SELECT e.mmsi, {key} AS fact_key, {when} AS t FROM {source}
-        WHERE {where} AND e.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist) {only}
+        WHERE {where} AND NOT {suppressed} {only}
           AND {key} NOT IN (SELECT {FACT_KEY[fact]} FROM {fact})
     ), picked AS (
         SELECT ev.fact_key, d.vessel_key, d.is_stub,
@@ -369,8 +429,10 @@ def publish_events(
     """Add closed events that are not yet in Gold. ``mmsi`` limits it to one vessel.
 
     Run after ``record_vessel_changes`` and ``ensure_stub_vessels``: an event whose vessel has no
-    version yet is skipped until it has one, never published with an empty key.
+    version yet is skipped until it has one, never published with an empty key. An event that
+    overlaps a suppression window is never published, however late it arrives.
     """
+    suppression.materialize(db)
     published_at = now or datetime.now(UTC).replace(tzinfo=None)
     only = "AND e.mmsi = $mmsi" if mmsi is not None else ""
     parameters = {"published": published_at} | ({"mmsi": mmsi} if mmsi is not None else {})
@@ -384,7 +446,70 @@ def publish_events(
     return added
 
 
-# --- 3. dated snapshots ----------------------------------------------------------------------
+# --- 3. anonymous aggregates ------------------------------------------------------------------
+
+AGG_MIN_VESSELS = 5  # a cell with fewer distinct vessels is not stored
+AGG_GRACE_DAYS = 14  # a week is aggregated once it has been closed this long (late closing calls)
+LENGTH_BAND = """CASE WHEN d.length_m IS NULL OR d.length_m <= 0 THEN 'unknown'
+                      WHEN d.length_m < 50 THEN '<50 m' WHEN d.length_m < 100 THEN '50-100 m'
+                      WHEN d.length_m < 200 THEN '100-200 m' ELSE '>=200 m' END"""
+
+
+def aggregate_weeks(
+    db: duckdb.DuckDBPyConnection, today: date | None = None, now: datetime | None = None
+) -> dict[str, int]:
+    """Aggregate every closed week not aggregated yet; a week is computed once and kept.
+
+    One cell is an ISO week (Monday), a port, a vessel category and a length band. Distinct
+    vessels are counted by IMO, else MMSI, else version key. Cells under ``AGG_MIN_VESSELS`` are
+    dropped and only counted in ``agg_weeks``. Later removals do not touch stored weeks: no cell
+    can single out a vessel.
+    """
+    today = today or datetime.now(UTC).date()
+    built_at = now or datetime.now(UTC).replace(tzinfo=None)
+    cutoff = date.fromordinal(today.toordinal() - today.weekday()) - timedelta(days=AGG_GRACE_DAYS)
+    cells = f"""
+        SELECT date_trunc('week', f.arrival_ts)::DATE AS week_start, f.port_key,
+               coalesce(d.vessel_category, 'unknown') AS vessel_category,
+               {LENGTH_BAND} AS length_band,
+               count(DISTINCT coalesce('imo:' || d.imo, 'mmsi:' || d.mmsi, f.vessel_key))
+                   AS vessels,
+               count(*) AS port_calls,
+               sum(epoch(f.departure_ts) - epoch(f.arrival_ts)) / 3600.0 AS dwell_hours
+        FROM fact_port_call f LEFT JOIN dim_vessel d USING (vessel_key)
+        WHERE date_trunc('week', f.arrival_ts)::DATE + INTERVAL 7 DAY <= $cutoff
+          AND date_trunc('week', f.arrival_ts)::DATE NOT IN (SELECT week_start FROM agg_weeks)
+        GROUP BY ALL
+    """
+    db.execute(f"CREATE OR REPLACE TEMP TABLE agg_cells AS {cells}", {"cutoff": cutoff})
+    try:
+        db.begin()
+        db.execute(
+            "INSERT INTO agg_port_activity SELECT week_start, port_key, vessel_category, "
+            "length_band, vessels, port_calls, dwell_hours FROM agg_cells WHERE vessels >= $k",
+            {"k": AGG_MIN_VESSELS},
+        )
+        db.execute(
+            "INSERT INTO agg_weeks SELECT week_start, $built, count(*) FILTER (vessels >= $k), "
+            "count(*) FILTER (vessels < $k) FROM agg_cells GROUP BY week_start",
+            {"built": built_at, "k": AGG_MIN_VESSELS},
+        )
+        db.commit()
+        weeks, kept, dropped = db.execute(
+            "SELECT count(DISTINCT week_start), count(*) FILTER (vessels >= $k), "
+            "count(*) FILTER (vessels < $k) FROM agg_cells", {"k": AGG_MIN_VESSELS}
+        ).fetchone()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.execute("DROP TABLE IF EXISTS agg_cells")
+    return {"weeks": weeks, "cells": kept, "suppressed_cells": dropped}
+
+
+# --- 4. dated snapshots ----------------------------------------------------------------------
+
+AGGREGATES = {"agg_port_activity": "week_start, port_key, vessel_category, length_band"}
 
 
 def snapshot_due(db: duckdb.DuckDBPyConnection, today: date, interval_days: int) -> bool:
@@ -396,24 +521,46 @@ def snapshot_uri(base: str, snapshot_date: date, name: str) -> str:
     return f"{base}/gold/snapshot={snapshot_date:%Y-%m-%d}/{name}.parquet"
 
 
+def _published_query(name: str) -> str:
+    """What a snapshot holds of one table: everything that no suppression window covers."""
+    if name in AGGREGATES:
+        return f"SELECT * FROM {name} ORDER BY {AGGREGATES[name]}"
+    if name == "dim_vessel":
+        return (
+            "SELECT * FROM dim_vessel d WHERE d.mmsi IS NULL OR NOT "
+            f"{suppression.whole_suppressed('d.mmsi')} ORDER BY vessel_key"
+        )
+    if name in FACTS:
+        start, end = FACT_INTERVAL[name]
+        hidden = suppression.interval_suppressed("d.mmsi", f"f.{start}", f"f.{end}")
+        return (
+            f"SELECT f.* FROM {name} f LEFT JOIN dim_vessel d USING (vessel_key) "
+            f"WHERE d.mmsi IS NULL OR NOT {hidden} ORDER BY f.{FACT_KEY[name]}"
+        )
+    return f"SELECT * FROM {name} ORDER BY {DIMENSION_ORDER[name]}"
+
+
 def build_snapshot(
     db: duckdb.DuckDBPyConnection, base: str, snapshot_date: date, now: datetime | None = None
 ) -> dict[str, int]:
-    """Write every dimension and fact once under a new date. An existing date is never touched."""
+    """Write every dimension, fact and aggregate once under a new date.
+
+    An existing date is never rewritten by a build; only a recorded removal rewrites files.
+    """
     if db.execute(
         "SELECT 1 FROM gold_snapshot WHERE snapshot_date = ?", [snapshot_date]
     ).fetchone():
         raise ValueError(f"Snapshot {snapshot_date} already exists; a correction needs a new date")
+    suppression.materialize(db)
     built_at = now or datetime.now(UTC).replace(tzinfo=None)
     through = (
         db.execute("SELECT max(as_of) FROM silver_checkpoints").fetchone()[0]
         if table_exists(db, "silver_checkpoints") else None
     )
     counts = {}
-    for name in (*DIMENSIONS, *FACTS):
-        order = DIMENSION_ORDER.get(name) or FACT_KEY[name]
-        uri = snapshot_uri(base, snapshot_date, name)
-        counts[name] = _copy(db, uri, f"SELECT * FROM {name} ORDER BY {order}", [])
+    for name in (*DIMENSIONS, *FACTS, *AGGREGATES):
+        counts[name] = _copy(db, snapshot_uri(base, snapshot_date, name), _published_query(name),
+                             [])
     db.execute(
         "INSERT INTO gold_snapshot (snapshot_date, built_at, data_through, row_counts) "
         "VALUES (?, ?, ?, ?)",
@@ -422,66 +569,85 @@ def build_snapshot(
     return counts
 
 
-def redact_snapshots(
-    db: duckdb.DuckDBPyConnection, base: str, *, tombstone_keys: list[str],
-    delete_keys: list[str], fact_keys: list[str], rid: str,
-    since: datetime | None = None, until: datetime | None = None,
-) -> int:
-    """Rewrite the stored snapshot files of a removal. Returns the files rewritten.
+def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
+    """Apply every suppression window to every stored snapshot file; one outcome per file.
 
-    ``tombstone_keys`` empty imo, mmsi, name and call sign in the dimension (type, size and flag
-    stay), ``delete_keys`` remove dimension rows, and the facts of ``fact_keys`` whose event time
-    lies in the period are removed (only when ``delete_keys`` or a delete request asks for it).
+    Facts are mapped to vessels through the snapshot's own ``dim_vessel`` file, so a removal also
+    reaches versions that are no longer in the database. That file is rewritten last, and only
+    when every fact file of the snapshot succeeded, so a retry can still map the facts. A file
+    without anything to remove is not rewritten (``unchanged``); a missing or failing file is
+    ``failed`` and the caller keeps the request incomplete. Aggregates are never rewritten (no cell
+    can single out a vessel).
     """
-    if not (tombstone_keys or delete_keys or fact_keys):
-        return 0
-    rewritten = 0
-    days = [row[0] for row in db.execute("SELECT snapshot_date FROM gold_snapshot").fetchall()]
-    emptied = ", ".join(
-        f"CASE WHEN vessel_key IN (SELECT unnest($tomb)) THEN NULL ELSE {column} END AS {column}"
-        for column in ("imo", "mmsi", "name", "callsign")
-    )
+    suppression.materialize(db)
+    outcomes = []
+    days = [row[0] for row in db.execute(
+        "SELECT snapshot_date FROM gold_snapshot ORDER BY snapshot_date").fetchall()]
     for day in days:
-        for name in ("dim_vessel", *FACTS):
-            uri = snapshot_uri(base, day, name)
-            if name == "dim_vessel":
-                if not (tombstone_keys or delete_keys):
-                    continue
-                query = (
-                    f"SELECT * REPLACE ({emptied}, CASE WHEN vessel_key IN "
-                    "(SELECT unnest($tomb)) THEN $rid ELSE redaction_id END AS redaction_id) "
-                    "FROM read_parquet($uri) WHERE vessel_key NOT IN (SELECT unnest($gone))"
-                )
-            elif fact_keys:
-                query = (
-                    f"SELECT * FROM read_parquet($uri) WHERE NOT (vessel_key IN "
-                    f"(SELECT unnest($fact)) AND ($since IS NULL OR {FACT_TIME[name]} >= $since) "
-                    f"AND ($until IS NULL OR {FACT_TIME[name]} < $until))"
-                )
-            else:
+        dim_uri = snapshot_uri(base, day, "dim_vessel")
+        try:
+            db.execute(
+                "CREATE OR REPLACE TEMP TABLE snap_dim AS SELECT vessel_key, mmsi "
+                "FROM read_parquet($uri)", {"uri": dim_uri},
+            )
+        except (duckdb.Error, OSError) as error:
+            for name in ("dim_vessel", *FACTS):
+                outcomes.append({"target": snapshot_uri(base, day, name), "status": "failed",
+                                 "rows_deleted": None, "detail": type(error).__name__})
+            continue
+        targets = {}
+        for fact in FACTS:
+            start, end = FACT_INTERVAL[fact]
+            hidden = suppression.interval_suppressed("m.mmsi", f"f.{start}", f"f.{end}")
+            targets[fact] = (
+                snapshot_uri(base, day, fact),
+                f"SELECT f.* FROM read_parquet($uri) f LEFT JOIN snap_dim m USING (vessel_key) "
+                f"WHERE m.mmsi IS NULL OR NOT {hidden}",
+            )
+        targets["dim_vessel"] = (
+            dim_uri,
+            "SELECT * FROM read_parquet($uri) d WHERE d.mmsi IS NULL OR NOT "
+            f"{suppression.whole_suppressed('d.mmsi')}",
+        )
+        day_failed = False
+        for name, (uri, query) in targets.items():
+            if name == "dim_vessel" and day_failed:
+                outcomes.append({"target": uri, "status": "failed", "rows_deleted": None,
+                                 "detail": "deferred until the snapshot's fact files are done"})
                 continue
-            parameters = {"uri": uri, "tomb": tombstone_keys, "gone": delete_keys,
-                          "fact": fact_keys, "rid": rid, "since": since, "until": until}
-            used = {key: value for key, value in parameters.items() if f"${key}" in query}
             try:
-                db.execute(
-                    f"CREATE OR REPLACE TEMP TABLE redact_rows AS {query}",
-                    used,
-                )
-                _copy(db, uri, "SELECT * FROM redact_rows", [])
-                rewritten += 1
-            except (duckdb.IOException, OSError):
-                logger.warning("Gold snapshot file missing, nothing to redact: %s", name)
+                before = db.execute(
+                    "SELECT count(*) FROM read_parquet($uri)", {"uri": uri}).fetchone()[0]
+                db.execute(f"CREATE OR REPLACE TEMP TABLE kept_rows AS {query}", {"uri": uri})
+                kept = db.execute("SELECT count(*) FROM kept_rows").fetchone()[0]
+                if kept == before:
+                    outcomes.append({"target": uri, "status": "unchanged", "rows_deleted": 0,
+                                     "detail": None})
+                    continue
+                order = DIMENSION_ORDER.get(name) or FACT_KEY[name]
+                written = _copy(db, uri, f"SELECT * FROM kept_rows ORDER BY {order}", [])
+                check = db.execute(
+                    "SELECT count(*) FROM read_parquet($uri)", {"uri": uri}).fetchone()[0]
+                if written != kept or check != kept:
+                    raise OSError(f"wrote {written}, read back {check}, expected {kept}")
+                outcomes.append({"target": uri, "status": "done", "rows_deleted": before - kept,
+                                 "detail": None})
+            except (duckdb.Error, OSError) as error:
+                day_failed = True
+                outcomes.append({"target": uri, "status": "failed", "rows_deleted": None,
+                                 "detail": type(error).__name__})
             finally:
-                db.execute("DROP TABLE IF EXISTS redact_rows")
-    return rewritten
+                db.execute("DROP TABLE IF EXISTS kept_rows")
+        db.execute("DROP TABLE IF EXISTS snap_dim")
+    return outcomes
 
 
 # --- the periodic job ---------------------------------------------------------------------------
 
 
 def make_silver_gold_job(writer: BatchWriter, settings: Settings):
-    """Clean new Bronze, record vessel changes and stubs, publish events, snapshot, prune Silver."""
+    """Clean new Bronze, record vessel changes and stubs, publish events, aggregate, snapshot,
+    prune Silver."""
 
     def silver_gold_job() -> None:
         try:
@@ -494,8 +660,9 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             changed = writer.serialized(record_vessel_changes)
             stubs = writer.serialized(ensure_stub_vessels)
             published = writer.serialized(publish_events)
-            logger.info("Gold: %s vessel versions, %s stubs, published %s", changed, stubs,
-                        published)
+            aggregated = writer.serialized(aggregate_weeks)
+            logger.info("Gold: %s vessel versions, %s stubs, published %s, aggregates %s",
+                        changed, stubs, published, aggregated)
             today = datetime.now(UTC).date()
             if writer.serialized(
                 lambda db: snapshot_due(db, today, settings.gold_snapshot_interval_days)

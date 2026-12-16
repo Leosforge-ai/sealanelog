@@ -15,6 +15,12 @@ from app.config import Settings
 from app.db.lake_flusher import EVENTS, LakeFlusher
 from app.db.writer import BatchWriter, write_backfilled_calls
 from app.ingestion.historical_backfill import CallDeduper, exclusion_reason
+from app.ingestion.static_harvest import (
+    counts_from_staging,
+    insert_missing_vessels,
+    majority,
+    vessel_rows,
+)
 from app.schemas import PortCall
 
 COLUMNS = (
@@ -75,6 +81,18 @@ def merge(args) -> None:
             else:
                 duplicates[source] += 1
     out.execute(f"COPY merged TO '{args.out}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+    # Static vessel data counted by the backfill (majority taken at commit).
+    static = []
+    for source, path in (("barentswatch_historic", args.bw), ("dma_ais", args.dma)):
+        with duckdb.connect(path, read_only=True) as stage:
+            if stage.execute("SELECT count(*) FROM information_schema.tables "
+                             "WHERE table_name = 'staged_static'").fetchone()[0]:
+                static += [(source, *row) for row in counts_from_staging(stage, source)]
+    out.execute("CREATE TABLE static (source VARCHAR, mmsi BIGINT, field VARCHAR, "
+                "value VARCHAR, n BIGINT, day DATE)")
+    if static:
+        out.executemany("INSERT INTO static VALUES (?, ?, ?, ?, ?, ?)", static)
+    out.execute(f"COPY static TO '{args.out.with_suffix('.static.parquet')}' (FORMAT PARQUET)")
     args.out.with_suffix(".days.json").write_text(json.dumps(days))
     merged = out.execute("SELECT count(*) FROM merged").fetchone()[0]
     print(
@@ -89,6 +107,20 @@ def merge(args) -> None:
     )
 
 
+def harvest_from_parquet(db: duckdb.DuckDBPyConnection, path: str) -> dict:
+    """Write ``vessels`` rows from the static counts of a merge; existing rows win."""
+    inserted, excluded = 0, 0
+    for (source,) in db.execute("SELECT DISTINCT source FROM read_parquet(?)", [path]).fetchall():
+        counts = db.execute(
+            "SELECT mmsi, field, value, n, day FROM read_parquet(?) WHERE source = ?",
+            [path, source],
+        ).fetchall()
+        rows, left_out = vessel_rows(majority(counts), source)
+        inserted += insert_missing_vessels(db, rows)
+        excluded += len(left_out)
+    return {"inserted": inserted, "excluded": excluded}
+
+
 def commit(args) -> None:
     days = [tuple(day) for day in json.loads(args.out.with_suffix(".days.json").read_text())]
     settings = Settings()
@@ -97,6 +129,11 @@ def commit(args) -> None:
         result = writer.serialized(
             lambda db: write_backfilled_calls(db, str(args.out), args.run_id, days)
         )
+        static_path = args.out.with_suffix(".static.parquet")
+        if static_path.exists():
+            result["vessels_harvested"] = writer.serialized(
+                lambda db: harvest_from_parquet(db, str(static_path))
+            )
         # Re-export the port_calls lake file now rather than at the service's next 15-minute flush.
         lake = LakeFlusher(writer, settings)
         try:

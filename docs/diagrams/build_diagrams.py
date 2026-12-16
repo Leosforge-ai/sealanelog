@@ -344,7 +344,7 @@ def gold_star(theme, brief=False):
              "source_key", "arrival_ts", "departure_ts", "entered_at", "departed_at", "actual_sailed_nm",
              "estimated_voyage_ttw_t_co2"}
     vh_rows = [("vessel_key", "hash", "PK"), ("identity_key", "VARCHAR", ""), ("imo / mmsi", "BIGINT", ""),
-               ("name / callsign", "VARCHAR", ""), ("observed_at", "TIMESTAMP", ""), ("redaction_id", "VARCHAR", "")]
+               ("name / callsign", "VARCHAR", ""), ("observed_at", "TIMESTAMP", "")]
     if full:
         Vh = Table("vessel_history", vh_rows, 40, 150, "ops", note="append only")
         Dv = Table("dim_vessel", cols(dv, keepv), 420, 150, "dim", note="one row per version")
@@ -358,12 +358,13 @@ def gold_star(theme, brief=False):
         Rr = Table("removal_requests", [("request_id", "VARCHAR", "PK"), ("mmsi / imo", "BIGINT", ""),
                    ("period_start / end", "TIMESTAMP", ""), ("decision", "VARCHAR", ""),
                    ("justification_category", "VARCHAR", ""), ("redaction_run", "VARCHAR", "")], 520, 960, "ops", note="register")
-        Ea = Table("enrichment_attempts", [("mmsi", "BIGINT", "PK"), ("source", "VARCHAR", "PK"),
-                   ("attempted_at", "TIMESTAMP", ""), ("outcome", "VARCHAR", "")], 920, 960, "ops")
+        Ea = Table("agg_port_activity", [("week_start", "DATE", "PK"), ("port_key", "hash", "PK"),
+                   ("vessel_category", "VARCHAR", "PK"), ("length_band", "VARCHAR", "PK"), ("vessels", "INTEGER", ""),
+                   ("port_calls", "INTEGER", ""), ("dwell_hours", "DOUBLE", "")], 920, 960, "fact",
+                   note="anonymous, at least 5 vessels")
         bus = 100
     else:
-        Vh = Table("vessel_history", [("vessel_key", "hash", "PK"), ("observed_at", "TIMESTAMP", ""),
-                   ("redaction_id", "VARCHAR", "")], 40, 140, "ops", note="append only")
+        Vh = Table("vessel_history", [("vessel_key", "hash", "PK"), ("observed_at", "TIMESTAMP", "")], 40, 140, "ops", note="append only")
         Dv = Table("dim_vessel", cols(dv, keepv), 390, 140, "dim", note="one row per version")
         Dp = Table("dim_port", cols(dp, keepp), 830, 140, "dim")
         Ds = Table("dim_source", ds, 1130, 140, "dim")
@@ -496,7 +497,7 @@ def medallion(theme):
     c.rect(40, 510, 1090, 150, t["card"], t["card_line"], r=16)
     c.text(62, 545, "Removal request (when justified)", 17, t["ink"], True)
     c.text(62, 575, "MMSI or IMO, and since when or for which period.", 14, t["muted"])
-    c.text(62, 602, "Bronze and Silver positions of the vessel are deleted. Gold rows are tombstoned (identity blanked, type and size kept) or deleted.", 14, t["muted"])
+    c.text(62, 602, "Bronze and Silver positions of the vessel are deleted. Derived records and Gold rows in the period are deleted, no tombstones.", 14, t["muted"])
     c.text(62, 629, "The register keeps the MMSI or IMO, dates, decision and reason indefinitely; the requester's contact data for 3 years.", 14, t["muted"])
     c.path([(205, 510), (205, 445)], t["warn"], arrow=True, dash="6 5")
     c.path([(585, 510), (585, 445)], t["warn"], arrow=True, dash="6 5")

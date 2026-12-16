@@ -1,25 +1,30 @@
-"""Removal requests: the register, scoped purges, Gold tombstones or hard deletes, retention.
+"""Removal requests: the register, scoped purges, erasure in Gold and snapshots, retention.
 
-A request names a vessel by MMSI and/or IMO and a period (``since`` empty = from the beginning,
-``until`` empty = ongoing). The vessel is resolved to every MMSI known for it: by IMO through the
-vessel history, by MMSI to its IMO when we know it and then to the whole vessel. When the IMO is
-unknown only the MMSI given is covered; a version under another MMSI of the same ship stays until
-the IMO is known, which is why the request asks for the IMO when there is one.
+A request names a vessel by MMSI and/or IMO and a period, the half-open ``[since, until)`` in UTC
+(``since`` empty = from the beginning, ``until`` empty = ongoing). The vessel is resolved to every
+MMSI known for it: by IMO through the vessel history, by MMSI to its IMO when we know it and then
+to the whole vessel. When the IMO is unknown only the MMSI given is covered; a version under
+another MMSI of the same ship stays until the IMO is known, which is why the request asks for it.
+The register is also resolved again every time it is read (``app/db/suppression.py``), so an MMSI
+learned later for the same IMO is covered from then on.
 
-A granted request deletes the vessel's Bronze and Silver positions and operational rows inside the
-period (all of them when the period is unbounded). For Gold there are two modes:
+A granted request erases; nothing is blanked or kept as an unlinked row (owner decision
+2026-12-16, after an independent review):
 
-* ``tombstone`` (default): the identity columns (imo, mmsi, name, call sign) of the vessel's
-  dimension versions that overlap the period are emptied and marked with the request id. Facts carry
-  no identity, so every key, timing and port stays, and so do flag, type and size.
-* ``delete``: the facts inside the period are removed, versions that lie wholly inside the period
-  are removed, and a version that only overlaps it is tombstoned.
+* positions (Bronze in the hot buffer and the lake, Silver) inside the period are deleted;
+* operational events and Gold facts whose interval overlaps the period are deleted;
+* a whole-vessel request (no ``since`` and no ``until``) also deletes the vessel's versions; a
+  request with a period leaves the registry (``vessel_history``) alone, it is not activity;
+* every stored snapshot file is rewritten with the same rules;
+* the anonymous weekly aggregates stay: no cell holds fewer than five vessels.
 
-A version is the smallest unit Gold can empty: a version that overlaps the period also loses its
-identity for the part outside it. Stored snapshot files are rewritten the same way. The register
-keeps the request, the period, the decision and the justification category without end; the
-requester's contact data and free-text justification are cleared after ``CONTACT_RETENTION_DAYS``
-(three years) by ``prune_requester_data``.
+What the removal did is recorded per database table and per snapshot file in
+``removal_actions``. ``removal_requests.redaction_run`` is set only when everything succeeded; a
+failed file leaves the request incomplete and ``complete_pending_removals`` finishes it on the next
+run. Applying a finished request again deletes nothing. The register keeps the request, the
+period, the decision and the justification category without end; the requester's contact data and
+free-text justification are cleared after ``CONTACT_RETENTION_DAYS`` (three years) by
+``prune_requester_data``.
 """
 
 import logging
@@ -28,22 +33,14 @@ from datetime import UTC, datetime, timedelta
 
 import duckdb
 
-from app.db.gold import (
-    FACT_TIME,
-    FACTS,
-    ensure_gold_schema,
-    ensure_gold_views,
-    ensure_stub_vessels,
-    publish_events,
-    record_vessel_changes,
-    redact_snapshots,
-)
+from app.db import suppression
+from app.db.gold import FACT_INTERVAL, FACTS, ensure_gold_views, rewrite_snapshots
 from app.db.writer import purge_mmsis
 
 logger = logging.getLogger(__name__)
-MODES = ("tombstone", "delete")
 JUSTIFICATION_CATEGORIES = ("owner_request", "personal_data", "legal_obligation", "other")
 CONTACT_RETENTION_DAYS = 3 * 365
+DECISION = "granted"
 
 
 def _now() -> datetime:
@@ -59,16 +56,14 @@ def _naive_utc(value: datetime | str | None) -> datetime | None:
 
 def validate_removal(removal: dict) -> dict:
     """Check a removal block and return it with ``since`` and ``until`` as naive UTC datetimes."""
-    mode = removal.get("mode", "tombstone")
     category = removal.get("justification_category")
-    if mode not in MODES:
-        raise ValueError(f"mode must be one of {MODES}")
     if category not in JUSTIFICATION_CATEGORIES:
         raise ValueError(f"justification category must be one of {JUSTIFICATION_CATEGORIES}")
     since, until = _naive_utc(removal.get("since")), _naive_utc(removal.get("until"))
     if since and until and since >= until:
         raise ValueError("--since must be before --until")
-    return {**removal, "mode": mode, "since": since, "until": until}
+    clean = {key: value for key, value in removal.items() if key != "mode"}
+    return {**clean, "since": since, "until": until}
 
 
 def covers_now(until: datetime | None, now: datetime | None = None) -> bool:
@@ -101,19 +96,10 @@ def resolve_targets(
     return sorted(mmsis), imo or (min(imos) if imos else None)
 
 
-def vessel_keys(db: duckdb.DuckDBPyConnection, mmsis: list[int], imo: int | None) -> list[str]:
-    rows = db.execute(
-        "SELECT vessel_key FROM vessel_history "
-        "WHERE mmsi IN (SELECT unnest(?)) OR (? IS NOT NULL AND imo = ?)",
-        [mmsis, imo, imo],
-    ).fetchall()
-    return [row[0] for row in rows]
-
-
 def prepare_removal(
     db: duckdb.DuckDBPyConnection, entry: dict, now: datetime | None = None
 ) -> dict:
-    """Before the purge: resolve the vessel, bring its events into Gold (tombstone) and register.
+    """Before the purge: resolve the vessel and put the request into the register.
 
     Returns what the later steps need: the request id, the MMSIs, the IMO and the period.
     """
@@ -121,11 +107,6 @@ def prepare_removal(
     ensure_gold_views(db)
     decided = now or _now()
     mmsis, imo = resolve_targets(db, entry.get("mmsi"), removal.get("imo"))
-    if removal["mode"] == "tombstone":
-        record_vessel_changes(db)  # the views resolve the vessel version valid at each event
-        ensure_stub_vessels(db)
-        for mmsi in mmsis:
-            publish_events(db, mmsi=mmsi)
     request_id = removal.get("request_id") or f"R-{decided:%Y%m%d}-{uuid.uuid4().hex[:8]}"
     db.execute(
         "INSERT INTO removal_requests (request_id, mmsi, imo, resolved_mmsis, received_at, "
@@ -135,12 +116,11 @@ def prepare_removal(
         [
             request_id, entry.get("mmsi"), imo, ",".join(map(str, mmsis)),
             entry.get("requested_at") or decided, decided, removal["since"], removal["until"],
-            f"granted_{removal['mode']}", removal["justification_category"],
-            removal.get("verification_method"), removal.get("justification_text"),
-            removal.get("requester_contact"),
+            DECISION, removal["justification_category"], removal.get("verification_method"),
+            removal.get("justification_text"), removal.get("requester_contact"),
         ],
     )
-    return {"request_id": request_id, "mmsis": mmsis, "imo": imo, "mode": removal["mode"],
+    return {"request_id": request_id, "mmsis": mmsis, "imo": imo,
             "since": removal["since"], "until": removal["until"]}
 
 
@@ -158,70 +138,115 @@ def purge_request(db: duckdb.DuckDBPyConnection, prep: dict, now: datetime | Non
     return purge_mmsis(db, prep["mmsis"], {mmsi: [window] for mmsi in prep["mmsis"]}, now)
 
 
-def _overlap(start, end, valid_from, valid_to) -> bool:
-    return (end is None or valid_from < end) and (start is None or valid_to is None
-                                                   or valid_to > start)
-
-
-def _inside(start, end, valid_from, valid_to) -> bool:
-    return (start is None or valid_from >= start) and (
-        end is None or (valid_to is not None and valid_to <= end)
+def _record(db, request_id: str, attempt: int, target: str, rows: int | None, status: str,
+            detail: str | None, when: datetime) -> None:
+    db.execute(
+        "INSERT INTO removal_actions VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [request_id, attempt, target, rows, status, detail, when],
     )
+
+
+def erase_in_gold(db: duckdb.DuckDBPyConnection) -> dict[str, int]:
+    """Delete every Gold fact and version that a suppression window covers. Idempotent."""
+    suppression.materialize(db)
+    deleted = {}
+    db.begin()
+    try:
+        for fact in FACTS:
+            start, end = FACT_INTERVAL[fact]
+            hidden = suppression.interval_suppressed("h.mmsi", f"f.{start}", f"f.{end}")
+            deleted[fact] = db.execute(
+                f"DELETE FROM {fact} f WHERE EXISTS (SELECT 1 FROM vessel_history h "
+                f"WHERE h.vessel_key = f.vessel_key AND {hidden})"
+            ).fetchone()[0]
+        deleted["vessel_history"] = db.execute(
+            "DELETE FROM vessel_history h WHERE h.mmsi IS NOT NULL AND "
+            f"{suppression.whole_suppressed('h.mmsi')}"
+        ).fetchone()[0]
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return deleted
 
 
 def apply_removal(
     db: duckdb.DuckDBPyConnection, base: str, prep: dict, now: datetime | None = None
 ) -> dict:
-    """After the purge: tombstone or delete in Gold, rewrite snapshots, complete the register."""
-    ensure_gold_schema(db)
-    decided = now or _now()
-    keys = vessel_keys(db, prep["mmsis"], prep["imo"])
-    start, end, mode, rid = prep["since"], prep["until"], prep["mode"], prep["request_id"]
-    versions = db.execute(
-        "SELECT vessel_key, valid_from, valid_to FROM dim_vessel "
-        "WHERE vessel_key IN (SELECT unnest(?))", [keys],
-    ).fetchall()
-    overlapping = [k for k, f, t in versions if _overlap(start, end, f, t)]
-    inside = [k for k, f, t in versions if _inside(start, end, f, t)]
-    delete_keys = inside if mode == "delete" else []
-    tombstone_keys = [k for k in overlapping if k not in delete_keys]
-    fact_keys = keys if mode == "delete" else []
-    db.begin()
-    try:
-        if tombstone_keys:
-            db.execute(
-                "UPDATE vessel_history SET imo = NULL, mmsi = NULL, name = NULL, callsign = NULL, "
-                "identity_key = 'redacted:' || ?, redaction_id = ? "
-                "WHERE vessel_key IN (SELECT unnest(?))",
-                [rid, rid, tombstone_keys],
-            )
-        if fact_keys:
-            for fact in FACTS:
-                db.execute(
-                    f"DELETE FROM {fact} WHERE vessel_key IN (SELECT unnest(?)) "
-                    f"AND (? IS NULL OR {FACT_TIME[fact]} >= ?) "
-                    f"AND (? IS NULL OR {FACT_TIME[fact]} < ?)",
-                    [fact_keys, start, start, end, end],
-                )
-        if delete_keys:
-            db.execute(
-                "DELETE FROM vessel_history WHERE vessel_key IN (SELECT unnest(?))", [delete_keys]
-            )
+    """After the purge: erase in Gold, rewrite every snapshot, record each outcome.
+
+    ``redaction_run`` is set only when every snapshot file succeeded; otherwise the request stays
+    incomplete and ``complete_pending_removals`` retries it.
+    """
+    ensure_gold_views(db)
+    when = now or _now()
+    rid = prep["request_id"]
+    attempt = db.execute(
+        "SELECT coalesce(max(attempt), 0) + 1 FROM removal_actions WHERE request_id = ?", [rid]
+    ).fetchone()[0]
+    deleted = erase_in_gold(db)
+    for table, rows in deleted.items():
+        _record(db, rid, attempt, f"db:{table}", rows, "done" if rows else "unchanged", None, when)
+    outcomes = rewrite_snapshots(db, base)
+    for outcome in outcomes:
+        _record(db, rid, attempt, outcome["target"], outcome["rows_deleted"], outcome["status"],
+                outcome["detail"], when)
+    failed = [outcome["target"] for outcome in outcomes if outcome["status"] == "failed"]
+    if not failed:
         db.execute(
             "UPDATE removal_requests SET redaction_run = ? WHERE request_id = ?",
-            [f"{mode}:{decided.isoformat()}", rid],
+            [f"erased:{when.isoformat()}", rid],
         )
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    files = redact_snapshots(
-        db, base, tombstone_keys=tombstone_keys, delete_keys=delete_keys, fact_keys=fact_keys,
-        rid=rid, since=start, until=end,
-    )
-    return {"request_id": rid, "mode": mode, "mmsis": prep["mmsis"], "imo": prep["imo"],
-            "vessel_versions": len(overlapping),
-            "snapshot_files_rewritten": files}
+    else:
+        logger.error("Removal %s incomplete: %d snapshot file(s) failed", rid, len(failed))
+    return {"request_id": rid, "mmsis": prep["mmsis"], "imo": prep["imo"], "attempt": attempt,
+            "complete": not failed, "deleted": deleted,
+            "snapshot_files_rewritten": sum(o["status"] == "done" for o in outcomes),
+            "snapshot_files_failed": failed}
+
+
+def pending_requests(db: duckdb.DuckDBPyConnection) -> list[dict]:
+    """Granted requests whose erasure did not complete (a snapshot file failed)."""
+    return [
+        {"request_id": rid, "mmsis": [int(m) for m in (resolved or "").split(",") if m],
+         "imo": imo, "since": start, "until": end}
+        for rid, resolved, imo, start, end in db.execute(
+            "SELECT request_id, resolved_mmsis, imo, period_start, period_end "
+            "FROM removal_requests WHERE decision LIKE 'granted%' AND redaction_run IS NULL "
+            "ORDER BY decided_at"
+        ).fetchall()
+    ]
+
+
+def complete_pending_removals(
+    db: duckdb.DuckDBPyConnection, base: str, now: datetime | None = None
+) -> list[dict]:
+    """Retry every incomplete request; already-erased rows are not touched again."""
+    return [apply_removal(db, base, prep, now) for prep in pending_requests(db)]
+
+
+def release_expired_blocks(db: duckdb.DuckDBPyConnection, now: datetime | None = None) -> int:
+    """Lift the ingestion block of MMSIs whose requested periods have all ended.
+
+    A plain block (an MMSI with no request in the register) is never lifted here.
+    """
+    moment = now or _now()
+    windows: dict[int, list] = {}
+    for resolved, own, imo, end in db.execute(
+        "SELECT resolved_mmsis, mmsi, imo, period_end FROM removal_requests "
+        "WHERE decision LIKE 'granted%'"
+    ).fetchall():
+        mmsis = {int(m) for m in (resolved or "").split(",") if m} | ({own} if own else set())
+        mmsis |= suppression._mmsis_of_imos(db, [imo] if imo else [])
+        for mmsi in mmsis:
+            windows.setdefault(mmsi, []).append(end)
+    expired = [mmsi for mmsi, ends in windows.items()
+               if all(end is not None and end <= moment for end in ends)]
+    if not expired:
+        return 0
+    return db.execute(
+        "DELETE FROM mmsi_blocklist WHERE mmsi IN (SELECT unnest(?))", [expired]
+    ).fetchone()[0]
 
 
 def prune_requester_data(
