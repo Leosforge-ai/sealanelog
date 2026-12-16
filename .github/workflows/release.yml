@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout cannot fetch this SHA-256 repository (it talks SHA-1), so fetch with git directly.
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Check the version files and the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          backend=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
+          frontend=$(sed -n 's/^  "version": "\(.*\)",/\1/p' frontend/package.json)
+          test "$backend" = "$version" || { echo "backend/pyproject.toml says $backend, tag says $version"; exit 1; }
+          test "$frontend" = "$version" || { echo "frontend/package.json says $frontend, tag says $version"; exit 1; }
+          awk -v v="$version" '$0 ~ "^## "v" " {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "SeaLaneLog ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

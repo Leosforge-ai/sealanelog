@@ -162,6 +162,10 @@ The full list with retrieval notes is in [docs/DATA_SOURCES.md](docs/DATA_SOURCE
 
 The licence covers the code only. Data and dependencies keep their own licences (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)); in particular OpenSanctions data (CC BY-NC) and the EOX Sentinel-2 basemap (CC BY-NC-SA) are noncommercial.
 
+## Versions
+
+Releases follow [docs/RELEASING.md](docs/RELEASING.md) (what raises a major, minor or patch version); changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Contributing and security
 
 Issues are welcome; pull requests may not be merged. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to write an issue, and [SECURITY.md](SECURITY.md) to report a security problem.

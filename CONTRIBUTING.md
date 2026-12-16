@@ -51,6 +51,7 @@ Leave out personal details, and do not paste secrets, tokens or private addresse
 - Run the checks from the repository root: `make test` (backend tests, lint, frontend typecheck, build and tests).
 - Do not change `CONTRACT_CARBON_AGENTS.md` or the database columns of existing tables; those are frozen (see `AGENTS.md`).
 - Add or update tests for behaviour you change.
+- Add a line under `Unreleased` in `CHANGELOG.md`.
 
 ## Commit messages
 
