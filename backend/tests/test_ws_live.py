@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,6 +58,8 @@ def test_websocket_snapshot_and_deltas(tmp_path):
                         "sog": None,
                         "cog": None,
                         "heading": None,
+                        "nav_status": None,
+                        "ts": now.isoformat(),
                         "category": "Cargo",
                         "name": "Test Ship",
                         "imo": None,
@@ -113,3 +115,25 @@ def test_viewport_and_delta_cap():
     assert frame["type"] == "snapshot"
     assert len(frame["upserts"]) == MAX_VESSELS
     assert frame["removed"] == []
+
+
+@pytest.mark.parametrize(
+    ("age", "update", "drawn"),
+    [
+        (timedelta(hours=23), {"sog_knots": 10.0}, True),
+        (timedelta(hours=25), {"sog_knots": 10.0}, False),  # sailing, then unheard: gone
+        (timedelta(hours=25), {"sog_knots": None}, False),
+        (timedelta(days=6), {"sog_knots": 0.2}, True),  # stopped vessels stay longer
+        (timedelta(days=6), {"sog_knots": 1.2, "nav_status": 1}, True),  # swinging at anchor
+        (timedelta(days=6), {"sog_knots": 3.0, "port_state": "BERTHED"}, True),
+        (timedelta(days=8), {"sog_knots": 0.0, "nav_status": 5}, False),
+    ],
+)
+def test_long_unheard_vessels_leave_the_map(age, update, drawn):
+    store = LiveStore(None)
+    point = VesselLatestState(
+        mmsi=MMSI, ts=datetime.now(UTC) - age, latitude=5, longitude=175, source="digitraffic"
+    )
+    store.latest[MMSI] = point.model_copy(update=update)
+    current = viewport(store, Subscription(action="subscribe", bbox=BBOX))
+    assert (MMSI in current) is drawn

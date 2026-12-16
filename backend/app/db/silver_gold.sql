@@ -83,3 +83,13 @@ CREATE TABLE IF NOT EXISTS silver_stay_state (
 -- Added in 0.2.0 to tables created before it.
 ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_anchor INTEGER;
 ALTER TABLE silver_stay_state ADD COLUMN IF NOT EXISTS nav_moored INTEGER;
+
+-- Which version of the stay rules (app.engines.drift.STAY_RULES) built Silver and the stays.
+-- A newer version rebuilds them once from rebuild_from; finished_at is set when that is done.
+CREATE TABLE IF NOT EXISTS silver_rules (
+    version             INTEGER PRIMARY KEY,
+    rebuild_from        TIMESTAMP,           -- NULL when there was nothing to rebuild
+    started_at          TIMESTAMP NOT NULL,
+    finished_at         TIMESTAMP,
+    summary             VARCHAR
+);

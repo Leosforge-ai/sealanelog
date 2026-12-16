@@ -15,8 +15,13 @@ least ``AGG_MIN_VESSELS`` distinct vessels.
 Each week the dimensions, facts and aggregates are written as a dated Parquet snapshot
 (``gold/snapshot=YYYY-MM-DD/``), which is also the Gold backup. Snapshots are immutable except for
 recorded removals: a removal rewrites the stored files and records the outcome of every file.
+
+One exception to "a published row never changes": when a release changes the stay rules
+(``STAY_RULES``), ``apply_stay_rules`` rebuilds the stays once and replaces ``fact_stay``. Earlier
+snapshots keep the old stays; the release notes name the change.
 """
 
+import json
 import logging
 from datetime import UTC, date, datetime, timedelta
 
@@ -27,6 +32,7 @@ from app.db import suppression
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.lake_flusher import _copy
 from app.db.writer import BatchWriter, prune_silver, table_exists
+from app.engines.drift import STAY_RULES
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -642,6 +648,146 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
     return outcomes
 
 
+# --- stay rule corrections ----------------------------------------------------------------------
+
+DRIFT_TABLES = ("silver_ais_positions", "gold_stationary_stays", "silver_checkpoints",
+                "silver_stay_state")  # fmt: skip
+REBUILD_LAKE = "stay_rebuild_lake"
+REBUILD_BRONZE = "stay_rebuild_bronze"
+BRONZE_COLUMNS = (
+    "mmsi, ts, latitude, longitude, sog_knots, cog_deg, heading_deg, nav_status, source"
+)
+# Lake hours this far past the oldest hot-buffer row are staged too, so a hot-buffer prune
+# during the rebuild cannot take rows away from it.
+HOT_MARGIN = timedelta(hours=6)
+
+
+def _lake_hour(dataset: str) -> datetime:
+    return datetime.strptime(dataset.removeprefix("ais_positions/"), "dt=%Y-%m-%d/hour=%H")
+
+
+def _stage_bronze(db: duckdb.DuckDBPyConnection, start: datetime) -> int:
+    """Bronze from ``start``: lake hours that left the hot buffer, plus the hot buffer.
+
+    Fails before anything changes if an hour that holds Silver rows is in neither.
+    """
+    hot_start = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
+    until = hot_start + HOT_MARGIN if hot_start else datetime.max
+    lake = {
+        _lake_hour(dataset): uri
+        for dataset, uri in db.execute(
+            "SELECT dataset, last_flush_uri FROM lake_watermarks"
+            " WHERE starts_with(dataset, 'ais_positions/dt=')"
+        ).fetchall()
+    }
+    lake = {hour: uri for hour, uri in lake.items() if start - timedelta(hours=1) <= hour < until}
+    needed = {
+        hour for (hour,) in db.execute(
+            "SELECT DISTINCT date_trunc('hour', ts) FROM silver_ais_positions WHERE ts < ?",
+            [hot_start or datetime.max],
+        ).fetchall()
+    }  # fmt: skip
+    if missing := sorted(needed - lake.keys()):
+        raise RuntimeError(f"Stay rebuild stopped: {len(missing)} hours of Bronze are in neither"
+                           f" the hot buffer nor the lake, from {missing[0]}")  # fmt: skip
+    if lake:
+        db.execute(
+            f"CREATE OR REPLACE TABLE {REBUILD_LAKE} AS SELECT {BRONZE_COLUMNS}"
+            " FROM read_parquet(?) WHERE ts >= ?",
+            [[lake[hour] for hour in sorted(lake)], start - timedelta(hours=1)],
+        )
+    else:
+        db.execute(f"CREATE OR REPLACE TABLE {REBUILD_LAKE} AS"
+                   f" SELECT {BRONZE_COLUMNS} FROM ais_positions WHERE FALSE")  # fmt: skip
+    db.execute(
+        f"CREATE OR REPLACE VIEW {REBUILD_BRONZE} AS"
+        f" SELECT {BRONZE_COLUMNS} FROM {REBUILD_LAKE}"
+        f" UNION ALL SELECT {BRONZE_COLUMNS} FROM ais_positions"
+    )
+    return len(lake)
+
+
+def apply_stay_rules(writer: BatchWriter, now: datetime | None = None) -> dict | None:
+    """Rebuild Silver, the stays and ``fact_stay`` once when ``STAY_RULES`` is newer than the
+    version that built them. Returns a summary when it rebuilt, otherwise None.
+
+    Silver is rebuilt from the first window it ever covered, reading hours that have left the
+    hot buffer back from the lake. ``fact_stay`` is then deleted and published again from the
+    rebuilt stays under the usual suppression rules, so removed vessels stay removed. An
+    interrupted rebuild starts again on the next run.
+    """
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+
+    def plan(db) -> datetime | None:
+        ensure_schema(db)
+        row = db.execute(
+            "SELECT rebuild_from, finished_at FROM silver_rules WHERE version = ?", [STAY_RULES]
+        ).fetchone()
+        if row:
+            return row[0] if row[1] is None else None
+        start = db.execute("SELECT min(window_start) FROM silver_checkpoints").fetchone()[0]
+        db.execute(
+            "INSERT INTO silver_rules VALUES (?, ?, ?, ?, ?)",
+            [STAY_RULES, start, now, None if start else now,
+             None if start else "nothing to rebuild"],
+        )  # fmt: skip
+        return start
+
+    start = writer.serialized(plan)
+    if start is None:
+        return None
+    end = now.replace(minute=0, second=0, microsecond=0)
+    stays_before = writer.serialized(lambda db: _count(db, "gold_stationary_stays"))
+    facts_before = writer.serialized(lambda db: _count(db, "fact_stay"))
+    lake_hours = writer.serialized(lambda db: _stage_bronze(db, start))
+    try:
+
+        def drop(db):
+            for table in DRIFT_TABLES:
+                db.execute(f"DROP TABLE IF EXISTS {table}")
+
+        writer.serialized(drop)
+        stats = DriftPipeline(writer, bronze=REBUILD_BRONZE).run(start, end)
+    finally:
+
+        def unstage(db):
+            db.execute(f"DROP VIEW IF EXISTS {REBUILD_BRONZE}")
+            db.execute(f"DROP TABLE IF EXISTS {REBUILD_LAKE}")
+
+        writer.serialized(unstage)
+
+    def republish(db):
+        db.begin()
+        try:
+            db.execute("DELETE FROM fact_stay")
+            ensure_stub_vessels(db)
+            publish_events(db, now)
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        return _count(db, "gold_stationary_stays"), _count(db, "fact_stay")
+
+    stays_after, facts_after = writer.serialized(republish)
+    summary = {
+        "rules": STAY_RULES, "rebuilt_from": start.isoformat(), "rebuilt_to": end.isoformat(),
+        "lake_hours": lake_hours, "bronze_rows": stats.bronze_rows,
+        "stays_before": stays_before, "stays_after": stays_after,
+        "fact_stay_before": facts_before, "fact_stay_after": facts_after,
+    }  # fmt: skip
+    writer.serialized(lambda db: db.execute(
+        "UPDATE silver_rules SET finished_at = ?, summary = ? WHERE version = ?",
+        [datetime.now(UTC).replace(tzinfo=None), json.dumps(summary), STAY_RULES],
+    ))  # fmt: skip
+    return summary
+
+
+def _count(db: duckdb.DuckDBPyConnection, table: str) -> int:
+    if not table_exists(db, table):
+        return 0
+    return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
 # --- the periodic job ---------------------------------------------------------------------------
 
 
@@ -650,6 +796,13 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
     prune Silver."""
 
     def silver_gold_job() -> None:
+        try:
+            # A failed correction is retried next run; the regular cleaning still runs, so
+            # Bronze never leaves the hot buffer unprocessed.
+            if corrected := apply_stay_rules(writer):
+                logger.info("Stay rules %s applied: %s", STAY_RULES, corrected)
+        except Exception:
+            logger.exception("Applying stay rules %s failed; retrying next run", STAY_RULES)
         try:
             try:
                 stats = DriftPipeline(writer).run()

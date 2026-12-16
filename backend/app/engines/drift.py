@@ -29,6 +29,10 @@ SOG_UNAVAILABLE_KN = 102.3
 # 31/32 tow, 33 dredging, 34 diving, 50 pilot, 51 SAR, 52 tug, 53 port tender,
 # 54 anti-pollution, 55 law enforcement, 58 medical transport.
 SERVICE_SHIP_TYPES = frozenset({31, 32, 33, 34, 50, 51, 52, 53, 54, 55, 58})
+# The version of the rules below. Raise it when a change alters stays already derived: the
+# Silver/Gold job then rebuilds Silver, the stays and fact_stay once (app.db.gold).
+# 1: 0.1.0. 2: 0.2.0, a stay ends when the vessel leaves its area; the status holds and names it.
+STAY_RULES = 2
 # AIS navigational status that declares the vessel stationary, and the stop it names.
 HELD_NAV_STATUS = {1: "anchorage", 5: "berth"}  # 1 at anchor, 5 moored
 

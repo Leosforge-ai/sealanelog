@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from app.api import ws_live
 from app.api.routes_voyages import _stitch
 from app.config import Settings
 from app.db.connection import read_rows
@@ -283,7 +284,12 @@ def point(hours, lon, *, lat=0, speed=14):
 @pytest.mark.parametrize(
     "archive_source", ["openwaters_commercial", "openwaters_personal", None, "no_column"]
 )
-def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(settings, archive_source):
+def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(
+    settings, archive_source, monkeypatch
+):
+    # The fixture track is historic; the live map would otherwise leave it off as unheard.
+    monkeypatch.setattr(ws_live, "HIDE_MOVING_AFTER", timedelta.max)
+    monkeypatch.setattr(ws_live, "HIDE_STATIONARY_AFTER", timedelta.max)
     safe = archive_source == "openwaters_commercial"
     writer = BatchWriter.open(settings)
     try:

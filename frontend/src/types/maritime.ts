@@ -28,6 +28,10 @@ export interface LiveVessel extends Coordinates, Partial<LiveEmissions> {
   sog: number | null
   cog: number | null
   heading: number | null
+  /** AIS navigational status of the last report (1 at anchor, 5 moored). */
+  nav_status?: number | null
+  /** Time of the last report, ISO 8601. */
+  ts?: string
   destination?: string | null
   sanctioned: boolean
 }

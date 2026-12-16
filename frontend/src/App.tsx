@@ -222,7 +222,7 @@ export default function App() {
     <main className="fixed inset-0 overflow-hidden">
         <MaritimeMap vessels={vessels} ports={showPorts ? ports : []}
           track={selectedVessel ? track : []} selectedMmsi={selectedMmsi}
-          basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors}
+          basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors} replay={replayActive}
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>

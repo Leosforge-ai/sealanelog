@@ -10,6 +10,7 @@ import { useColourMode } from '../hooks/useColourMode'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { categoryClass, shipClasses, type ColourMode } from '../utils/colourMode'
 import { categoryLabel, cssColor, hullPaths, mooredColor, shipColor } from '../utils/shipColors'
+import { isStale, lastSeenText, motion } from '../utils/lastSeen'
 import ClassGlyph from './ClassGlyph'
 
 // One mask icon per visual class plus the hollow ring used for moored vessels.
@@ -40,8 +41,10 @@ function markerAtlas() {
 const iconAtlas = markerAtlas()
 const alpha = (color: ArrayLike<number>, a: number): [number, number, number, number] => [color[0], color[1], color[2], a]
 const position = ({ longitude, latitude }: Coordinates): [number, number] => [longitude, latitude]
-const isMoored = (vessel: LiveVessel) => vessel.sog != null
-  ? vessel.sog <= 0.5 : vessel.port_state === 'BERTHED'
+const isMoored = (vessel: LiveVessel) => motion(vessel) !== 'underway'
+// Opacity of a vessel whose last report is over 3 hours old: its position is only the last known one.
+const STALE_ALPHA = 0.35
+const CLOCK_MS = 60_000
 const course = (vessel: LiveVessel) => vessel.heading != null && vessel.heading <= 360
   ? vessel.heading : vessel.cog ?? 0
 
@@ -84,6 +87,8 @@ interface Props {
   grid: boolean
   vectors: boolean
   target: Coordinates | null
+  /** Replay timestamps are historic, so wall-clock staleness does not apply. */
+  replay?: boolean
   onViewport: (bbox: Bbox) => void
   onVessel: (vessel: LiveVessel) => void
   onPort: (port: Port) => void
@@ -91,7 +96,7 @@ interface Props {
 }
 
 export default function MaritimeMap({
-  vessels, ports, track, selectedMmsi, basemap, seamarks, grid, vectors, target,
+  vessels, ports, track, selectedMmsi, basemap, seamarks, grid, vectors, target, replay = false,
   onViewport, onVessel, onPort, onMap,
 }: Props) {
   const t = useT()
@@ -105,6 +110,11 @@ export default function MaritimeMap({
   const { mode } = useColourMode()
   const [lod, setLod] = useState(0)
   const [hover, setHover] = useState<Hover | null>(null)
+  const [clock, setClock] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), CLOCK_MS)
+    return () => window.clearInterval(timer)
+  }, [])
   // Touch screens have no hover: a tap must not leave a tooltip stranded over the drawer.
   const canHover = useMediaQuery('(hover: hover)')
   const callbacks = useRef({ onViewport, onVessel, onPort, onMap })
@@ -203,6 +213,8 @@ export default function MaritimeMap({
   }, [target])
 
   const heavy = useMemo<Layer[]>(() => {
+    const stale = (vessel: LiveVessel) => !replay && isStale(vessel.ts, clock)
+    const fade = (vessel: LiveVessel, a: number) => stale(vessel) ? Math.round(a * STALE_ALPHA) : a
     const pick = (info: { object?: LiveVessel | Port | null; x: number; y: number }) =>
       setHover(!canHover ? null : info.object ? { x: info.x, y: info.y, vessel: 'mmsi' in info.object ? info.object : undefined,
         port: 'mmsi' in info.object ? undefined : info.object } : null)
@@ -226,7 +238,8 @@ export default function MaritimeMap({
     if (lod >= 2 && vectors) {
       layers.push(new LineLayer<Vector>({
         id: 'vessel-vectors',
-        data: vessels.filter((vessel) => !isMoored(vessel) && (vessel.sog ?? 0) > 0.5).map(courseVector(mode)),
+        data: vessels.filter((vessel) => !isMoored(vessel) && !stale(vessel) && (vessel.sog ?? 0) > 0.5)
+          .map(courseVector(mode)),
         getSourcePosition: (vector) => vector.from,
         getTargetPosition: (vector) => vector.to,
         getColor: (vector) => alpha(vector.color, mode === 'contrast' ? 230 : 150),
@@ -242,10 +255,10 @@ export default function MaritimeMap({
         getRadius: mode === 'contrast' ? 3.4 : 2.6,
         radiusUnits: 'pixels',
         radiusMinPixels: 2,
-        getFillColor: (vessel) => shipColor(vessel.category, mode),
-        updateTriggers: { getFillColor: [mode] },
+        getFillColor: (vessel) => alpha(shipColor(vessel.category, mode), fade(vessel, 255)),
+        updateTriggers: { getFillColor: [mode, clock, replay], getLineColor: [clock, replay] },
         stroked: true,
-        getLineColor: [3, 9, 20, 200],
+        getLineColor: (vessel) => [3, 9, 20, fade(vessel, 200)],
         getLineWidth: 0.7,
         lineWidthUnits: 'pixels',
         pickable: true,
@@ -264,9 +277,10 @@ export default function MaritimeMap({
         getPosition: position,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
-        getColor: [2, 8, 20, mode === 'contrast' ? 255 : 190],
+        getColor: (vessel) => [2, 8, 20, fade(vessel, mode === 'contrast' ? 255 : 190)],
         getSize: size + (mode === 'contrast' ? 6 : 4),
         sizeUnits: 'pixels',
+        updateTriggers: { getColor: [mode, clock, replay] },
       }))
       layers.push(new IconLayer<LiveVessel>({
         id: 'vessel-icons',
@@ -276,17 +290,18 @@ export default function MaritimeMap({
         getPosition: position,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
-        getColor: (vessel) => isMoored(vessel) ? alpha(mooredColor(mode), 230) : alpha(shipColor(vessel.category, mode), 255),
+        getColor: (vessel) => isMoored(vessel)
+          ? alpha(mooredColor(mode), fade(vessel, 230)) : alpha(shipColor(vessel.category, mode), fade(vessel, 255)),
         getSize: size,
         sizeUnits: 'pixels',
-        updateTriggers: { getColor: [mode] },
+        updateTriggers: { getColor: [mode, clock, replay] },
         pickable: true,
         onHover: pick,
         onClick: ({ object }) => object && callbacks.current.onVessel(object),
       }))
     }
     return layers
-  }, [vessels, ports, lod, vectors, mode, canHover])
+  }, [vessels, ports, lod, vectors, mode, canHover, clock, replay])
 
   const hoverMmsi = hover?.vessel?.mmsi
   const rings = useMemo(() => vessels.filter((vessel) =>
@@ -387,6 +402,9 @@ export default function MaritimeMap({
                 {t('SOG')} {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · {t('COG')} {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
               </p>
               <p className="truncate text-slate-300">{t('Dest.')} {vessel.destination || '—'}</p>
+              {!replay && isStale(vessel.ts, clock) && (
+                <p className="text-amber-200">{lastSeenText(vessel.ts, clock, t)} · {t('last known position')}</p>
+              )}
             </>
           ) : (
             <>

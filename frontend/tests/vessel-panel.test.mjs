@@ -7,7 +7,7 @@ async function load(path) {
   const { code } = await transform(await readFile(new URL(path, import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' })
   return import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 }
-const { lastSeenText, vesselStatus, STALE_AFTER_MS } = await load('../src/utils/lastSeen.ts')
+const { lastSeenText, motion, isStale, vesselStatus, STALE_AFTER_MS } = await load('../src/utils/lastSeen.ts')
 const { portCallRows, durationText } = await load('../src/utils/portCalls.ts')
 
 const now = Date.parse('2026-12-14T12:00:00Z')
@@ -24,14 +24,26 @@ test('last seen reads in minutes, hours and days', () => {
   assert.equal(lastSeenText(new Date(now + 5 * 60_000).toISOString(), now), 'Last seen just now')
 })
 
-test('a vessel is only labelled Underway or Berthed while its last report is recent', () => {
-  assert.equal(vesselStatus(ago(10 * 60_000), false, now, false), 'underway')
-  assert.equal(vesselStatus(ago(10 * 60_000), true, now, false), 'berthed')
-  assert.equal(vesselStatus(ago(STALE_AFTER_MS - 1000), false, now, false), 'underway')
-  assert.equal(vesselStatus(ago(STALE_AFTER_MS + 1000), false, now, false), 'stale')
-  assert.equal(vesselStatus(ago(21 * H), true, now, false), 'stale')
-  assert.equal(vesselStatus(undefined, true, now, false), 'berthed')
-  assert.equal(vesselStatus(undefined, true, now, true), 'pending')
+test('a vessel is only labelled by its motion while its last report is recent', () => {
+  assert.equal(vesselStatus(ago(10 * 60_000), 'underway', now, false), 'underway')
+  assert.equal(vesselStatus(ago(10 * 60_000), 'anchored', now, false), 'anchored')
+  assert.equal(vesselStatus(ago(STALE_AFTER_MS - 1000), 'underway', now, false), 'underway')
+  assert.equal(vesselStatus(ago(STALE_AFTER_MS + 1000), 'underway', now, false), 'stale')
+  assert.equal(vesselStatus(ago(21 * H), 'berthed', now, false), 'stale')
+  assert.equal(vesselStatus(undefined, 'berthed', now, false), 'berthed')
+  assert.equal(vesselStatus(undefined, 'berthed', now, true), 'pending')
+  assert.equal(isStale(ago(STALE_AFTER_MS + 1000), now), true)
+  assert.equal(isStale(undefined, now), false)
+})
+
+test('the reported status names the stop, and speed overrules a status left unchanged', () => {
+  assert.equal(motion({ sog: 1.4, nav_status: 1 }), 'anchored')  // swinging round its anchor
+  assert.equal(motion({ sog: 0.1, nav_status: 5 }), 'berthed')
+  assert.equal(motion({ sog: 0.2, nav_status: 0, port_state: 'BERTHED' }), 'berthed')
+  assert.equal(motion({ sog: 0.2, nav_status: 0, port_state: 'UNDERWAY' }), 'stopped')
+  assert.equal(motion({ sog: null, nav_status: null }), 'underway')
+  assert.equal(motion({ sog: 11, nav_status: 5 }), 'underway')  // status left on moored
+  assert.equal(motion({ sog: 1.2, nav_status: 0 }), 'underway')
 })
 
 test('port call rows are newest first with name, country and duration', () => {
