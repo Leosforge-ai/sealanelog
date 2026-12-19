@@ -399,6 +399,7 @@ Maintain per-MMSI state in memory, hydrated from `vessel_latest_state`.
   -> Compact array including `mmsi, imo, name, lat, lon, sog, cog, heading, category, glec_vessel_class, flag_iso2, sanctioned, port_state, live_ttw_kg_co2_hr, emissions_basis`.
 - `GET /api/vessels/{mmsi}` -> Full vessel profile + latest position + 24h track + last 20 port calls + anomalies + **2-layer emissions object** (`live_estimate` + `verified_mrv` history).
 - `GET /api/vessels/{mmsi}/track?hours=24` -> Ordered array of `[lon, lat, ts, sog]` (seamlessly queries hot buffer + Parquet lake when `hours > HOT_BUFFER_RETENTION_HOURS`).
+- `GET /api/vessels/{mmsi}/history?hours=168` or `?from=<ISO 8601>&to=<ISO 8601>` -> The vessel panel's track window beyond the 24 h default, at most the last 30 days (422 otherwise; `hours` and `from`/`to` are exclusive; no parameters means 24 h). Reads the hot buffer + lake, thins to one fix per 30 s, cleans like `cleaned_track`, and returns `{mmsi, from, to, positions, first_ts, last_ts, distance_km, cleaned_track}`; `distance_km` is measured on the full cleaned track, `cleaned_track` is simplified to at most 2,000 `[lon, lat, ts, sog]` points.
 - `GET /api/ports?bbox=...&search=...&limit=500` -> Port list with active berthed vessel counts.
 - `GET /api/ports/{port_id}/calls?limit=50` -> Recent and active port calls.
 - `GET /api/anomalies?severity=HIGH&limit=100` -> Recent detected anomalies.

@@ -54,11 +54,12 @@ button { touch-action: manipulation; }
 .vessel-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 10px; }
 .vessel-tags span { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 10px; padding: 2px 8px; font-size: 12px; }
 .vessel-tags .sanctioned { font-weight: 600; }
-.drawer-tabs { display: flex; gap: 2px; margin: 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: rgb(255 255 255 / 0.05); }
-.drawer-tabs button { flex: 1; white-space: nowrap; font-size: 13px; min-height: 32px; padding: 4px; border-radius: 10px; color: var(--muted); }
-@media (pointer: coarse), (max-width: 767px) { .drawer-tabs button { min-height: 44px; } }
-.drawer-tabs button:hover { color: #fff; }
-.drawer-tabs button[aria-selected=true] { color: var(--accent); background: rgb(103 232 249 / 0.16); }
+.drawer-tabs, .window-picker { display: flex; gap: 2px; margin: 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: rgb(255 255 255 / 0.05); }
+.window-picker { margin: 0; }
+.drawer-tabs button, .window-picker button { flex: 1; white-space: nowrap; font-size: 13px; min-height: 32px; padding: 4px; border-radius: 10px; color: var(--muted); }
+@media (pointer: coarse), (max-width: 767px) { .drawer-tabs button, .window-picker button { min-height: 44px; } }
+.drawer-tabs button:hover, .window-picker button:hover { color: #fff; }
+.drawer-tabs button[aria-selected=true], .window-picker button[aria-pressed=true] { color: var(--accent); background: rgb(103 232 249 / 0.16); }
 .inspector-body { padding: 14px 16px 16px; }
 .inspector-body span + dl { margin-top: 10px; }
 .inspector-body dl + dl { margin-top: 14px; }

@@ -35,7 +35,8 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
     options.headers.has('upgrade') ? upgraded : new Response(null, { status: 204 }))
 
   for (const path of ['/api/health', '/api/vessels', '/api/vessels/123',
-    '/api/vessels/123/track?hours=24', '/api/ports', '/api/ports/1/calls',
+    '/api/vessels/123/track?hours=24', '/api/vessels/123/history?hours=168',
+    '/api/vessels/123/history?from=2026-12-01T00%3A00%3A00Z&to=2026-12-02T00%3A00%3A00Z', '/api/ports', '/api/ports/1/calls',
     '/api/anomalies', '/api/voyages']) {
     assert.equal((await worker.fetch(request(path), env)).status, 204)
     assert.equal(String(upstream.mock.calls.at(-1).arguments[0]), env.API_ORIGIN + path)
@@ -49,7 +50,7 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
     assert.equal(response.status, 403)
     assert.deepEqual(await response.json(), { error: 'Forbidden' })
   }
-  assert.equal(upstream.mock.callCount(), 8)
+  assert.equal(upstream.mock.callCount(), 10)
   const context = request('/api/voyages/context')
   assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: true })).status, 403)
   assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 204)

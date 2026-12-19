@@ -21,6 +21,7 @@ import { PRODUCT_NAME } from './brand'
 import { useT } from './i18n'
 import { dockIsCollapsed } from './utils/routes'
 import { createVisibilityGate } from './utils/tabActivity'
+import { DEFAULT_WINDOW, historyQuery, type HistoryTrack, type TrackWindow } from './utils/trackWindow'
 import {
   validCoordinates, type Bbox, type Coordinates, type LiveVessel, type Port, type TrackPoint, type VesselDetail,
 } from './types/maritime'
@@ -59,6 +60,13 @@ export default function App() {
     data: VesselDetail | null
     status: string
   }>()
+  const [windowChoice, setWindowChoice] = useState<{ mmsi: number, window: TrackWindow }>()
+  const [historyRequest, setHistoryRequest] = useState<{
+    mmsi: number
+    query: string
+    data: HistoryTrack | null
+    status: string
+  }>()
   const { vessels: liveVessels, status, retryLive } = useLiveVessels(bbox, categories)
   const [replayVessels, setReplayVessels] = useState<LiveVessel[] | null>(null)
   const replayActive = replayVessels !== null
@@ -76,8 +84,14 @@ export default function App() {
   const detail = request?.data ?? null
   const detailStatus = request?.status ?? 'Loading vessel details…'
   const track = useMemo(() => validTrack(detail?.track), [detail])
+  // Each vessel opens on the 24 h track; longer windows come from history (not during replay).
+  const trackWindow = !replayActive && windowChoice && windowChoice.mmsi === selectedMmsi ? windowChoice.window : DEFAULT_WINDOW
+  const historyParams = historyQuery(trackWindow)
+  const history = historyParams && historyRequest && historyRequest.mmsi === selectedMmsi && historyRequest.query === historyParams
+    ? historyRequest : undefined
   // The map and the distance use the cleaned track: a ship swinging at anchor draws no path.
-  const path = useMemo(() => detail?.cleaned_track ? validTrack(detail.cleaned_track) : track, [detail, track])
+  const path = useMemo(() => historyParams ? validTrack(history?.data?.cleaned_track)
+    : detail?.cleaned_track ? validTrack(detail.cleaned_track) : track, [historyParams, history, detail, track])
 
   const select = useCallback((hit: LiveVessel | Port) => {
     setSelection(hit)
@@ -165,6 +179,50 @@ export default function App() {
     }
   }, [selectedMmsi, replayActive])
 
+  useEffect(() => {
+    if (!selectedMmsi || !historyParams) return
+    const mmsi = selectedMmsi
+    const query = historyParams
+    const controller = new AbortController()
+    async function loadHistory() {
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])
+        const response = await fetch(`${API_BASE_URL}/api/vessels/${mmsi}/history?${query}`, { signal })
+        if (!response.ok) throw new Error(String(response.status))
+        const result: HistoryTrack = await response.json()
+        if (result.mmsi !== mmsi || !Array.isArray(result.cleaned_track) || typeof result.positions !== 'number') {
+          throw new Error('Expected a vessel track')
+        }
+        if (!controller.signal.aborted) setHistoryRequest({ mmsi, query, data: result, status: '' })
+      } catch {
+        if (!controller.signal.aborted) setHistoryRequest({ mmsi, query, data: null, status: 'Track unavailable.' })
+      }
+    }
+    // A preset ends now and is refreshed every minute; a custom range is fixed.
+    const live = query.startsWith('hours=')
+    let timer: number | undefined
+    let requested = false
+    const start = () => {
+      if (requested && !live) return
+      requested = true
+      void loadHistory()
+      if (live) timer = window.setInterval(loadHistory, 60_000)
+    }
+    const stop = () => {
+      window.clearInterval(timer)
+      timer = undefined
+    }
+    const gate = createVisibilityGate(document, {
+      onHidden: stop, onLongHidden: () => {}, onVisible: start,
+    })
+    if (!gate.isHidden()) start()
+    return () => {
+      gate.dispose()
+      stop()
+      controller.abort()
+    }
+  }, [selectedMmsi, historyParams])
+
   const snapshot = !replayActive && status === 'Snapshot Mode (R2)'
   const live = !replayActive && status === 'Live'
   const attribution = [...basemaps[basemap].attribution, ...(seamarks ? [seamarkAttribution] : [])]
@@ -222,7 +280,11 @@ export default function App() {
 
   const vesselDrawer = selectedVessel && (
     <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile} replay={replayActive}
-      detail={detail} detailStatus={detailStatus} track={track} path={path} onClose={() => setSelection(null)} />
+      detail={detail} detailStatus={detailStatus} track={track} path={path} trackWindow={trackWindow}
+      onTrackWindow={(window) => setWindowChoice({ mmsi: selectedVessel.mmsi, window })}
+      trackSummary={historyParams ? history?.data ?? null : null}
+      trackStatus={historyParams ? history?.status || (history ? '' : 'Loading track…') : ''}
+      onClose={() => setSelection(null)} />
   )
 
   return (

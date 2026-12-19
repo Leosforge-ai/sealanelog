@@ -4,6 +4,13 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+### Added
+- A track window in the vessel panel: **24h** (default), **7d**, **30d** or **Custom** (a start and an end within the last 30 days). The track on the map, the AIS positions, the observed distance and the first and latest position follow the chosen window, and "Track window" names it. Each vessel opens on 24h; replay keeps its 24-hour track.
+- `GET /api/vessels/{mmsi}/history?hours=N` or `?from=…&to=…` (at most the last 30 days): the track read from the hot buffer and the lake, thinned to one fix per 30 s and cleaned like `cleaned_track` (jumps dropped, stays at their centre). It returns the position count, first and last time, the distance measured on the full cleaned track, and the cleaned track simplified to at most 2,000 points. Only the `/api/vessels/{mmsi}/...` paths the public proxy already allowed are used.
+
+### Unchanged
+- The 24-hour panel track still comes from the live store through `/api/vessels/{mmsi}`; the in-memory track window stays at 24 hours. `/api/vessels/{mmsi}/track` is unchanged.
+
 ## 0.4.0 (2026-12-16)
 
 ### Added
