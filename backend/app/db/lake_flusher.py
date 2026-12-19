@@ -361,6 +361,46 @@ class LakeFlusher:
 
         return self.writer.serialized(read)
 
+    def history(
+        self, mmsi: int, start: datetime, end: datetime, *, include_lake: bool
+    ) -> list[tuple]:
+        """(ts, lat, lon, sog, nav) in [start, end) from the hot buffer and, when asked, the lake
+        partitions overlapping the window, in time order."""
+        start = as_utc(start).replace(tzinfo=None)
+        end = as_utc(end).replace(tzinfo=None)
+        columns = "ts, latitude, longitude, sog_knots, nav_status"
+
+        def read(db):
+            query = f"SELECT {columns} FROM ais_positions WHERE mmsi = ? AND ts >= ? AND ts < ?"
+            params: list = [mmsi, start, end]
+            if include_lake:
+                # A partition's watermark is the end of its hour.
+                files = db.execute(
+                    """
+                    SELECT last_flush_uri FROM lake_watermarks
+                    WHERE starts_with(dataset, 'ais_positions/dt=')
+                      AND starts_with(last_flush_uri, ?)
+                      AND last_flushed_ts > ? AND last_flushed_ts - INTERVAL 1 HOUR < ?
+                    """,
+                    [f"{self.base}/ais/", start, end],
+                ).fetchall()
+                if files:
+                    query += f"""
+                        UNION SELECT {columns} FROM read_parquet(?, hive_partitioning = true)
+                        WHERE dt BETWEEN ? AND ? AND mmsi = ? AND ts >= ? AND ts < ?
+                    """
+                    params.extend(
+                        [[uri for (uri,) in files], start.date(), end.date(), mmsi, start, end]
+                    )
+            rows = db.execute(
+                f"SELECT DISTINCT * FROM ({query}) "
+                "ORDER BY ts, longitude, latitude, sog_knots, nav_status",
+                params,
+            ).fetchall()
+            return [(as_utc(ts), lat, lon, sog, nav) for ts, lat, lon, sog, nav in rows]
+
+        return self.writer.serialized(read)
+
 
 async def run_periodic(operation, stop: asyncio.Event, interval_min: float) -> None:
     while not stop.is_set():

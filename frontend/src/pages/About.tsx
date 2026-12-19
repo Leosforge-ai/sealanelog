@@ -196,7 +196,7 @@ function AboutEn() {
       <h2 id="updates">Update frequency</h2>
       <ul>
         <li>The map receives changes about once per second. How often a ship&rsquo;s own position changes depends on its AIS reports: every few seconds when moving, minutes apart when at berth or anchor, and not at all outside receiver range.</li>
-        <li>An open vessel panel refreshes every 30 seconds. The port list reloads when you move the map.</li>
+        <li>An open vessel panel refreshes every 30 seconds. Its track shows the last 24 hours unless you choose 7 days, 30 days or your own range within the last 30 days; a 7- or 30-day track reloads every minute. The port list reloads when you move the map.</li>
         <li>Reference data (ports) and the EU MRV report are loaded by the operator when new editions appear.</li>
         <li>If the live service is down, the map may show an older snapshot and says so (&ldquo;Snapshot Mode&rdquo;).</li>
       </ul>
@@ -315,7 +315,7 @@ function AboutDe() {
       <h2 id="updates">Aktualisierung</h2>
       <ul>
         <li>Die Karte erhält etwa einmal pro Sekunde Änderungen. Wie oft sich die Position eines Schiffs ändert, hängt von seinen AIS-Meldungen ab: alle paar Sekunden in Fahrt, im Abstand von Minuten am Liegeplatz oder vor Anker, und gar nicht außerhalb der Empfangsreichweite.</li>
-        <li>Ein geöffnetes Schiffsfenster aktualisiert sich alle 30 Sekunden. Die Hafenliste wird neu geladen, wenn Sie die Karte verschieben.</li>
+        <li>Ein geöffnetes Schiffsfenster aktualisiert sich alle 30 Sekunden. Sein Track zeigt die letzten 24 Stunden, sofern Sie nicht 7 Tage, 30 Tage oder einen eigenen Zeitraum innerhalb der letzten 30 Tage wählen; ein Track über 7 oder 30 Tage wird jede Minute neu geladen. Die Hafenliste wird neu geladen, wenn Sie die Karte verschieben.</li>
         <li>Referenzdaten (Häfen) und der EU-MRV-Bericht werden vom Betreiber geladen, wenn neue Ausgaben erscheinen.</li>
         <li>Ist der Live-Dienst gestört, zeigt die Karte unter Umständen einen älteren Stand und weist darauf hin (&bdquo;Snapshot Mode&ldquo;).</li>
       </ul>

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.db.connection import read_rows
 from app.db.legs import vessel_legs
+from app.engines.track_window import WindowError, resolve_window, windowed_track
 from app.schemas import (
     Latitude,
     Longitude,
@@ -220,6 +221,51 @@ async def vessel_track(
     recent.update((lon, lat, as_utc(ts), sog) for lon, lat, ts, sog in persisted)
     ordered = sorted(recent, key=lambda row: (row[2], row[0], row[1], row[3] or 0))
     return [[lon, lat, ts.isoformat().replace("+00:00", "Z"), sog] for lon, lat, ts, sog in ordered]
+
+
+def _iso(ts: datetime | None) -> str | None:
+    return ts.isoformat().replace("+00:00", "Z") if ts else None
+
+
+@router.get("/{mmsi}/history")
+async def vessel_history(
+    request: Request,
+    mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)],
+    hours: Annotated[float | None, Query(gt=0, le=720)] = None,
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+) -> dict:
+    """The track over the last ``hours`` or from ``from`` to ``to`` (ISO 8601), at most the
+    last 30 days, cleaned like ``cleaned_track`` and simplified for drawing; see
+    ``app.engines.track_window``. The 24 h panel default stays on ``/api/vessels/{mmsi}``."""
+    state = request.app.state
+    store = state.store
+    if mmsi in store.privacy.blocked:
+        raise HTTPException(404, "Vessel not found")
+    try:
+        start, end = resolve_window(datetime.now(UTC), hours=hours, start=start, end=end)
+    except WindowError as error:
+        raise HTTPException(422, str(error)) from None
+    retained = datetime.now(UTC) - timedelta(hours=state.settings.hot_buffer_retention_hours)
+    rows = await to_thread(state.lake.history, mmsi, start, end, include_lake=start < retained)
+    vessel = store.vessels.get(mmsi)
+    summary = await to_thread(
+        windowed_track, rows, store.drift_config,
+        vessel.length_m if vessel else None, vessel.ais_ship_type if vessel else None,
+    )  # fmt: skip
+    return {
+        "mmsi": mmsi,
+        "from": _iso(start),
+        "to": _iso(end),
+        "positions": summary["positions"],
+        "first_ts": _iso(summary["first_ts"]),
+        "last_ts": _iso(summary["last_ts"]),
+        "distance_km": summary["distance_km"],
+        "cleaned_track": [
+            [round(lon, 6), round(lat, 6), _iso(ts), None if sog is None else round(sog, 1)]
+            for ts, lat, lon, sog in summary["cleaned_track"]
+        ],
+    }
 
 
 @router.get("/{mmsi}/legs")
