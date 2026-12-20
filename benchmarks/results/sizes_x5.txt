@@ -1,0 +1,2 @@
+3.5G	SCRATCH/x5/daily_rg122880
+4.1G	SCRATCH/x5/hourly
