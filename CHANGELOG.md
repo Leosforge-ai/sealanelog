@@ -5,6 +5,8 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 ## Unreleased
 
 ### Added
+- Daily compaction of Bronze AIS in the lake: each completed UTC day becomes one `ais/dt=…/day.parquet`, sorted by MMSI then time, in 122,880-row groups, once its positions have left the hot buffer. The rows are unchanged; the daily file is verified against the hourly files before it replaces them, and every reader sees each day once, from the daily file or from its hourly files. Track and history reads over 7 and 30 days read 7 or 30 files instead of 168 or 720. Retention and the blocklist purge cover daily files. Days already in the lake were compacted at deployment.
+- `DUCKDB_THREADS` (default 4, was a fixed 2) and `DUCKDB_MEMORY_LIMIT` (default 3GB, was unset, so up to 80% of RAM) for every DuckDB the app and its tools open; the compaction has its own `LAKE_COMPACTION_*` settings.
 - A track window in the vessel panel: **24h** (default), **7d**, **30d** or **Custom** (a start and an end within the last 30 days). The track on the map, the AIS positions, the observed distance and the first and latest position follow the chosen window, and "Track window" names it. Each vessel opens on 24h; replay keeps its 24-hour track.
 - `GET /api/vessels/{mmsi}/history?hours=N` or `?from=…&to=…` (at most the last 30 days): the track read from the hot buffer and the lake, thinned to one fix per 30 s and cleaned like `cleaned_track` (jumps dropped, stays at their centre). It returns the position count, first and last time, the distance measured on the full cleaned track, and the cleaned track simplified to at most 2,000 points. Only the `/api/vessels/{mmsi}/...` paths the public proxy already allowed are used.
 

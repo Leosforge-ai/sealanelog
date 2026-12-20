@@ -28,6 +28,7 @@ from pathlib import Path
 import duckdb
 
 from app.db.bulk import bulk_temp_table
+from app.db.connection import duckdb_config
 from app.engines.recognition import ais_category, flag_iso2, infer_glec_vessel_class
 from app.ingestion.historical_backfill import (
     DMA_STATIC_SQL,
@@ -52,7 +53,7 @@ Count = tuple[int, str, str, int, date]  # mmsi, field, value, rows, first day
 def harvest_dma_zip(zip_path: Path, tmp_dir: Path, day: date,
                     chunk_lines: int = 1_000_000) -> list[Count]:
     """Static value counts of one DMA day file."""
-    scratch = duckdb.connect()
+    scratch = duckdb.connect(config=duckdb_config())
     try:
         scratch.execute(
             "CREATE TABLE day_static (mmsi BIGINT, field VARCHAR, value VARCHAR, n BIGINT)"
@@ -182,7 +183,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="count only, write nothing")
     args = parser.parse_args()
     args.work_dir.mkdir(parents=True, exist_ok=True)
-    with duckdb.connect(str(args.database), read_only=True) as db:
+    with duckdb.connect(str(args.database), read_only=True, config=duckdb_config()) as db:
         days = backfilled_days(db, "dma_ais", args.from_day, args.to_day)
         known = {row[0] for row in db.execute("SELECT mmsi FROM vessels").fetchall()}
     counts: list[Count] = []

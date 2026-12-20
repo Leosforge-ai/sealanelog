@@ -16,3 +16,13 @@ scratch copies, never on the production DuckDB file, R2 bucket or `lake_watermar
 
 Run each command from `backend/` with `PYTHONPATH=.:../benchmarks` and delete the scratch folder
 afterwards.
+
+## What was adopted (2026-12-20)
+
+- DuckDB threads 4 (was 2) and an explicit memory limit, 3GB by default (`DUCKDB_THREADS`,
+  `DUCKDB_MEMORY_LIMIT`).
+- Daily compaction of Bronze in DuckDB, not Polars: one `day.parquet` per completed UTC day,
+  sorted by mmsi and ts, ZSTD, 122,880-row groups. It runs in the API in its own niced in-memory
+  DuckDB instance (2 threads, 1536MB). The benchmark measured 2.1 GB peak at 5x with a 2 GB limit;
+  the lower limit spills a little more.
+- Polars stays in `app/db/bulk.py`, for loading acquired rows into DuckDB.

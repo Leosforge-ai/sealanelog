@@ -18,16 +18,15 @@ is labelled:
 """
 
 import json
-import re
 from datetime import UTC, datetime, timedelta
 
 import duckdb
 
+from app.db.bronze import lake_hours
 from app.db.connection import read_rows
 
 SHIFT_FALLBACK_NM = 0.5
 HARBOUR_SIZE_RANK = {"L": 4, "M": 3, "S": 2, "V": 1}
-LAKE_HOUR = re.compile(r"^ais_positions/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})$")
 EARTH_RADIUS_M = 6_371_008.8
 
 
@@ -80,13 +79,7 @@ def classify_pending(db: duckdb.DuckDBPyConnection) -> dict[str, int]:
     in_hot = [v for v, dep, arr in pending if hot_start and dep >= hot_start and arr <= hot_end]
     hot = _classify(db, "SELECT mmsi, ts, latitude, longitude FROM ais_positions", in_hot)
 
-    lake = {}
-    for dataset, uri in db.execute(
-        "SELECT dataset, last_flush_uri FROM lake_watermarks"
-        " WHERE starts_with(dataset, 'ais_positions/dt=')"
-    ).fetchall():
-        if match := LAKE_HOUR.match(dataset):
-            lake[datetime.fromisoformat(f"{match[1]}T{match[2]}:00")] = uri
+    lake = lake_hours(db)
     wanted, files = [], set()
     for voyage_id, dep, arr in pending:
         if hot_start and dep >= hot_start:

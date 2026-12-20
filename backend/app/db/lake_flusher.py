@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-import re
+import threading
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -10,6 +10,18 @@ import duckdb
 import httpx
 
 from app.config import Settings
+from app.db.bronze import (
+    DAY,
+    DAY_DATASET,
+    DAY_KEY,
+    HOUR_DATASET,
+    HOUR_KEY,
+    RETIRED_DATASET,
+    day_dataset,
+    day_uri,
+    lake_files,
+)
+from app.db.connection import connect_compaction
 from app.db.r2 import R2Client
 from app.db.writer import POSITION_COLUMNS, BatchWriter
 from app.engines.voyages import ARCHIVED_AIS, MRV_PARQUET_COLUMNS, VOYAGE_PARQUET_COLUMNS
@@ -17,7 +29,13 @@ from app.schemas import as_utc
 
 logger = logging.getLogger(__name__)
 HOUR = timedelta(hours=1)
-PARTITION = re.compile(r"ais/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})\.parquet$")
+# Daily Bronze files: 122,880-row groups over rows sorted by MMSI make an MMSI filter skip most
+# of a day (benchmarks/README.md). Retired hourly files outlive the watermark swap by this much.
+ROW_GROUP_SIZE = 122_880
+RETIRE_GRACE = timedelta(hours=1)
+RAW_FILES = "read_parquet(?, hive_partitioning = false, union_by_name = true)"
+# Compaction, retention and the blocklist purge rewrite or delete lake files one at a time.
+REFILE = threading.Lock()
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
 MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"
 VOYAGE_EXPRESSIONS = {
@@ -53,8 +71,13 @@ def _path_literal(path: str) -> str:
     return "'" + path.replace("'", "''") + "'"
 
 
-def _copy(db, uri: str, query: str, params: list, *, snapshot: bool = False) -> int:
+def _copy(
+    db, uri: str, query: str, params: list, *, snapshot: bool = False,
+    row_group_size: int | None = None,
+) -> int:
     options = "FORMAT JSON" if snapshot else "FORMAT PARQUET, COMPRESSION ZSTD"
+    if row_group_size:
+        options += f", ROW_GROUP_SIZE {int(row_group_size)}"
     if uri.startswith("r2://"):
         # An incomplete multipart upload cannot replace the existing R2 object.
         return db.execute(
@@ -100,6 +123,31 @@ def _watermark(db, dataset: str, timestamp: datetime, uri: str, count: int) -> N
     )
 
 
+def _fingerprint(db, files: list[str]) -> tuple:
+    """(columns, rows, sum of row hashes, first ts, last ts) of these Parquet files."""
+    columns = [
+        name for name, *_ in db.execute(f"DESCRIBE SELECT * FROM {RAW_FILES}", [files]).fetchall()
+    ]
+    fields = ", ".join(f'"{name}"' for name in columns)
+    rows, digest, first, last = db.execute(
+        f"SELECT count(*), sum(hash({fields})::HUGEINT), min(ts), max(ts) FROM {RAW_FILES}",
+        [files],
+    ).fetchone()
+    return tuple(sorted(columns)), rows, digest, first, last
+
+
+def available_gb() -> float:
+    """MemAvailable in GB, or infinity where /proc/meminfo is missing."""
+    try:
+        with open("/proc/meminfo") as meminfo:
+            for line in meminfo:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024 / 1024
+    except OSError:
+        pass
+    return float("inf")
+
+
 class LakeFlusher:
     def __init__(self, writer: BatchWriter, settings: Settings):
         self.writer = writer
@@ -107,9 +155,11 @@ class LakeFlusher:
         self.base = settings.lake_base_uri
         self.retention = timedelta(hours=settings.hot_buffer_retention_hours)
         self.lake_retention = timedelta(days=settings.lake_retention_days)
+        self.closing = threading.Event()  # set at shutdown; compaction stops between days
 
     def partitions(self) -> list[tuple[str, date]]:
-        """Raw ``ais/dt=…/hour=….parquet`` objects in the lake as (key under base, day)."""
+        """Raw ``ais/dt=…/hour=….parquet`` and ``ais/dt=…/day.parquet`` objects in the lake as
+        (key under base, day)."""
         if self.settings.r2_enabled:
             client = R2Client(self.settings)
             try:
@@ -118,13 +168,11 @@ class LakeFlusher:
                 client.close()
         else:
             root = Path(self.base)
-            keys = [
-                path.relative_to(root).as_posix() for path in root.glob("ais/dt=*/hour=*.parquet")
-            ]
+            keys = [path.relative_to(root).as_posix() for path in root.glob("ais/dt=*/*.parquet")]
         return [
             (key, date.fromisoformat(match[1]))
             for key in keys
-            if (match := PARTITION.search(key))
+            if (match := HOUR_KEY.search(key) or DAY_KEY.search(key))
         ]
 
     def delete_partitions(self, keys: list[str]) -> None:
@@ -139,11 +187,14 @@ class LakeFlusher:
         else:
             for key in keys:
                 (Path(self.base) / key).unlink(missing_ok=True)
-        datasets = [
-            f"ais_positions/{match[0].removeprefix('ais/').removesuffix('.parquet')}"
-            for key in keys
-            if (match := PARTITION.search(key))
-        ]
+        datasets = []
+        for key in keys:
+            if match := HOUR_KEY.search(key):
+                name = f"dt={match[1]}/hour={match[2]}"
+                datasets += [HOUR_DATASET.removesuffix("dt=") + name,
+                             RETIRED_DATASET.removesuffix("dt=") + name]  # fmt: skip
+            elif match := DAY_KEY.search(key):
+                datasets.append(day_dataset(date.fromisoformat(match[1])))
         self.writer.serialized(
             lambda db: db.execute(
                 "DELETE FROM lake_watermarks WHERE dataset IN (SELECT unnest(?))", [datasets]
@@ -156,9 +207,10 @@ class LakeFlusher:
         Only lake objects go. The hot buffer is pruned by ``_hour`` after a successful flush.
         """
         today = as_utc(now or datetime.now(UTC)).date()
-        stale = [key for key, day in self.partitions() if day < today - self.lake_retention]
-        if stale:
-            self.delete_partitions(stale)
+        with REFILE:
+            stale = [key for key, day in self.partitions() if day < today - self.lake_retention]
+            if stale:
+                self.delete_partitions(stale)
         return len(stale)
 
     def purge_mmsis(self, mmsis: list[int], windows: dict | None = None) -> int:
@@ -167,13 +219,18 @@ class LakeFlusher:
         ``windows`` limits it to periods ``{mmsi: [(since, until), ...]}`` (None = unbounded);
         without it every row of these vessels goes.
         """
+        with REFILE:
+            return self._purge(mmsis, windows)
+
+    def _purge(self, mmsis: list[int], windows: dict | None) -> int:
         rewritten = 0
         rows = [(mmsi, *window) for mmsi in mmsis
                 for window in (windows or {}).get(mmsi) or [(None, None)]]
         for key, _ in self.partitions():
             uri = f"{self.base}/{key}"
+            daily = bool(DAY_KEY.search(key))
 
-            def rewrite(db, uri=uri):
+            def rewrite(db, uri=uri, daily=daily):
                 db.execute(
                     "CREATE OR REPLACE TEMP TABLE lake_purge_windows "
                     "(mmsi BIGINT, w_start TIMESTAMP, w_end TIMESTAMP)"
@@ -199,6 +256,7 @@ class LakeFlusher:
                         _copy(
                             db, uri,
                             "SELECT * FROM purge_rows ORDER BY mmsi, ts, source", [],
+                            row_group_size=ROW_GROUP_SIZE if daily else None,
                         )
                     finally:
                         db.execute("DROP TABLE IF EXISTS purge_rows")
@@ -218,6 +276,13 @@ class LakeFlusher:
         dataset = f"ais_positions/{partition}"
         uri = f"{self.base}/ais/{partition}.parquet"
         hot = f"SELECT {POSITION_FIELDS} FROM ais_positions WHERE ts >= ? AND ts < ?"
+        daily = db.execute(
+            "SELECT last_flush_uri FROM lake_watermarks WHERE dataset = ?",
+            [day_dataset(start.date())],
+        ).fetchone()
+        if daily:
+            self._late_into_day(db, daily[0], start, cutoff)
+            return
         recorded = db.execute(
             "SELECT row_count FROM lake_watermarks WHERE dataset = ? AND last_flush_uri = ?",
             [dataset, uri],
@@ -252,6 +317,37 @@ class LakeFlusher:
             if changed:
                 _watermark(db, dataset, end, uri, count)
             # This exclusive watermark covers only the successfully copied hour.
+            db.execute(
+                "DELETE FROM ais_positions WHERE ts >= ? AND ts < least(?, ?)",
+                [start, end, cutoff],
+            )
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+
+    def _late_into_day(self, db, uri: str, start: datetime, cutoff: datetime) -> None:
+        """Positions that reach the hot buffer after their day was compacted join the daily
+        file (never a new hourly file, so the day stays in one place). Rows already in the
+        file are not added again; the file's own rows are kept as they are."""
+        end = start + HOUR
+        hot = f"SELECT {POSITION_FIELDS} FROM ais_positions WHERE ts >= ? AND ts < ?"
+        cold = f"SELECT {POSITION_FIELDS} FROM {ARCHIVED_AIS} WHERE ts >= ? AND ts < ?"
+        new = f"{hot} EXCEPT {cold}"
+        params = [start, end, uri, start, end]
+        changed = bool(db.execute(f"SELECT 1 FROM ({new}) LIMIT 1", params).fetchone())
+        count = 0
+        if changed:
+            count = _copy(
+                db, uri,
+                f"SELECT * FROM {RAW_FILES} UNION ALL BY NAME ({new}) ORDER BY mmsi, ts, source",
+                [uri, *params], row_group_size=ROW_GROUP_SIZE,
+            )
+        db.begin()
+        try:
+            if changed:
+                day = start.replace(hour=0)
+                _watermark(db, day_dataset(day.date()), day + DAY, uri, count)
             db.execute(
                 "DELETE FROM ais_positions WHERE ts >= ? AND ts < least(?, ?)",
                 [start, end, cutoff],
@@ -330,6 +426,186 @@ class LakeFlusher:
             snapshot=True,
         )
 
+    # Daily compaction of Bronze: re-file a completed day's hourly files as one sorted file.
+
+    def compact_niced(self) -> int:
+        """``compact`` on a thread of its own at nice 10. DuckDB starts its worker threads for
+        the compaction instance from there, so they inherit the lower priority, and no shared
+        pool thread keeps it afterwards."""
+        result: list = []
+
+        def run():
+            try:
+                os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+            except OSError:
+                pass
+            try:
+                result.append(self.compact())
+            except Exception as error:  # reported by the caller's thread
+                result.append(error)
+
+        worker = threading.Thread(target=run, name="lake-compaction")
+        worker.start()
+        worker.join()
+        if isinstance(result[0], Exception):
+            if isinstance(result[0], duckdb.Error | OSError):
+                raise result[0]
+            logger.error("Lake compaction failed", exc_info=result[0])
+            return 0
+        return result[0]
+
+    def compact(self, now: datetime | None = None) -> int:
+        """Compact every completed UTC day whose positions have all left the hot buffer into
+        ``ais/dt=D/day.parquet``, one day at a time; return how many days were compacted.
+
+        Safe to run again or after a crash at any point: a day is switched only after its
+        daily file is written and matches the hourly files (count, row hashes, first and last
+        ts), and the switch is one transaction. Hourly files go only after ``RETIRE_GRACE``.
+        """
+        now = as_utc(now or datetime.now(UTC)).replace(tzinfo=None)
+        done = 0
+        with REFILE:
+            self._retire(now)
+            days = self._read(lambda db: self._compactable(db, now))
+            if not days:
+                return 0
+            present = {f"{self.base}/{key}" for key, _ in self.partitions()}
+            lake = None
+            try:
+                for day, hourly in days.items():
+                    if self.closing.is_set():
+                        break
+                    if (free := available_gb()) < self.settings.lake_compaction_min_available_gb:
+                        logger.warning(
+                            "Lake compaction paused: %.1f GB of memory free, needs %.1f GB",
+                            free, self.settings.lake_compaction_min_available_gb,
+                        )
+                        break
+                    lake = lake or connect_compaction(self.settings)
+                    try:
+                        done += self._compact_day(lake, day, hourly, present, now)
+                    except (duckdb.Error, OSError):
+                        logger.exception("Lake compaction failed for UTC day %s", day)
+            finally:
+                if lake:
+                    lake.close()
+        return done
+
+    def _compactable(self, db, now: datetime) -> dict[date, list[tuple]]:
+        """Days before today, inside the lake retention, with no hot-buffer rows left and not
+        yet compacted, mapped to their hourly watermarks (dataset, uri, row_count)."""
+        hot_start = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
+        compacted = {
+            date.fromisoformat(dataset.removeprefix(DAY_DATASET))
+            for (dataset,) in db.execute(
+                "SELECT dataset FROM lake_watermarks WHERE starts_with(dataset, ?)", [DAY_DATASET]
+            ).fetchall()
+        }
+        days: dict[date, list[tuple]] = {}
+        for row in db.execute(
+            """
+            SELECT dataset, last_flush_uri, row_count FROM lake_watermarks
+            WHERE starts_with(dataset, ?) AND starts_with(last_flush_uri, ?) ORDER BY dataset
+            """,
+            [HOUR_DATASET, f"{self.base}/ais/"],
+        ).fetchall():
+            day = date.fromisoformat(row[0].removeprefix(HOUR_DATASET)[:10])
+            days.setdefault(day, []).append(row)
+        first = now.date() - self.lake_retention
+        eligible = {}
+        for day, hourly in sorted(days.items()):
+            end = datetime.combine(day + DAY, datetime.min.time())
+            if day in compacted:
+                logger.error("UTC day %s has both hourly and daily watermarks; left as is", day)
+            elif first <= day < now.date() and (hot_start is None or end <= hot_start):
+                eligible[day] = hourly
+        return eligible
+
+    def _compact_day(self, lake, day: date, hourly: list[tuple], present: set[str],
+                     now: datetime) -> bool:
+        uri = day_uri(self.base, day)
+        sources = [source for _, source, _ in hourly]
+        # Every hourly file of the day in the lake must be a recorded (or retired) one.
+        prefix = f"{self.base}/ais/dt={day}/hour="
+        known = set(sources) | set(self._read(lambda db: [u for (u,) in db.execute(
+            "SELECT last_flush_uri FROM lake_watermarks WHERE starts_with(dataset, ?)",
+            [f"{RETIRED_DATASET}{day}/"],
+        ).fetchall()]))  # fmt: skip
+        if unknown := sorted(u for u in present if u.startswith(prefix) and u not in known):
+            logger.error("UTC day %s not compacted: %d unrecorded hourly files, first %s",
+                         day, len(unknown), unknown[0])  # fmt: skip
+            return False
+        count = _copy(
+            lake, uri, f"SELECT * FROM {RAW_FILES} ORDER BY mmsi, ts, source", [sources],
+            row_group_size=ROW_GROUP_SIZE,
+        )
+        expected, written = _fingerprint(lake, sources), _fingerprint(lake, [uri])
+        if written != expected or count != expected[1]:
+            logger.error("UTC day %s not compacted: daily file does not match its hourly files"
+                         " (%s vs %s)", day, written, expected)  # fmt: skip
+            self._drop_unrecorded(uri)
+            return False
+        end = datetime.combine(day + DAY, datetime.min.time())
+
+        def switch(db) -> bool:
+            db.begin()
+            try:
+                current = db.execute(
+                    """
+                    SELECT dataset, last_flush_uri, row_count FROM lake_watermarks
+                    WHERE starts_with(dataset, ?) ORDER BY dataset
+                    """,
+                    [f"{HOUR_DATASET}{day}/"],
+                ).fetchall()
+                late = db.execute(
+                    "SELECT 1 FROM ais_positions WHERE ts < ? LIMIT 1", [end]
+                ).fetchone()
+                if current != hourly or late:
+                    db.rollback()
+                    return False
+                _watermark(db, day_dataset(day), end, uri, count)
+                for dataset, source, _ in hourly:
+                    retired = RETIRED_DATASET + dataset.removeprefix(HOUR_DATASET)
+                    _watermark(db, retired, now, source, 0)
+                db.execute(
+                    "DELETE FROM lake_watermarks WHERE dataset IN (SELECT unnest(?))",
+                    [[dataset for dataset, _, _ in hourly]],
+                )
+                db.commit()
+                return True
+            except BaseException:
+                db.rollback()
+                raise
+
+        if not self.writer.serialized(switch):
+            logger.warning("UTC day %s changed while compacting; it is tried again later", day)
+            self._drop_unrecorded(uri)
+            return False
+        logger.info("Compacted UTC day %s: %d hourly files, %d positions", day, len(sources),
+                    count)  # fmt: skip
+        return True
+
+    def _drop_unrecorded(self, uri: str) -> None:
+        """Delete a daily file that no watermark points to (a failed or abandoned compaction)."""
+        recorded = self._read(lambda db: db.execute(
+            "SELECT 1 FROM lake_watermarks WHERE last_flush_uri = ?", [uri]
+        ).fetchone())  # fmt: skip
+        if not recorded:
+            self.delete_partitions([uri.removeprefix(f"{self.base}/")])
+
+    def _retire(self, now: datetime) -> int:
+        """Delete hourly files retired by a compaction more than ``RETIRE_GRACE`` ago."""
+        retired = self._read(lambda db: [uri for (uri,) in db.execute(
+            """
+            SELECT last_flush_uri FROM lake_watermarks
+            WHERE starts_with(dataset, ?) AND last_flushed_ts <= ?
+            """,
+            [RETIRED_DATASET, now - RETIRE_GRACE],
+        ).fetchall()])  # fmt: skip
+        if retired:
+            self.delete_partitions([uri.removeprefix(f"{self.base}/") for uri in retired])
+        return len(retired)
+
     def _read[T](self, operation: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
         """Run a read on its own cursor in one transaction, outside the writer lock.
 
@@ -354,21 +630,14 @@ class LakeFlusher:
             """
             params = [mmsi, start]
             if include_lake:
-                files = db.execute(
-                    """
-                    SELECT last_flush_uri FROM lake_watermarks
-                    WHERE starts_with(dataset, 'ais_positions/dt=')
-                      AND starts_with(last_flush_uri, ?) AND last_flushed_ts > ?
-                    """,
-                    [f"{self.base}/ais/", start],
-                ).fetchall()
+                files = lake_files(db, self.base, start)
                 if files:
                     query += """
                         UNION SELECT longitude, latitude, ts, sog_knots
                         FROM read_parquet(?, hive_partitioning = true)
                         WHERE dt >= ? AND mmsi = ? AND ts >= ?
                     """
-                    params.extend([[uri for (uri,) in files], start.date(), mmsi, start])
+                    params.extend([files, start.date(), mmsi, start])
             return db.execute(
                 f"SELECT DISTINCT * FROM ({query}) ORDER BY ts, longitude, latitude, sog_knots",
                 params,
@@ -389,24 +658,13 @@ class LakeFlusher:
             query = f"SELECT {columns} FROM ais_positions WHERE mmsi = ? AND ts >= ? AND ts < ?"
             params: list = [mmsi, start, end]
             if include_lake:
-                # A partition's watermark is the end of its hour.
-                files = db.execute(
-                    """
-                    SELECT last_flush_uri FROM lake_watermarks
-                    WHERE starts_with(dataset, 'ais_positions/dt=')
-                      AND starts_with(last_flush_uri, ?)
-                      AND last_flushed_ts > ? AND last_flushed_ts - INTERVAL 1 HOUR < ?
-                    """,
-                    [f"{self.base}/ais/", start, end],
-                ).fetchall()
+                files = lake_files(db, self.base, start, end)
                 if files:
                     query += f"""
                         UNION SELECT {columns} FROM read_parquet(?, hive_partitioning = true)
                         WHERE dt BETWEEN ? AND ? AND mmsi = ? AND ts >= ? AND ts < ?
                     """
-                    params.extend(
-                        [[uri for (uri,) in files], start.date(), end.date(), mmsi, start, end]
-                    )
+                    params.extend([files, start.date(), end.date(), mmsi, start, end])
             rows = db.execute(
                 f"SELECT DISTINCT * FROM ({query}) "
                 "ORDER BY ts, longitude, latitude, sog_knots, nav_status",

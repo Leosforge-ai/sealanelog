@@ -12,6 +12,7 @@ from pathlib import Path
 import duckdb
 
 from app.config import Settings
+from app.db.connection import duckdb_config
 from app.db.lake_flusher import EVENTS, LakeFlusher
 from app.db.writer import BatchWriter, write_backfilled_calls
 from app.ingestion.historical_backfill import CallDeduper, exclusion_reason
@@ -37,20 +38,20 @@ CREATE TABLE merged (
 
 def merge(args) -> None:
     """Existing calls win, then BarentsWatch, then DMA; the same rule as per-source staging."""
-    with duckdb.connect(args.ports_db, read_only=True) as live:
+    with duckdb.connect(args.ports_db, read_only=True, config=duckdb_config()) as live:
         deduper = CallDeduper(
             live.execute(
                 "SELECT mmsi, port_id, arrival_ts, departure_ts FROM port_calls"
             ).fetchall()
         )
-    out = duckdb.connect()
+    out = duckdb.connect(config=duckdb_config())
     out.execute(MERGED_DDL)
     duplicates, days, excluded, unknown_arrival = {}, [], {}, {}
     # A stop already under way at the first fix has no known arrival; drop it rather than
     # record the start of the data as the arrival.
     first_arrival = datetime.fromisoformat(args.window_start) + timedelta(minutes=30)
     for source, path in (("barentswatch_historic", args.bw), ("dma_ais", args.dma)):
-        with duckdb.connect(path, read_only=True) as stage:
+        with duckdb.connect(path, read_only=True, config=duckdb_config()) as stage:
             rows = stage.execute(
                 f"SELECT {COLUMNS} FROM staged_calls ORDER BY arrival_ts"
             ).fetchall()
@@ -84,7 +85,7 @@ def merge(args) -> None:
     # Static vessel data counted by the backfill (majority taken at commit).
     static = []
     for source, path in (("barentswatch_historic", args.bw), ("dma_ais", args.dma)):
-        with duckdb.connect(path, read_only=True) as stage:
+        with duckdb.connect(path, read_only=True, config=duckdb_config()) as stage:
             if stage.execute("SELECT count(*) FROM information_schema.tables "
                              "WHERE table_name = 'staged_static'").fetchone()[0]:
                 static += [(source, *row) for row in counts_from_staging(stage, source)]

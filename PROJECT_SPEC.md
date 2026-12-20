@@ -28,7 +28,8 @@
           ▼  (ZSTD Hive-Partitioned Parquet — fallback: local `data/lake/`)
 [Cloudflare R2 Parquet Lake (`r2://<R2_BUCKET>/`)]
   ├─ reference/{ports,vessels,thetis_mrv}.parquet
-  ├─ ais/dt=YYYY-MM-DD/hour=HH.parquet
+  ├─ ais/dt=YYYY-MM-DD/hour=HH.parquet   (days still in, or just out of, the hot buffer)
+  ├─ ais/dt=YYYY-MM-DD/day.parquet       (compacted days: sorted by mmsi, ts; 122,880-row groups)
   ├─ events/{port_calls,voyages}.parquet   <── Direct zero-egress read for GLEC Carbon Agents
   └─ live/latest_snapshot.json             <── Optional read-only fallback when backend is offline
           │
@@ -340,6 +341,7 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
   - `live/latest_snapshot.json` — Compact JSON snapshot of `vessel_latest_state` joined with `vessels` exported every `SNAPSHOT_INTERVAL_MIN` (default `5` min) for optional read-only Cloudflare Pages fallback.
 - **Safe Retention Pruning:**
   - After every successful hourly AIS partition flush, record `last_flushed_ts` in `lake_watermarks`.
+  - Daily compaction (`LakeFlusher.compact`, periodic in the API): a completed UTC day with no rows left in the hot buffer is copied to `ais/dt=YYYY-MM-DD/day.parquet` (`ORDER BY mmsi, ts, source`, ZSTD, `ROW_GROUP_SIZE 122880`), verified against its hourly files (row count, row-hash sum, min/max `ts`), then one transaction adds the `ais_daily/dt=…` watermark, marks the hourly files `ais_retired/…` and drops their `ais_positions/…` watermarks. Retired files are deleted after one hour. Readers (`app/db/bronze.py`) list files from the watermarks, so a day is read once, daily or hourly. Retention and the blocklist purge include daily files; late rows for a compacted day are merged into its daily file.
   - Delete rows from local `ais_positions` only where `ts < LEAST(last_flushed_ts, now() - INTERVAL '<HOT_BUFFER_RETENTION_HOURS> hours')` (default `48` hours).
 - **Unified Historical Querying:**
   - When `GET /api/vessels/{mmsi}/track?hours=N` requests history older than the hot buffer, union local `ais_positions` with `read_parquet('<BASE>/ais/dt=*/hour=*.parquet', hive_partitioning = true)` filtered by `mmsi` and `dt` partition bounds.

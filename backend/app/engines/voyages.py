@@ -6,6 +6,7 @@ from statistics import mean
 
 import duckdb
 
+from app.db.bronze import daily_files
 from app.db.connection import read_rows
 from app.engines.emissions import estimate_ttw
 from app.engines.recognition import infer_glec_vessel_class
@@ -53,21 +54,26 @@ def _track_rows(
     archive = []
     if lake:
         days = (end.date() - start.date()).days
-        patterns = [
-            f"{lake}/ais/dt={start.date() + timedelta(days=i)}/hour=*.parquet"
-            for i in range(days + 1)
-        ]
         try:
-            if lake.startswith("r2://"):
-                files = [
+            # A compacted day is its daily file; other days are every hourly file present,
+            # recorded or not, as before compaction existed.
+            daily = daily_files(db, lake, start.date(), end.date())
+            patterns = [
+                f"{lake}/ais/dt={day}/hour=*.parquet"
+                for i in range(days + 1)
+                if (day := start.date() + timedelta(days=i)) not in daily
+            ]
+            files = list(daily.values())
+            if patterns and lake.startswith("r2://"):
+                files += [
                     row[0]
                     for row in db.execute(
                         "SELECT file FROM glob(?)",
                         [patterns],
                     ).fetchall()
                 ]
-            else:
-                files = [
+            elif patterns:
+                files += [
                     str(file)
                     for pattern in patterns
                     for file in Path(pattern).parent.glob("hour=*.parquet")
