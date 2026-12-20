@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -329,6 +330,20 @@ class LakeFlusher:
             snapshot=True,
         )
 
+    def _read[T](self, operation: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
+        """Run a read on its own cursor in one transaction, outside the writer lock.
+
+        DuckDB's MVCC gives it a snapshot, so a flush holding the lock for an R2 copy does not
+        delay it, and the watermarks it reads match the hot rows it reads: an hour flushed in
+        between (watermark set, hot rows deleted in one commit) is seen whole on one side.
+        """
+        with self.writer.db.cursor() as reader:
+            reader.begin()
+            try:
+                return operation(reader)
+            finally:
+                reader.rollback()
+
     def track(self, mmsi: int, start: datetime, *, include_lake: bool) -> list[tuple]:
         start = as_utc(start).replace(tzinfo=None)
 
@@ -359,7 +374,7 @@ class LakeFlusher:
                 params,
             ).fetchall()
 
-        return self.writer.serialized(read)
+        return self._read(read)
 
     def history(
         self, mmsi: int, start: datetime, end: datetime, *, include_lake: bool
@@ -399,7 +414,7 @@ class LakeFlusher:
             ).fetchall()
             return [(as_utc(ts), lat, lon, sog, nav) for ts, lat, lon, sog, nav in rows]
 
-        return self.writer.serialized(read)
+        return self._read(read)
 
 
 async def run_periodic(operation, stop: asyncio.Event, interval_min: float) -> None:
