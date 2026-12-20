@@ -13,6 +13,11 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 - A track window in the vessel panel: **24h** (default), **7d**, **30d** or **Custom** (a start and an end within the last 30 days). The track on the map, the AIS positions, the observed distance and the first and latest position follow the chosen window, and "Track window" names it. Each vessel opens on 24h; replay keeps its 24-hour track.
 - `GET /api/vessels/{mmsi}/history?hours=N` or `?from=…&to=…` (at most the last 30 days): the track read from the hot buffer and the lake, thinned to one fix per 30 s and cleaned like `cleaned_track` (jumps dropped, stays at their centre). It returns the position count, first and last time, the distance measured on the full cleaned track, and the cleaned track simplified to at most 2,000 points. Only the `/api/vessels/{mmsi}/...` paths the public proxy already allowed are used.
 
+- Port calls at Hong Kong from the Marine Department's arrivals, in-port and departures lists (DATA.GOV.HK), polled every 20 minutes from 1 December 2026 (`HK_MARDEP_ENABLE`, `HK_MARDEP_INTERVAL_MIN`). Vessels are matched by IMO number or call sign to ships already tracked; calls are stored with `detection_source = HK_MARDEP` and credited in `port_call_provenance`. A call detected from AIS wins over an imported one; re-imports change nothing. `python -m app.ingestion.hk_mardep --dry-run` counts without writing. They show in the vessel and port call lists; legs, the Gold tables and the lake export still use detected calls only.
+- The Kystverket open NMEA stream as a live feed with the source tag `kystverket`, off by default (`KYSTVERKET_ENABLE`, `KYSTVERKET_HOST`, `KYSTVERKET_PORT`). It goes through the privacy filter like every other feed.
+- A report that two feeds deliver (same MMSI, within 30 s and about 11 m) is stored once; `/api/health` counts these under `cross_feed_duplicates`.
+- Credits for the Kystverket stream and the Hong Kong Marine Department in the footer, on the About page (EN and DE), in the README and in `docs/DATA_SOURCES.md`.
+
 ### Unchanged
 - The 24-hour panel track still comes from the live store through `/api/vessels/{mmsi}`; the in-memory track window stays at 24 hours. `/api/vessels/{mmsi}/track` is unchanged.
 

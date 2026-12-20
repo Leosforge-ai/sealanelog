@@ -15,6 +15,7 @@ dependencies = [
     "python-multipart>=0.0.18",
     "uvicorn>=0.34",
     "websockets>=15,<17",
+    "pyais>=2.9,<3",
 ]
 
 [dependency-groups]

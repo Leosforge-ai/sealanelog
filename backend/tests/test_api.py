@@ -75,6 +75,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                     "blocklist": 0, "not_a_vessel": 0, "class_b": 0, "military": 0, "leisure": 0,
                     "held_unknown_type": 0,
                 },
+                "cross_feed_duplicates": {},
                 "mrv_vessel_count": 0,
                 "last_lake_flush_ts": None,
             }

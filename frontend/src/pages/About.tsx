@@ -18,6 +18,12 @@ export const sources = [
     href: 'https://developer.barentswatch.no/docs/AIS/live-ais-api/',
   },
   {
+    name: 'Kystverket open AIS stream',
+    use: 'Raw live AIS from the Norwegian Coastal Administration’s receivers, the same network BarentsWatch delivers. When switched on, a report that both feeds deliver is stored once. Class B transponders, leisure, sailing and military vessels are left out.',
+    licence: 'Norwegian Licence for Open Government Data (NLOD 2.0). Data from the Norwegian Coastal Administration (Kystverket).',
+    href: 'https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/',
+  },
+  {
     name: 'Kystverket / BarentsWatch Historic AIS',
     use: 'Historic AIS from 1 December 2026 near Norwegian ports. The data was processed to derive port calls; the raw positions are not stored.',
     licence: 'Norwegian Licence for Open Government Data (NLOD 2.0). Contains data from the Norwegian Coastal Administration (Kystverket), delivered by BarentsWatch. The data was processed to derive port calls.',
@@ -28,6 +34,12 @@ export const sources = [
     use: 'Daily AIS files for Danish waters from 1 December 2026. The data was processed to derive port calls; the raw positions are not stored. Class B transponders, leisure craft and military vessels are left out.',
     licence: 'Contains data from the Danish Maritime Authority that is used in accordance with the conditions for the use of Danish public data.',
     href: 'https://www.dma.dk/safety-at-sea/navigational-information/ais-data',
+  },
+  {
+    name: 'Hong Kong Marine Department vessel arrivals and departures',
+    use: 'Port calls at Hong Kong from 1 December 2026: actual arrival and departure times of ocean-going vessels, refreshed every 20 minutes. A vessel is matched by IMO number or call sign to a ship we already track; agent names are not stored. A call we detected from AIS takes precedence.',
+    licence: 'Source: Marine Department, The Government of the Hong Kong Special Administrative Region, via DATA.GOV.HK. The Government of the HKSAR owns the intellectual property rights in the data. Used under the DATA.GOV.HK Terms and Conditions of Use.',
+    href: 'https://data.gov.hk/en-data/dataset/hk-md-mardep-vessel-arrivals-and-departures',
   },
   {
     name: 'Open Waters',
@@ -90,8 +102,10 @@ export const sources = [
 const usedForDe: Record<string, string> = {
   'Fintraffic / Digitraffic': 'Live-AIS-Positionen in finnischen und angrenzenden Ostseegewässern.',
   'BarentsWatch / Norwegian Coastal Administration': 'Live-AIS-Positionen in der norwegischen Wirtschaftszone sowie rund um Spitzbergen und Jan Mayen. Der offene Dienst lässt Fischereifahrzeuge unter 15 m und Freizeitfahrzeuge unter 45 m aus.',
+  'Kystverket open AIS stream': 'Rohe Live-AIS-Daten aus dem Empfängernetz der Norwegischen Küstenverwaltung, demselben Netz, das BarentsWatch ausliefert. Ist der Feed eingeschaltet, wird eine Meldung, die beide Feeds liefern, nur einmal gespeichert. Class-B-Transponder, Freizeit-, Segel- und Militärfahrzeuge sind ausgenommen.',
   'Kystverket / BarentsWatch Historic AIS': 'Historische AIS-Daten ab dem 1. Dezember 2026 für Häfen in Norwegen. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert.',
   'Danish Maritime Authority AIS data': 'Tägliche AIS-Dateien für dänische Gewässer ab dem 1. Dezember 2026. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert. Class-B-Transponder, Freizeitfahrzeuge und Militärschiffe sind ausgenommen.',
+  'Hong Kong Marine Department vessel arrivals and departures': 'Hafenanläufe in Hongkong ab dem 1. Dezember 2026: tatsächliche Ankunfts- und Abfahrtszeiten von Seeschiffen, alle 20 Minuten aktualisiert. Ein Schiff wird über IMO-Nummer oder Rufzeichen einem Schiff zugeordnet, das wir bereits verfolgen; Namen von Agenturen werden nicht gespeichert. Ein aus AIS erkannter Anlauf hat Vorrang.',
   'Open Waters': 'AIS-Positionen aus einem weltweiten Empfängernetz, genutzt für ausgewählte Hafenzufahrten außerhalb Finnlands und Norwegens. Die Abdeckung ist ungleichmäßig.',
   'NGA World Port Index': 'Hafenstandorte und -namen für das Hafenregister.',
   'UNECE UN/LOCODE': 'Standardisierte Hafen- und Ortscodes.',

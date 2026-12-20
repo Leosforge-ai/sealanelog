@@ -19,7 +19,14 @@ from app.db.connection import read_rows
 from app.db.gold import make_silver_gold_job, make_silver_prune_job
 from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
-from app.ingestion import barentswatch, digitraffic, enrichment, openwaters
+from app.ingestion import (
+    barentswatch,
+    digitraffic,
+    enrichment,
+    hk_mardep,
+    kystverket,
+    openwaters,
+)
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.ingestion.replay import Replay
 from app.ingestion.supervisor import supervise
@@ -78,6 +85,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     supervise("sanctions", lambda: enrichment.run_sanctions(store, settings))
                 ),
                 asyncio.create_task(supervise("replay", replay.run)),
+                asyncio.create_task(
+                    supervise("kystverket", lambda: kystverket.run(store, settings))
+                ),
+                asyncio.create_task(
+                    supervise("hk_mardep", lambda: hk_mardep.run(writer, settings))
+                ),
             ]
             if settings.enable_digitraffic:
                 feeds.append(
@@ -153,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "active_feeds": sorted(store.active_feeds),
             "openwaters_streams": list(store.openwaters_streams.values()),
             "privacy_dropped": store.privacy.metrics(),
+            "cross_feed_duplicates": dict(store.cross_feed_duplicates),
             **counts,
         }
 

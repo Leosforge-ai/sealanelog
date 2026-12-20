@@ -98,7 +98,7 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
         """
         SELECT * FROM port_calls WHERE mmsi = ?
           AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
+          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP', 'TW_MPB')
         ORDER BY arrival_ts DESC LIMIT 20
     """,
         [mmsi],
