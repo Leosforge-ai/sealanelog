@@ -104,7 +104,7 @@ class PortCall(MaritimeModel):
     arrival_ts: UtcTimestamp
     departure_ts: UtcTimestamp | None = None
     dwell_hours: float | None = None
-    detection_source: Literal["LOCAL_GEOFENCE", "DIGITRAFFIC", "HK_MARDEP", "TW_MPB"]
+    detection_source: Literal["LOCAL_GEOFENCE", "DIGITRAFFIC", "HK_MARDEP"]
     confidence: float = Field(default=1, ge=0, le=1)
 
 

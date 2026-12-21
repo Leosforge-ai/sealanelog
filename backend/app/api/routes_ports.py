@@ -79,7 +79,7 @@ async def list_port_calls(
         """
         SELECT * FROM port_calls WHERE port_id = ?
           AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP', 'TW_MPB')
+          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
         ORDER BY (departure_ts IS NULL) DESC, arrival_ts DESC, call_id
         LIMIT ?
         """,

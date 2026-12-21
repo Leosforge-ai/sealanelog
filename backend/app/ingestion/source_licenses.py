@@ -21,8 +21,6 @@ COMMERCIAL_SAFE_SOURCES = frozenset(source for source, safe in AIS_SOURCE_REGIST
 # port_call_provenance.source_licence. These calls carry no AIS positions, so they never change
 # a voyage's commercial_safe flag.
 PORT_CALL_SOURCE_LICENCES = {
-    # Open Government Data License, version 1.0, as stated on data.gov.tw dataset 99641.
-    "tw_mpb": "Source: Maritime and Port Bureau, MOTC, Open Government Data License 1.0",
     # DATA.GOV.HK Terms and Conditions of Use v1.2 (26 May 2025), read 2026-12-20: commercial
     # and non-commercial use, distribution and reproduction are allowed free of charge if the
     # source is identified, the Government's ownership of the data is acknowledged and the
