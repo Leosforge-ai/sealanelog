@@ -91,7 +91,9 @@ class Settings(BaseSettings):
     openwaters_api_key: SecretStr = SecretStr("")
     openwaters_tier: Literal["personal", "commercial"] = "personal"
     openwaters_ws_url: str = "wss://ais.openwaters.io/v1/stream"
-    openwaters_preset: Literal["global_ports_non_nordic"] = "global_ports_non_nordic"
+    openwaters_preset: Literal["global_ports_non_nordic", "global_ports_wide"] = (
+        "global_ports_non_nordic"
+    )
     openwaters_bbox: Annotated[
         OpenWatersCorners | list[OpenWatersCorners | OpenWatersBox] | None, NoDecode
     ] = None

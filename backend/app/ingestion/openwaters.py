@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import math
+import time
 
 import websockets
 
@@ -16,7 +17,25 @@ POSITION_TYPES = {1, 2, 3, 18, 19}
 USER_AGENT = "Sealanelog/1.0 (+https://sealanelog.leosforge.xyz; contact@leosforge.xyz)"
 
 
-def subscription(settings: Settings) -> dict:
+# The personal tier's area, used when no welcome frame arrives.
+FALLBACK_AREA = 400
+FALLBACK_RATE = 50
+WELCOME_TIMEOUT = 10
+
+
+def area_cap(settings: Settings, limits: dict | None) -> float | None:
+    """Largest total box area to subscribe; ``None`` means unlimited.
+
+    ``limits`` is the welcome frame's ``limits`` object, where an absent ``area`` is unlimited.
+    Without a welcome frame, the personal tier keeps the fixed fallback.
+    """
+    if limits is None:
+        return FALLBACK_AREA if settings.openwaters_tier == "personal" else None
+    claim = limits.get("area")
+    return claim
+
+
+def subscription(settings: Settings, limits: dict | None = None) -> dict:
     if settings.openwaters_watchlist:
         return {"type": "subscribe", "mmsi": list(dict.fromkeys(settings.openwaters_watchlist))}
     configured = settings.openwaters_bbox
@@ -31,13 +50,52 @@ def subscription(settings: Settings) -> dict:
         if south >= north or west >= east:
             raise ValueError("OPENWATERS_BBOX needs south < north and west < east in each box")
         area.append((north - south) * (east - west))
-    if settings.openwaters_tier == "personal" and math.fsum(area) > 390:
+    cap = area_cap(settings, limits)
+    if cap is not None and math.fsum(area) > cap:
         raise ValueError(
-            "OPENWATERS_BBOX exceeds the 390 square degree personal limit. "
-            "Shrink the boxes, clear OPENWATERS_BBOX for the 240 square degree preset, "
+            f"Open Waters boxes cover {math.fsum(area):g} square degrees, over the {cap:g} "
+            "allowed. Shrink the boxes, clear OPENWATERS_BBOX for the preset, "
             "or set OPENWATERS_WATCHLIST."
         )
     return {"type": "subscribe", "bbox": boxes}
+
+
+def welcome_limits(frame: dict) -> dict:
+    """Log the tier a welcome frame states (never its ``sub``) and return its limits."""
+    limits = frame.get("limits")
+    if not isinstance(limits, dict):
+        limits = {}
+    logger.info(
+        "Open Waters welcome: role=%s feeder=%s limits=%s",
+        frame.get("role"), frame.get("feeder"), json.dumps(limits, sort_keys=True),
+    )
+    return limits
+
+
+class RateWatch:
+    """Warns once a minute when events reached the per-second cap, where Open Waters thins."""
+
+    def __init__(self, rate: float, clock=time.monotonic, window: float = 60):
+        self.rate, self.clock, self.window = rate, clock, window
+        self.started = clock()
+        self.second: int | None = None
+        self.in_second = self.events = self.capped = 0
+
+    def event(self) -> None:
+        now = self.clock()
+        if int(now) != self.second:
+            self.capped += self.in_second >= self.rate
+            self.second, self.in_second = int(now), 0
+        self.in_second += 1
+        self.events += 1
+        if now - self.started >= self.window:
+            if self.capped:
+                logger.warning(
+                    "Open Waters stream likely thinned: %d s of the last %.0f s reached the "
+                    "%g msg/s cap (%.1f msg/s on average)",
+                    self.capped, now - self.started, self.rate, self.events / (now - self.started),
+                )
+            self.started, self.events, self.capped = now, 0, 0
 
 
 def _text(value: str | None) -> str | None:
@@ -118,7 +176,7 @@ async def run(store: LiveStore, settings: Settings) -> None:
         logger.warning("Open Waters skipped because OPENWATERS_API_KEY is unset")
         return
     try:
-        request = subscription(settings)
+        subscription(settings, {})
     except ValueError as exc:
         logger.error("Open Waters skipped: %s", exc)
         return
@@ -134,9 +192,32 @@ async def run(store: LiveStore, settings: Settings) -> None:
                 ping_interval=20,
                 ping_timeout=20,
             ) as socket:
+                try:
+                    first = await asyncio.wait_for(socket.recv(), timeout=WELCOME_TIMEOUT)
+                except TimeoutError:
+                    first = None
+                try:
+                    frame = json.loads(first) if first is not None else None
+                except ValueError:
+                    frame = None
+                limits = None
+                if isinstance(frame, dict) and frame.get("type") == "welcome":
+                    limits, first = welcome_limits(frame), None
+                try:
+                    request = subscription(settings, limits)
+                except ValueError as exc:
+                    logger.error("Open Waters stopped: %s", exc)
+                    return
+                rate = (limits or {}).get("rate")
+                if limits is None and settings.openwaters_tier == "personal":
+                    rate = FALLBACK_RATE
+                watch = RateWatch(rate) if rate else None
                 await socket.send(json.dumps(request))
                 while True:
-                    raw = await asyncio.wait_for(socket.recv(), timeout=120)
+                    if first is not None:
+                        raw, first = first, None
+                    else:
+                        raw = await asyncio.wait_for(socket.recv(), timeout=120)
                     try:
                         frame = json.loads(raw)
                         if not isinstance(frame, dict):
@@ -144,6 +225,8 @@ async def run(store: LiveStore, settings: Settings) -> None:
                         if frame.get("type") == "error":
                             logger.warning("Open Waters rejected subscription or authentication")
                             break
+                        if watch and frame.get("type") == "event":
+                            watch.event()
                         if ingest(frame, store, settings):
                             store.active_feeds.add("openwaters")
                             backoff = 1

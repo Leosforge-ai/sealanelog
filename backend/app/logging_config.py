@@ -39,5 +39,7 @@ def configure_logging(settings: Settings) -> None:
     root.setLevel(logging.WARNING)
     # The Silver/Gold job logs one summary per run at INFO; keep it visible.
     logging.getLogger("app.db.gold").setLevel(logging.INFO)
+    # The Open Waters welcome frame (tier and limits) is logged once per connection at INFO.
+    logging.getLogger("app.ingestion.openwaters").setLevel(logging.INFO)
     for name in NOISY:
         logging.getLogger(name).setLevel(logging.ERROR)

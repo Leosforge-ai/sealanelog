@@ -2,6 +2,7 @@ import asyncio
 import importlib.util
 import json
 import logging
+import math
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import parse_qs
@@ -194,13 +195,146 @@ def test_openwaters_legacy_multi_and_personal_area(monkeypatch):
     assert openwaters.subscription(Settings(_env_file=None))["bbox"] == [[50, 0, 52, 2]]
     monkeypatch.setenv("OPENWATERS_BBOX", "[[[1,2],[3,4]],[5,6,7,8]]")
     assert openwaters.subscription(Settings(_env_file=None))["bbox"] == [[1, 2, 3, 4], [5, 6, 7, 8]]
-    settings = Settings(_env_file=None, openwaters_bbox=[(0, 0, 10, 39)])
-    assert openwaters.subscription(settings)["bbox"] == [[0, 0, 10, 39]]
-    settings.openwaters_bbox = [(0, 0, 10, 39.5)]
+    settings = Settings(_env_file=None, openwaters_bbox=[(0, 0, 10, 40)])
+    assert openwaters.subscription(settings)["bbox"] == [[0, 0, 10, 40]]
+    settings.openwaters_bbox = [(0, 0, 10, 40.5)]
     with pytest.raises(ValueError, match="clear OPENWATERS_BBOX"):
         openwaters.subscription(settings)
     settings.openwaters_watchlist = [257011940, 257011940]
     assert openwaters.subscription(settings) == {"type": "subscribe", "mmsi": [257011940]}
+
+
+def test_openwaters_wide_preset_boxes_and_ports(monkeypatch):
+    from app.ingestion.presets import GLOBAL_PORTS_WIDE
+
+    monkeypatch.setenv("OPENWATERS_PRESET", "global_ports_wide")
+    boxes = openwaters.subscription(Settings(_env_file=None))["bbox"]
+    assert boxes == [list(box) for box in GLOBAL_PORTS_WIDE] and len(boxes) == 140
+    assert all(-90 <= s < n <= 90 and -180 <= w < e <= 180 for s, w, n, e in boxes)
+    total = math.fsum((n - s) * (e - w) for s, w, n, e in boxes)
+    assert total == pytest.approx(399.3825) and total <= openwaters.FALLBACK_AREA
+    for i, (s1, w1, n1, e1) in enumerate(boxes):
+        for s2, w2, n2, e2 in boxes[i + 1:]:
+            assert min(n1, n2) <= max(s1, s2) or min(e1, e2) <= max(w1, w2)
+
+    def covered(lat, lon):
+        return any(s <= lat <= n and w <= lon <= e for s, w, n, e in boxes)
+
+    assert all(covered(*point) for point in [
+        (-23.95, -46.3), (-24.15, -46.15), (-25.5, -48.52), (-22.9, -43.17),  # Santos, Rio
+        (-13.0, -38.48), (-12.78, -38.5), (-12.75, -38.62),  # Salvador, Aratu, Madre de Deus
+        (42.23, -8.75), (43.37, -8.4), (43.56, -5.7), (43.45, -3.78), (37.15, -6.9),  # Spain
+        (36.53, -6.29), (37.57, -0.97), (39.97, 0.02), (41.08, 1.22), (39.55, 2.63),
+        (28.13, -15.4), (28.47, -16.23), (36.13, -5.43), (39.44, -0.3), (41.35, 2.17),
+        (51.95, 4.1), (49.48, 0.1), (53.53, 9.94), (1.26, 103.82), (22.3, 114.15),
+        (35.45, 139.75), (33.74, -118.26), (29.35, -94.75), (-33.97, 151.22),
+    ])
+    assert not any(covered(*point) for point in [
+        (59.9, 10.7), (60.15, 24.9), (69.65, 18.96), (59.9, 30.0),  # Nordic, St Petersburg
+        (31.36, 121.61), (21.5, 39.15), (6.45, 3.4), (-4.05, 39.67), (3.0, 101.3),
+    ])
+    # Digitraffic and BarentsWatch already cover these waters live.
+    assert not any(n > 57.25 and e > 17 for s, w, n, e in boxes)
+    assert not any(n > 56.25 and w < 8.5 and e > 1.5 for s, w, n, e in boxes)
+
+
+def test_openwaters_area_cap_follows_the_welcome_claim():
+    settings = Settings(_env_file=None, openwaters_bbox=[(0, 0, 10, 40)])
+    assert openwaters.subscription(settings, {"area": 400})["bbox"] == [[0, 0, 10, 40]]
+    settings.openwaters_bbox = [(0, 0, 10, 40.5)]
+    for limits in ({"area": 400}, None):
+        with pytest.raises(ValueError, match="over the 400 allowed"):
+            openwaters.subscription(settings, limits)
+    settings.openwaters_bbox = [(-60, -100, 60, 100)]
+    assert openwaters.subscription(settings, {"rate": 200, "conns": 5})["bbox"]
+    with pytest.raises(ValueError, match="over the 100 allowed"):
+        openwaters.subscription(settings, {"area": 100})
+    commercial = settings.model_copy(update={"openwaters_tier": "commercial"})
+    assert openwaters.area_cap(commercial, None) is None
+    assert openwaters.area_cap(settings, None) == 400
+
+
+def test_openwaters_welcome_logs_tier_without_subject(caplog):
+    frame = {
+        "type": "welcome", "sub": "ed25519:fixture-subject", "role": "personal",
+        "feeder": True, "limits": {"conns": 5, "rate": 200, "mmsis": 200},
+    }
+    with caplog.at_level(logging.INFO, logger="app.ingestion.openwaters"):
+        assert openwaters.welcome_limits(frame) == {"conns": 5, "rate": 200, "mmsis": 200}
+    assert "role=personal feeder=True" in caplog.text and '"rate": 200' in caplog.text
+    assert "fixture-subject" not in caplog.text
+    assert openwaters.welcome_limits({"type": "welcome", "limits": None}) == {}
+
+
+def test_openwaters_rate_watch_warns_when_seconds_hit_the_cap(caplog):
+    now = [100.0]
+    watch = openwaters.RateWatch(3, clock=lambda: now[0], window=10)
+    with caplog.at_level(logging.WARNING):
+        for second in range(10):
+            now[0] = 100.0 + second
+            for _ in range(2):
+                watch.event()
+        now[0] = 110.0
+        watch.event()
+        assert "thinned" not in caplog.text
+        for second in range(11, 21):
+            now[0] = second + 100.0
+            for _ in range(3 if second in (12, 15) else 1):
+                watch.event()
+    assert "likely thinned: 2 s of the last 10 s reached the 3 msg/s cap" in caplog.text
+
+
+def _fake_openwaters(monkeypatch, frames):
+    connection = AsyncMock()
+    socket = connection.__aenter__.return_value
+    socket.recv.side_effect = [*frames, asyncio.CancelledError()]
+    monkeypatch.setattr(openwaters.websockets, "connect", Mock(return_value=connection))
+    ingested = []
+    monkeypatch.setattr(
+        openwaters, "ingest", lambda frame, store, settings: ingested.append(frame) or True
+    )
+    return socket, ingested
+
+
+def test_openwaters_run_subscribes_after_the_welcome(monkeypatch, caplog):
+    settings = Settings(
+        _env_file=None, openwaters_api_key="fixture-key", openwaters_preset="global_ports_wide",
+    )
+    event = json.dumps({"type": "event", "mmsi": 1})
+    welcome = json.dumps({"type": "welcome", "role": "personal", "feeder": False,
+                          "limits": {"area": 400, "rate": 50}})
+    socket, ingested = _fake_openwaters(monkeypatch, [welcome, event])
+    store = Mock(active_feeds=set())
+    with caplog.at_level(logging.INFO, logger="app.ingestion.openwaters"):
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(openwaters.run(store, settings))
+    assert len(json.loads(socket.send.call_args.args[0])["bbox"]) == 140
+    assert ingested == [{"type": "event", "mmsi": 1}]
+    assert "role=personal" in caplog.text and "fixture-key" not in caplog.text
+
+    socket, ingested = _fake_openwaters(monkeypatch, [event])
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(openwaters.run(store, settings))
+    assert socket.send.call_count == 1 and ingested == [{"type": "event", "mmsi": 1}]
+
+
+def test_openwaters_run_stops_when_boxes_exceed_the_claim(monkeypatch, caplog):
+    settings = Settings(
+        _env_file=None, openwaters_api_key="fixture-key", openwaters_tier="commercial",
+        openwaters_bbox=[(0, 0, 20, 25)],
+    )
+    welcome = json.dumps({"type": "welcome", "role": "personal", "limits": {"area": 400}})
+    socket, _ = _fake_openwaters(monkeypatch, [welcome])
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(openwaters.run(Mock(active_feeds=set()), settings))
+    socket.send.assert_not_called()
+    assert "Open Waters stopped: Open Waters boxes cover 500 square degrees" in caplog.text
+
+    welcome = json.dumps({"type": "welcome", "role": "feeder", "limits": {"rate": 200}})
+    socket, _ = _fake_openwaters(monkeypatch, [welcome])
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(openwaters.run(Mock(active_feeds=set()), settings))
+    assert json.loads(socket.send.call_args.args[0])["bbox"] == [[0, 0, 20, 25]]
 
 
 @pytest.fixture
