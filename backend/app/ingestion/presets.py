@@ -265,7 +265,22 @@ GLOBAL_PORTS_WIDE = (
 )
 
 
+# Expected message share of each GLOBAL_PORTS_WIDE box, in the same order (per mille, at least
+# 1): half the 22 December 1 h side-run events, half the last 24 h of Open Waters positions in
+# the box. Used to balance the boxes over OPENWATERS_STREAMS connections.
+GLOBAL_PORTS_WIDE_WEIGHTS = (
+    271, 11, 47, 2, 1, 1, 2, 1, 3, 12, 1, 1, 3, 5, 1, 10, 1, 3, 1, 1,
+    1, 3, 1, 8, 1, 2, 1, 1, 8, 1, 1, 6, 20, 2, 1, 1, 4, 1, 2, 2,
+    1, 1, 7, 3, 1, 1, 1, 2, 4, 8, 1, 1, 23, 1, 1, 1, 1, 13, 6, 1,
+    1, 1, 128, 2, 2, 1, 4, 1, 1, 1, 1, 1, 10, 2, 1, 1, 29, 1, 1, 1,
+    5, 4, 104, 6, 1, 1, 7, 1, 3, 19, 3, 3, 16, 1, 3, 1, 1, 8, 5, 3,
+    1, 1, 1, 1, 1, 3, 7, 1, 1, 1, 2, 14, 1, 1, 1, 1, 1, 1, 8, 5,
+    4, 1, 2, 1, 1, 45, 2, 12, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 2, 1,
+)
+
 PRESETS = {
     "global_ports_non_nordic": GLOBAL_PORTS_NON_NORDIC,
     "global_ports_wide": GLOBAL_PORTS_WIDE,
 }
+
+PRESET_WEIGHTS = {"global_ports_wide": GLOBAL_PORTS_WIDE_WEIGHTS}

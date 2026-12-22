@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     openwaters_preset: Literal["global_ports_non_nordic", "global_ports_wide"] = (
         "global_ports_non_nordic"
     )
+    # Open Waters connections sharing the boxes; at most the token's welcome-frame conns.
+    openwaters_streams: int = Field(default=1, ge=1, le=5)
     openwaters_bbox: Annotated[
         OpenWatersCorners | list[OpenWatersCorners | OpenWatersBox] | None, NoDecode
     ] = None

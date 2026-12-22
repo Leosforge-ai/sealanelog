@@ -150,6 +150,8 @@ class LiveStore:
         self.stays: dict[int, VesselDrift] = {}
         self.navigation: dict[int, tuple[str | None, str | None]] = {}
         self.active_feeds: set[str] = set()
+        # Per Open Waters connection: msg/s, thinning, boxes; shown in /api/health.
+        self.openwaters_streams: dict[str, dict] = {}
         self._next_prune = datetime.min.replace(tzinfo=UTC)
         self.port_calls = PortCallDetector(())
 

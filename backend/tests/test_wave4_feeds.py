@@ -304,7 +304,7 @@ def test_openwaters_run_subscribes_after_the_welcome(monkeypatch, caplog):
     welcome = json.dumps({"type": "welcome", "role": "personal", "feeder": False,
                           "limits": {"area": 400, "rate": 50}})
     socket, ingested = _fake_openwaters(monkeypatch, [welcome, event])
-    store = Mock(active_feeds=set())
+    store = Mock(active_feeds=set(), openwaters_streams={})
     with caplog.at_level(logging.INFO, logger="app.ingestion.openwaters"):
         with pytest.raises(asyncio.CancelledError):
             asyncio.run(openwaters.run(store, settings))
@@ -326,15 +326,173 @@ def test_openwaters_run_stops_when_boxes_exceed_the_claim(monkeypatch, caplog):
     welcome = json.dumps({"type": "welcome", "role": "personal", "limits": {"area": 400}})
     socket, _ = _fake_openwaters(monkeypatch, [welcome])
     with caplog.at_level(logging.ERROR):
-        asyncio.run(openwaters.run(Mock(active_feeds=set()), settings))
+        asyncio.run(openwaters.run(Mock(active_feeds=set(), openwaters_streams={}), settings))
     socket.send.assert_not_called()
     assert "Open Waters stopped: Open Waters boxes cover 500 square degrees" in caplog.text
 
     welcome = json.dumps({"type": "welcome", "role": "feeder", "limits": {"rate": 200}})
     socket, _ = _fake_openwaters(monkeypatch, [welcome])
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(openwaters.run(Mock(active_feeds=set()), settings))
+        asyncio.run(openwaters.run(Mock(active_feeds=set(), openwaters_streams={}), settings))
     assert json.loads(socket.send.call_args.args[0])["bbox"] == [[0, 0, 20, 25]]
+
+
+def test_openwaters_split_balances_wide_preset_over_two_streams(monkeypatch, caplog):
+    from app.ingestion.presets import GLOBAL_PORTS_WIDE, GLOBAL_PORTS_WIDE_WEIGHTS
+
+    assert len(GLOBAL_PORTS_WIDE_WEIGHTS) == len(GLOBAL_PORTS_WIDE)
+    settings = Settings(_env_file=None, openwaters_preset="global_ports_wide",
+                        openwaters_streams=2)
+    requests = openwaters.plan(settings, {"area": 400, "conns": 2}, 2)
+    assert len(requests) == 2
+    groups = [request["bbox"] for request in requests]
+    flat = [tuple(box) for group in groups for box in group]
+    assert sorted(flat) == sorted(GLOBAL_PORTS_WIDE) and len(flat) == len(set(flat))
+    index = {box: i for i, box in enumerate(GLOBAL_PORTS_WIDE)}
+    weight = [sum(GLOBAL_PORTS_WIDE_WEIGHTS[index[tuple(b)]] for b in g) for g in groups]
+    assert abs(weight[0] - weight[1]) <= 0.02 * sum(weight)
+    assert all([index[tuple(b)] for b in g] == sorted(index[tuple(b)] for b in g) for g in groups)
+    assert math.fsum(openwaters._area(g) for g in groups) <= 400
+    # Rotterdam and Singapore, the two heaviest boxes, go to different streams.
+    assert [[tuple(b) for b in g].count(GLOBAL_PORTS_WIDE[0]) for g in groups] in ([1, 0], [0, 1])
+    single = openwaters.plan(settings, {"area": 400}, 1)
+    assert single == [openwaters.subscription(settings, {"area": 400})]
+    assert len(single[0]["bbox"]) == 140
+
+
+def test_openwaters_area_counts_across_streams_and_explicit_boxes_split_by_area():
+    settings = Settings(_env_file=None, openwaters_bbox=[(0, 0, 10, 30), (20, 0, 30, 15)],
+                        openwaters_streams=2)
+    with pytest.raises(ValueError, match="cover 450 square degrees, over the 400"):
+        openwaters.plan(settings, {"area": 400}, 2)
+    settings.openwaters_bbox = [(0, 0, 10, 20), (20, 0, 30, 10), (40, 0, 50, 10)]
+    assert [r["bbox"] for r in openwaters.plan(settings, None, 2)] == [
+        [[0, 0, 10, 20]], [[20, 0, 30, 10], [40, 0, 50, 10]],
+    ]
+    settings.openwaters_watchlist = [257011940]
+    assert openwaters.plan(settings, None, 2) == [{"type": "subscribe", "mmsi": [257011940]}]
+    assert openwaters.stream_count(settings, {"conns": 2}) == 1
+
+
+def test_openwaters_stream_count_never_exceeds_the_conns_claim(caplog):
+    settings = Settings(_env_file=None, openwaters_streams=3)
+    with caplog.at_level(logging.ERROR):
+        assert openwaters.stream_count(settings, {"conns": 2}) == 2
+    assert "refusing to open 3 streams, the token allows 2 connections" in caplog.text
+    assert openwaters.stream_count(settings, None) == 2
+    assert openwaters.stream_count(settings, {"conns": 5}) == 3
+    assert openwaters.stream_count(settings, {}) == 3
+    commercial = settings.model_copy(update={"openwaters_tier": "commercial"})
+    assert openwaters.stream_count(commercial, None) == 3
+    assert Settings(_env_file=None).openwaters_streams == 1
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, openwaters_streams=0)
+
+
+def test_openwaters_dedupe_drops_repeats_only():
+    dedupe = openwaters.Dedupe(size=2)
+    a = {"type": "event", "mmsi": 1, "time": "t", "message": {"MessageID": 1}}
+    assert not dedupe.seen(a) and dedupe.seen(dict(a))
+    assert not dedupe.seen({**a, "mmsi": 2}) and not dedupe.seen({**a, "id": "x"})
+    assert not dedupe.seen(a)  # evicted after two newer keys
+
+
+def _sockets(monkeypatch, scripts):
+    """One fake connection per script; each socket replays its frames, then waits forever."""
+    connections, sockets = [], []
+    for frames in scripts:
+        connection = AsyncMock()
+        socket = connection.__aenter__.return_value
+        queue = list(frames)
+
+        async def recv(queue=queue):
+            if queue:
+                return queue.pop(0)
+            await asyncio.Event().wait()
+
+        socket.recv.side_effect = recv
+        connections.append(connection)
+        sockets.append(socket)
+    connect = Mock(side_effect=connections)
+    monkeypatch.setattr(openwaters.websockets, "connect", connect)
+    return connect, sockets
+
+
+def test_openwaters_runs_two_streams_with_labels_dedupe_and_health(monkeypatch, caplog):
+    settings = Settings(
+        _env_file=None, openwaters_api_key="fixture-key", openwaters_preset="global_ports_wide",
+        openwaters_streams=2,
+    )
+    welcome = json.dumps({"type": "welcome", "role": "personal",
+                          "limits": {"area": 400, "rate": 50, "conns": 2}})
+    shared_event = json.dumps({"type": "event", "mmsi": 7, "time": "t", "id": "same"})
+    connect, sockets = _sockets(monkeypatch, [
+        [welcome, shared_event, json.dumps({"type": "event", "mmsi": 8, "time": "t"})],
+        [welcome, shared_event],
+    ])
+    ingested = []
+    monkeypatch.setattr(
+        openwaters, "ingest", lambda frame, store, settings: ingested.append(frame) or True
+    )
+    store = Mock(active_feeds=set(), openwaters_streams={})
+
+    async def probe():
+        task = asyncio.create_task(openwaters.run(store, settings))
+        await asyncio.sleep(0.1)
+        assert store.active_feeds == {"openwaters"}
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with caplog.at_level(logging.INFO, logger="app.ingestion.openwaters"):
+        asyncio.run(probe())
+    assert connect.call_count == 2
+    boxes = [json.loads(s.send.call_args.args[0])["bbox"] for s in sockets]
+    assert len(boxes[0]) + len(boxes[1]) == 140
+    assert not {tuple(b) for b in boxes[0]} & {tuple(b) for b in boxes[1]}
+    assert sorted(f["mmsi"] for f in ingested) == [7, 8]
+    streams = store.openwaters_streams
+    assert sorted(streams) == ["1/2", "2/2"]
+    assert sum(s["duplicates_dropped"] for s in streams.values()) == 1
+    assert {s["boxes"] for s in streams.values()} == {len(boxes[0]), len(boxes[1])}
+    assert all(s["rate_limit"] == 50 and s["role"] == "personal" for s in streams.values())
+    assert "welcome (stream 1/2)" in caplog.text and "welcome (stream 2/2)" in caplog.text
+    assert store.active_feeds == set() and not any(s["connected"] for s in streams.values())
+    assert "fixture-key" not in caplog.text
+
+
+def test_openwaters_opens_one_stream_when_the_welcome_allows_one(monkeypatch, caplog):
+    settings = Settings(
+        _env_file=None, openwaters_api_key="fixture-key", openwaters_preset="global_ports_wide",
+        openwaters_streams=2,
+    )
+    welcome = json.dumps({"type": "welcome", "role": "personal", "limits": {"conns": 1}})
+    connect, sockets = _sockets(monkeypatch, [[welcome], [welcome]])
+    store = Mock(active_feeds=set(), openwaters_streams={})
+
+    async def probe():
+        task = asyncio.create_task(openwaters.run(store, settings))
+        await asyncio.sleep(0.1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(probe())
+    assert connect.call_count == 1
+    assert len(json.loads(sockets[0].send.call_args.args[0])["bbox"]) == 140
+    assert list(store.openwaters_streams) == ["1/1"]
+    assert "refusing to open 2 streams, the token allows 1 connections" in caplog.text
+
+
+def test_openwaters_rate_watch_reports_rate_without_a_cap():
+    now = [0.0]
+    watch = openwaters.RateWatch(None, clock=lambda: now[0], window=10, label="2/2")
+    for second in range(11):
+        now[0] = float(second)
+        for _ in range(4):
+            watch.event()
+    assert watch.last_capped == 0 and watch.last_rate == pytest.approx(41 / 10)
 
 
 @pytest.fixture
@@ -494,7 +652,7 @@ def test_barentswatch_backoff_grows_and_is_capped(settings, monkeypatch):
             raise asyncio.CancelledError
 
     monkeypatch.setattr(barentswatch.asyncio, "sleep", sleep)
-    store = Mock(active_feeds=set())
+    store = Mock(active_feeds=set(), openwaters_streams={})
     store.vessel.side_effect = RuntimeError("fixture-boom")
     client = httpx.AsyncClient(transport=_barentswatch_transport())
     monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)
@@ -522,7 +680,7 @@ def test_barentswatch_cancellation_is_not_swallowed(settings, monkeypatch):
 
 @pytest.mark.parametrize("signal", [SystemExit, KeyboardInterrupt])
 def test_barentswatch_lets_process_exit_signals_through(settings, monkeypatch, signal):
-    store = Mock(active_feeds=set())
+    store = Mock(active_feeds=set(), openwaters_streams={})
     store.vessel.side_effect = signal
     client = httpx.AsyncClient(transport=_barentswatch_transport())
     monkeypatch.setattr(barentswatch.httpx, "AsyncClient", lambda **kwargs: client)

@@ -60,6 +60,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
             store.position(position(ts))
             store.position(position(ts - timedelta(hours=25)))
 
+            store.openwaters_streams["1/2"] = {"stream": "1/2", "msg_per_s": 49.9, "thinned": True}
             health = await client.get("/api/health", headers={"Origin": "http://localhost:5173"})
             assert health.headers["access-control-allow-origin"] == "http://localhost:5173"
             assert health.json() == {
@@ -68,6 +69,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                 "lake_base_uri": settings.lake_base_uri,
                 "live_vessel_count": 1,
                 "active_feeds": [],
+                "openwaters_streams": [{"stream": "1/2", "msg_per_s": 49.9, "thinned": True}],
                 "port_count": 9,
                 "privacy_dropped": {
                     "blocklist": 0, "not_a_vessel": 0, "class_b": 0, "military": 0, "leisure": 0,

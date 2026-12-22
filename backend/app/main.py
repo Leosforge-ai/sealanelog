@@ -151,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "lake_base_uri": settings.lake_base_uri,
             "live_vessel_count": len(store.latest),
             "active_feeds": sorted(store.active_feeds),
+            "openwaters_streams": list(store.openwaters_streams.values()),
             "privacy_dropped": store.privacy.metrics(),
             **counts,
         }
