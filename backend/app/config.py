@@ -52,7 +52,8 @@ class Settings(BaseSettings):
     lake_retention_days: int = Field(default=30, gt=0)  # raw ais_positions partitions in the lake
     # Silver and Gold stay off until the owner enables them (docs/SILVER_GOLD_RUNBOOK.md).
     silver_gold_enabled: bool = False
-    silver_retention_days: int = Field(default=90, gt=0)  # Silver positions; Gold has no fixed end
+    # Silver positions; at most 90 days, the privacy notice promises it. Gold has no fixed end.
+    silver_retention_days: int = Field(default=90, gt=0, le=90)
     gold_snapshot_interval_days: int = Field(default=7, gt=0)
     silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
     blocklist_spool_dir: Path = Path("data/blocklist_spool")

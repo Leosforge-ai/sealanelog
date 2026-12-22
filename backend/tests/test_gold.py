@@ -1,4 +1,4 @@
-"""Gold: versioned vessels, hashed keys, dated snapshots, Silver prune guard, removals.
+"""Gold: versioned vessels, hashed keys, dated snapshots, the Silver 90-day cap, removals.
 
 Every test uses its own in-memory or temporary DuckDB and lake folder, and never reads ``.env``.
 """
@@ -22,6 +22,7 @@ from app.db.gold import (
     ensure_gold_views,
     ensure_stub_vessels,
     make_silver_gold_job,
+    make_silver_prune_job,
     publish_events,
     record_vessel_changes,
     snapshot_due,
@@ -40,7 +41,13 @@ from app.db.removal import (
     resolve_targets,
     validate_removal,
 )
-from app.db.writer import BatchWriter, prune_silver, purge_mmsis, removal_windows
+from app.db.writer import (
+    BatchWriter,
+    prune_silver,
+    purge_mmsis,
+    removal_windows,
+    silver_needs_snapshot,
+)
 from app.engines.drift import STAY_RULES
 from app.schemas import AISPosition
 from app.state.live_store import LiveStore
@@ -424,33 +431,124 @@ def test_data_through_is_the_silver_checkpoint_when_there_is_one(db, tmp_path):
         2026, 12, 6, 6, 0)
 
 
-# --- 3b. the Silver prune guard ------------------------------------------------------------
+# --- 3b. the Silver 90-day cap --------------------------------------------------------------
 
 
-def test_silver_is_not_pruned_without_a_snapshot(db):
+def snapshot_row(db, data_through, snapshot_date=date(2026, 12, 1)):
+    db.execute("INSERT INTO gold_snapshot VALUES (?, ?, ?, '{}')",
+               [snapshot_date, NOW, data_through])  # fmt: skip
+
+
+def gold_counts(db):
+    return {table: count(db, table) for table in (
+        "fact_port_call", "fact_stay", "fact_voyage", "gold_stationary_stays", "vessel_history",
+        "gold_snapshot")}  # fmt: skip
+
+
+def test_silver_past_90_days_is_deleted_without_a_snapshot_and_warns(db, caplog):
+    seed(db)
+    bronze(db, MMSI, NOW - timedelta(days=200))
     silver(db, MMSI, NOW - timedelta(days=200))
-    assert prune_silver(db, 90, now=NOW) == 0
-    assert count(db, "silver_ais_positions") == 1
+    silver(db, OTHER, NOW - timedelta(days=91))
+    silver(db, MMSI, NOW - timedelta(days=89))
+    gold_before = gold_counts(db)
+    with caplog.at_level("WARNING", logger="app.db.writer"):
+        assert prune_silver(db, 90, now=NOW) == 2
+    assert db.execute("SELECT ts FROM silver_ais_positions").fetchall() == [
+        (NOW - timedelta(days=89),)]
+    assert count(db, "ais_positions") == 1  # Bronze is never touched by the Silver cap
+    assert gold_counts(db) == gold_before
+    [record] = [r for r in caplog.records if r.levelname == "WARNING"]
+    message = record.getMessage()
+    assert "deleted 2 positions" in message
+    assert str(NOW - timedelta(days=200)) in message and str(NOW - timedelta(days=91)) in message
+    assert str(MMSI) not in message and str(OTHER) not in message  # aggregate only
 
 
-def test_silver_is_pruned_only_when_old_enough_and_covered_by_a_snapshot(db):
+def test_silver_past_90_days_is_deleted_with_a_snapshot_without_a_warning(db, caplog):
     seed(db)
     silver(db, MMSI, NOW - timedelta(days=100))
     silver(db, MMSI, NOW - timedelta(days=95))
     silver(db, MMSI, NOW - timedelta(days=50))
-    db.execute(
-        "INSERT INTO gold_snapshot VALUES (?, ?, ?, '{}')",
-        [date(2026, 12, 1), NOW, NOW - timedelta(days=97)],
-    )
+    snapshot_row(db, NOW - timedelta(days=10))
+    gold_before = gold_counts(db)
+    with caplog.at_level("WARNING", logger="app.db.writer"):
+        assert prune_silver(db, 90, now=NOW) == 2
+    assert count(db, "silver_ais_positions") == 1
+    assert gold_counts(db) == gold_before  # Gold is never pruned
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_an_old_snapshot_no_longer_holds_silver_back(db, caplog):
+    silver(db, MMSI, NOW - timedelta(days=100))
+    silver(db, MMSI, NOW - timedelta(days=95))
+    snapshot_row(db, NOW - timedelta(days=97))  # covers only the first row
+    with caplog.at_level("WARNING", logger="app.db.writer"):
+        assert prune_silver(db, 90, now=NOW) == 2
+    assert count(db, "silver_ais_positions") == 0
+    [record] = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert "deleted 1 positions" in record.getMessage()
+
+
+def test_the_cap_is_idempotent(db):
+    silver(db, MMSI, NOW - timedelta(days=120))
+    silver(db, MMSI, NOW - timedelta(days=30))
     assert prune_silver(db, 90, now=NOW) == 1
-    assert count(db, "silver_ais_positions") == 2
-    assert count(db, "fact_port_call") == 1  # Gold is never pruned
+    assert prune_silver(db, 90, now=NOW) == 0
+    assert count(db, "silver_ais_positions") == 1
+
+
+def test_a_longer_retention_cannot_break_the_90_day_promise(db, tmp_path):
+    with pytest.raises(ValueError):
+        settings_for(tmp_path, silver_retention_days=365)
+    silver(db, MMSI, NOW - timedelta(days=91))
+    assert prune_silver(db, 365, now=NOW) == 1  # called directly, still capped at 90
+    silver(db, MMSI, NOW - timedelta(days=40))
+    assert prune_silver(db, 30, now=NOW) == 1  # a shorter retention is allowed
+
+
+def test_the_margin_prunes_rows_that_would_pass_90_days_before_the_next_run(db):
+    silver(db, MMSI, NOW - timedelta(days=90) + timedelta(hours=5))
+    silver(db, MMSI, NOW - timedelta(days=90) + timedelta(hours=7))
+    assert prune_silver(db, 90, now=NOW) == 0
+    assert silver_needs_snapshot(db, 90, now=NOW, margin=timedelta(hours=6))
+    assert prune_silver(db, 90, now=NOW, margin=timedelta(hours=6)) == 1
+    assert count(db, "silver_ais_positions") == 1
+
+
+def test_silver_needs_snapshot_only_for_uncovered_rows_past_the_cutoff(db):
+    assert not silver_needs_snapshot(db, 90, now=NOW)
+    silver(db, MMSI, NOW - timedelta(days=30))
+    assert not silver_needs_snapshot(db, 90, now=NOW)
+    silver(db, MMSI, NOW - timedelta(days=91))
+    assert silver_needs_snapshot(db, 90, now=NOW)
+    snapshot_row(db, NOW - timedelta(days=95))
+    assert silver_needs_snapshot(db, 90, now=NOW)
+    snapshot_row(db, NOW - timedelta(days=1), date(2026, 12, 14))
+    assert not silver_needs_snapshot(db, 90, now=NOW)
+
+
+def test_the_cap_leaves_the_blocklist_purge_working(db):
+    vessel(db)
+    vessel(db, mmsi=OTHER, imo=None)
+    for mmsi in (MMSI, OTHER):
+        silver(db, mmsi, NOW - timedelta(days=120))
+        silver(db, mmsi, NOW - timedelta(days=10))
+        bronze(db, mmsi, NOW - timedelta(days=10))
+    assert prune_silver(db, 90, now=NOW) == 2
+    deleted = purge_mmsis(db, [MMSI])
+    assert deleted["silver_ais_positions"] == 1 and deleted["ais_positions"] == 1
+    assert count(db, "silver_ais_positions", f"WHERE mmsi = {MMSI}") == 0
+    assert count(db, "silver_ais_positions", f"WHERE mmsi = {OTHER}") == 1
+    assert count(db, "ais_positions", f"WHERE mmsi = {OTHER}") == 1
+    assert prune_silver(db, 90, now=NOW) == 0  # and a purge leaves nothing for the cap
 
 
 def test_prune_before_silver_exists_is_a_no_op():
     db = duckdb.connect(":memory:")
     migrate(db)
     assert prune_silver(db, 90, now=NOW) == 0
+    assert not silver_needs_snapshot(db, 90, now=NOW)
 
 
 # --- 4. scoped purge -----------------------------------------------------------------------
@@ -982,13 +1080,48 @@ def test_job_runs_every_gold_step_and_snapshots_once(writer, tmp_path):
     assert count(writer.db, "gold_snapshot") == 1
 
 
-def test_job_prunes_old_silver_only_after_its_first_snapshot(writer, tmp_path):
+def test_job_prunes_old_silver_after_its_first_snapshot(writer, tmp_path):
     ensure_schema(writer.db)
     silver(writer.db, MMSI, datetime(2020, 1, 1))
     settings = settings_for(tmp_path, silver_retention_days=90)
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "gold_snapshot") == 1
     assert count(writer.db, "silver_ais_positions") == 0
+
+
+def test_job_snapshots_early_when_silver_reaches_the_cap_uncovered(writer, tmp_path):
+    ensure_schema(writer.db)
+    today = datetime.now(UTC).replace(tzinfo=None)
+    snapshot_row(writer.db, today - timedelta(days=100), today.date() - timedelta(days=2))
+    silver(writer.db, MMSI, today - timedelta(days=95))
+    silver(writer.db, MMSI, today - timedelta(days=5))
+    settings = settings_for(tmp_path, gold_snapshot_interval_days=7)
+    make_silver_gold_job(writer, settings)()
+    assert count(writer.db, "gold_snapshot") == 2  # not due for 5 more days, written anyway
+    assert count(writer.db, "silver_ais_positions") == 1
+
+
+def test_job_prunes_silver_even_when_the_run_fails(writer, tmp_path, monkeypatch):
+    from app.db import gold
+
+    ensure_schema(writer.db)
+    silver(writer.db, MMSI, datetime.now(UTC).replace(tzinfo=None) - timedelta(days=95))
+    monkeypatch.setattr(gold, "record_vessel_changes", lambda db: 1 / 0)
+    make_silver_gold_job(writer, settings_for(tmp_path))()
+    assert count(writer.db, "gold_snapshot") == 0
+    assert count(writer.db, "silver_ais_positions") == 0
+
+
+def test_the_prune_job_alone_applies_the_cap(writer, tmp_path):
+    ensure_schema(writer.db)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    silver(writer.db, MMSI, now - timedelta(days=95))
+    silver(writer.db, MMSI, now - timedelta(days=5))
+    bronze(writer.db, MMSI, now - timedelta(days=5))
+    make_silver_prune_job(writer, settings_for(tmp_path))()
+    assert count(writer.db, "silver_ais_positions") == 1
+    assert count(writer.db, "ais_positions") == 1
+    assert count(writer.db, "gold_snapshot") == 0  # the prune job never writes Gold
 
 
 # --- stay rule corrections --------------------------------------------------------------------

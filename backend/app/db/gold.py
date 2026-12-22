@@ -32,7 +32,7 @@ from app.db import suppression
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.lake_flusher import _copy
 from app.db.legs import classify_pending
-from app.db.writer import BatchWriter, prune_silver, table_exists
+from app.db.writer import BatchWriter, prune_silver, silver_needs_snapshot, table_exists
 from app.engines.drift import STAY_RULES
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY
 
@@ -820,16 +820,47 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             classified = writer.serialized(classify_pending)
             logger.info("Legs checked against their port areas: %s", classified)
             today = datetime.now(UTC).date()
-            if writer.serialized(
-                lambda db: snapshot_due(db, today, settings.gold_snapshot_interval_days)
-            ):
+            if writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(
                     lambda db: build_snapshot(db, settings.lake_base_uri, today)
                 )
                 logger.info("Gold snapshot %s written: %s", today, counts)
-            pruned = writer.serialized(lambda db: prune_silver(db, settings.silver_retention_days))
-            logger.info("Silver rows pruned: %s", pruned)
         except Exception:
             logger.exception("Silver/Gold run failed")
+        # The 90-day cap holds even when the run above failed.
+        make_silver_prune_job(writer, settings)()
 
     return silver_gold_job
+
+
+def snapshot_wanted(db: duckdb.DuckDBPyConnection, today: date, settings: Settings) -> bool:
+    """A snapshot is due, or Silver rows about to reach the retention cap are not in one yet."""
+    if snapshot_due(db, today, settings.gold_snapshot_interval_days):
+        return True
+    if not silver_needs_snapshot(db, settings.silver_retention_days,
+                                 margin=prune_margin(settings)):
+        return False
+    # One snapshot per date: if today's exists already, the prune deletes and warns.
+    return not db.execute(
+        "SELECT 1 FROM gold_snapshot WHERE snapshot_date = ?", [today]
+    ).fetchone()
+
+
+def prune_margin(settings: Settings) -> timedelta:
+    """Prune this much early: the next run is one interval away, and no row may outlive 90 days."""
+    return timedelta(minutes=settings.silver_gold_interval_min)
+
+
+def make_silver_prune_job(writer: BatchWriter, settings: Settings):
+    """Delete Silver positions past the retention cap; runs on its own when the job is off."""
+
+    def silver_prune_job() -> None:
+        try:
+            pruned = writer.serialized(lambda db: prune_silver(
+                db, settings.silver_retention_days, margin=prune_margin(settings)
+            ))
+            logger.info("Silver rows pruned: %s", pruned)
+        except Exception:
+            logger.exception("Silver retention prune failed")
+
+    return silver_prune_job

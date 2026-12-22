@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+### Changed
+- Cleaned (Silver) positions are now deleted after 90 days even when no Gold snapshot covers them, so the privacy notice's "at most 90 days" always holds. The job writes a Gold snapshot early when positions about to reach the limit are not in one yet, and logs an aggregate warning (counts and date range, no vessel) if it had to delete uncovered positions. The prune also runs after a failed job run and when the Silver/Gold job is off. `SILVER_RETENTION_DAYS` above 90 is rejected.
+
 ## 0.4.0 (2026-12-16)
 
 ### Added
