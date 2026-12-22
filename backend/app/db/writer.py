@@ -204,25 +204,63 @@ def table_exists(db: duckdb.DuckDBPyConnection, name: str) -> bool:
     ).fetchone()[0] > 0
 
 
-def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -> int:
-    """Delete Silver positions older than the retention and covered by a recorded Gold snapshot.
+# The privacy notice promises that cleaned positions are kept for at most this many days.
+SILVER_MAX_RETENTION_DAYS = 90
 
-    Gold has no fixed end and is never touched. Without a snapshot nothing is deleted, the same
-    rule as for Bronze: no deletion before the export is on record.
+
+def silver_snapshot_through(db: duckdb.DuckDBPyConnection) -> datetime | None:
+    """How far the newest recorded Gold snapshot covers Silver; None without a snapshot."""
+    if not table_exists(db, "gold_snapshot"):
+        return None
+    return db.execute("SELECT max(data_through) FROM gold_snapshot").fetchone()[0]
+
+
+def silver_cutoff(
+    retention_days: int, now: datetime | None = None, margin: timedelta = timedelta(0)
+) -> datetime:
+    """Rows before this go. ``margin`` is the time to the next prune, so none outlives the cap."""
+    days = min(retention_days, SILVER_MAX_RETENTION_DAYS)
+    return (now or datetime.now(UTC).replace(tzinfo=None)) - timedelta(days=days) + margin
+
+
+def silver_needs_snapshot(
+    db: duckdb.DuckDBPyConnection, retention_days: int, now: datetime | None = None,
+    margin: timedelta = timedelta(0),
+) -> bool:
+    """True when Silver rows past the cutoff are not covered by a recorded Gold snapshot yet."""
+    if not table_exists(db, "silver_ais_positions"):
+        return False
+    through = silver_snapshot_through(db)
+    cutoff = silver_cutoff(retention_days, now, margin)
+    if through is not None and through >= cutoff:
+        return False
+    return db.execute(
+        "SELECT count(*) > 0 FROM silver_ais_positions WHERE ts < ? AND ts >= ?",
+        [cutoff, through or datetime.min],
+    ).fetchone()[0]
+
+
+def prune_silver(
+    db: duckdb.DuckDBPyConnection, retention_days: int, now: datetime | None = None,
+    margin: timedelta = timedelta(0),
+) -> int:
+    """Delete Silver positions older than the retention, at most 90 days. A hard cap.
+
+    The job writes a Gold snapshot before this when rows past the cutoff are not covered by one
+    (``silver_needs_snapshot``), so the Gold derived from them is on record first. If that did
+    not happen the rows are deleted anyway and an aggregate warning is logged: counts and the
+    date range only, never a vessel. Gold has no fixed end and is never touched.
     """
     if not table_exists(db, "silver_ais_positions"):
         return 0
-    cutoff = (now or datetime.now(UTC).replace(tzinfo=None)) - timedelta(days=retention_days)
-    through = (
-        db.execute("SELECT max(data_through) FROM gold_snapshot").fetchone()[0]
-        if table_exists(db, "gold_snapshot") else None
-    )
-    if through is None:
-        logger.info("Silver prune skipped: no Gold snapshot is recorded yet")
-        return 0
-    cutoff = min(cutoff, through)
+    cutoff = silver_cutoff(retention_days, now, margin)
+    through = silver_snapshot_through(db)
     db.begin()
     try:
+        uncovered, first, last = db.execute(
+            "SELECT count(*), min(ts), max(ts) FROM silver_ais_positions WHERE ts < ? AND ts >= ?",
+            [cutoff, through or datetime.min],
+        ).fetchone()
         deleted = db.execute(
             "DELETE FROM silver_ais_positions WHERE ts < ?", [cutoff]
         ).fetchone()[0]
@@ -230,6 +268,11 @@ def prune_silver(db: duckdb.DuckDBPyConnection, retention_days: int, now=None) -
     except Exception:
         db.rollback()
         raise
+    if uncovered:
+        logger.warning(
+            "Silver retention cap: deleted %s positions from %s to %s that no Gold snapshot "
+            "covers (newest snapshot through %s)", uncovered, first, last, through,
+        )
     return deleted
 
 
