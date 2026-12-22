@@ -55,6 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     run_periodic(lake.snapshot, stop, settings.snapshot_interval_min)
                 ),
             ]
+            if settings.lake_compaction_enabled:
+                lake_tasks.append(asyncio.create_task(run_periodic(
+                    lake.compact_niced, stop, settings.lake_compaction_interval_min
+                )))
             if settings.silver_gold_enabled:
                 lake_tasks.append(asyncio.create_task(run_periodic(
                     make_silver_gold_job(writer, settings), stop, settings.silver_gold_interval_min
@@ -90,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             await task
                 finally:
                     stop.set()
+                    lake.closing.set()
                     finished, _ = await asyncio.wait([batch_task, *lake_tasks])
                     for task in finished:
                         task.result()

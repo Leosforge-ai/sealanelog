@@ -382,6 +382,7 @@ def test_blocklist_survives_restart_and_hides_stored_rows_in_api_responses(tmp_p
         assert [v["mmsi"] for v in client.get("/api/vessels").json()] == [MMSI + 1]
         assert client.get(f"/api/vessels/{MMSI}").status_code == 404
         assert client.get(f"/api/vessels/{MMSI}/track").json() == []
+        assert client.get(f"/api/vessels/{MMSI}/history").status_code == 404
         assert client.get(f"/api/vessels/{MMSI + 1}").status_code == 200
         calls = client.get("/api/ports/UN:FIHEL/calls").json()
         assert [call["mmsi"] for call in calls] == [MMSI + 1]

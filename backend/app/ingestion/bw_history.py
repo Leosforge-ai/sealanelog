@@ -16,6 +16,7 @@ import duckdb
 import httpx
 
 from app.config import Settings
+from app.db.connection import duckdb_config
 from app.ingestion.barentswatch import TokenCache, configured
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ COPY (
 
 
 def _to_parquet(raw: Path, target: Path, start: datetime, end: datetime) -> int:
-    with duckdb.connect() as db:
+    with duckdb.connect(config=duckdb_config()) as db:
         db.execute(
             TRACK_SQL.replace("{target}", str(target)),
             [str(raw), start.replace(tzinfo=None), end.replace(tzinfo=None)],
@@ -178,7 +179,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     countries = args.countries.split(",")
-    with duckdb.connect(args.ports_db, read_only=True) as db:
+    with duckdb.connect(args.ports_db, read_only=True, config=duckdb_config()) as db:
         ports = db.execute(
             "SELECT port_id, latitude, longitude, geofence_radius_m FROM ports "
             f"WHERE country_code IN ({','.join('?' * len(countries))}) ORDER BY port_id",

@@ -20,6 +20,7 @@ from pathlib import Path
 import duckdb
 
 from app.db.bulk import bulk_insert
+from app.db.connection import duckdb_config
 from app.engines.port_calls import PortCallDetector, VesselTrack
 from app.schemas import Port, PortCall, VesselLatestState, VesselPosition
 
@@ -568,7 +569,7 @@ def _all_columns() -> tuple[str, ...]:
 
 
 def _context(args) -> Backfill:
-    with duckdb.connect(args.ports_db, read_only=True) as db:
+    with duckdb.connect(args.ports_db, read_only=True, config=duckdb_config()) as db:
         ports = [
             Port.model_validate(
                 dict(
@@ -585,7 +586,7 @@ def _context(args) -> Backfill:
         existing = db.execute(
             "SELECT mmsi, port_id, arrival_ts, departure_ts FROM port_calls"
         ).fetchall()
-    staging = duckdb.connect(str(args.staging))
+    staging = duckdb.connect(str(args.staging), config=duckdb_config())
     return Backfill(
         staging,
         ports,
@@ -642,7 +643,7 @@ def main() -> None:
                     log.warning("%s unavailable (%s); stopping", url, exc)
                     break
             with duckdb.connect(
-                str(scratch_path), config={"memory_limit": args.memory_limit}
+                str(scratch_path), config={**duckdb_config(), "memory_limit": args.memory_limit}
             ) as scratch:
                 if args.source == "dma_ais":
                     load = lambda s: load_dma_day(s, bf.cells, zip_path, args.work_dir)  # noqa: E731

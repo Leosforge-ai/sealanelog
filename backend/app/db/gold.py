@@ -28,7 +28,7 @@ from datetime import UTC, date, datetime, timedelta
 import duckdb
 
 from app.config import Settings
-from app.db import suppression
+from app.db import bronze, suppression
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.lake_flusher import _copy
 from app.db.legs import classify_pending
@@ -663,10 +663,6 @@ BRONZE_COLUMNS = (
 HOT_MARGIN = timedelta(hours=6)
 
 
-def _lake_hour(dataset: str) -> datetime:
-    return datetime.strptime(dataset.removeprefix("ais_positions/"), "dt=%Y-%m-%d/hour=%H")
-
-
 def _stage_bronze(db: duckdb.DuckDBPyConnection, start: datetime) -> int:
     """Bronze from ``start``: lake hours that left the hot buffer, plus the hot buffer.
 
@@ -674,13 +670,7 @@ def _stage_bronze(db: duckdb.DuckDBPyConnection, start: datetime) -> int:
     """
     hot_start = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
     until = hot_start + HOT_MARGIN if hot_start else datetime.max
-    lake = {
-        _lake_hour(dataset): uri
-        for dataset, uri in db.execute(
-            "SELECT dataset, last_flush_uri FROM lake_watermarks"
-            " WHERE starts_with(dataset, 'ais_positions/dt=')"
-        ).fetchall()
-    }
+    lake = bronze.lake_hours(db)
     lake = {hour: uri for hour, uri in lake.items() if start - timedelta(hours=1) <= hour < until}
     needed = {
         hour for (hour,) in db.execute(
@@ -695,7 +685,7 @@ def _stage_bronze(db: duckdb.DuckDBPyConnection, start: datetime) -> int:
         db.execute(
             f"CREATE OR REPLACE TABLE {REBUILD_LAKE} AS SELECT {BRONZE_COLUMNS}"
             " FROM read_parquet(?) WHERE ts >= ?",
-            [[lake[hour] for hour in sorted(lake)], start - timedelta(hours=1)],
+            [list(dict.fromkeys(lake[hour] for hour in sorted(lake))), start - timedelta(hours=1)],
         )
     else:
         db.execute(f"CREATE OR REPLACE TABLE {REBUILD_LAKE} AS"

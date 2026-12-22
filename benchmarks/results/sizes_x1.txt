@@ -1,0 +1,4 @@
+3.0G	SCRATCH/x1/daily_rg122880
+751M	SCRATCH/x1/daily_rg30720
+827M	SCRATCH/x1/daily_unsorted
+825M	SCRATCH/x1/hourly
