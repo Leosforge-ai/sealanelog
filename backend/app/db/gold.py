@@ -44,7 +44,6 @@ FACT_KEY = {"fact_port_call": "port_call_key", "fact_stay": "stay_key",
             "fact_voyage": "voyage_key"}
 DIMENSION_ORDER = {"dim_vessel": "vessel_key", "dim_port": "port_key", "dim_source": "source_key"}
 EVENT_SOURCES = "('LOCAL_GEOFENCE', 'DIGITRAFFIC')"
-VESSEL_MATCHES = ("exact", "earliest_known", "stub")
 
 
 def hkey(expression: str) -> str:

@@ -86,18 +86,6 @@ def materialize(db: duckdb.DuckDBPyConnection) -> int:
     return len(rows)
 
 
-def whole_vessel_mmsis(db: duckdb.DuckDBPyConnection) -> set[int]:
-    return {mmsi for mmsi, start, end in suppression_rows(db) if start is None and end is None}
-
-
-def point_suppressed(mmsi: str, ts: str) -> str:
-    """SQL: the position of ``mmsi`` at ``ts`` lies in a window (needs ``materialize``)."""
-    return (
-        f"EXISTS (SELECT 1 FROM {TABLE} s WHERE s.mmsi = {mmsi} "
-        f"AND (s.w_start IS NULL OR {ts} >= s.w_start) AND (s.w_end IS NULL OR {ts} < s.w_end))"
-    )
-
-
 def interval_suppressed(mmsi: str, start: str, end: str) -> str:
     """SQL: the event ``[start, end)`` of ``mmsi`` overlaps a window; an empty end is ongoing."""
     return (
