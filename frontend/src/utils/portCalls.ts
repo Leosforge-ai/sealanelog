@@ -3,6 +3,9 @@ export interface PortCallInput {
   port_id: string
   port_name?: string | null
   port_country?: string | null
+  /** The main port a terminal-level port belongs to; the port itself when it has none. */
+  parent_port_id?: string | null
+  parent_port_name?: string | null
   arrival_ts: string
   departure_ts: string | null
 }
@@ -10,6 +13,8 @@ export interface PortCallInput {
 export interface PortCallRow {
   id: string
   port: string
+  /** The terminal, when the call was at a terminal of `port`; empty otherwise. */
+  terminal: string
   country: string
   arrival: string
   departure: string | null
@@ -35,9 +40,11 @@ export function portCallRows(calls: PortCallInput[], now: number): PortCallRow[]
     .map(({ call, arrival }) => {
       const departure = call.departure_ts ? Date.parse(call.departure_ts) : NaN
       const end = Number.isFinite(departure) ? departure : now
+      const atTerminal = Boolean(call.parent_port_id && call.parent_port_id !== call.port_id)
       return {
         id: call.call_id,
-        port: call.port_name || call.port_id,
+        port: atTerminal ? call.parent_port_name || call.parent_port_id! : call.port_name || call.port_id,
+        terminal: atTerminal ? call.port_name || call.port_id : '',
         country: call.port_country ?? '',
         arrival: call.arrival_ts,
         departure: Number.isFinite(departure) ? call.departure_ts : null,

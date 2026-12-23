@@ -27,6 +27,7 @@ from app.ingestion import (
     openwaters,
 )
 from app.ingestion.port_corrections import correct_registry
+from app.ingestion.port_parents import refresh_parents
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.ingestion.replay import Replay
 from app.ingestion.supervisor import supervise
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             await asyncio.to_thread(seed_sample_if_empty, writer)
             await asyncio.to_thread(correct_registry, writer)
+            await asyncio.to_thread(refresh_parents, writer)
             store = LiveStore(writer)
             await asyncio.to_thread(store.hydrate)
             app.state.store = store

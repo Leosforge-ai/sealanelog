@@ -6,11 +6,9 @@ import logging
 import re
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
-from difflib import SequenceMatcher
 from io import StringIO
 from pathlib import Path
 from time import sleep
-from unicodedata import normalize
 
 import httpx
 from pydantic import TypeAdapter
@@ -18,8 +16,14 @@ from pydantic import TypeAdapter
 from app.config import ROOT, Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
-from app.geo import distance_m
-from app.ingestion.port_corrections import apply_corrections
+from app.ingestion.port_corrections import (
+    INFERRED_FILE,
+    apply_corrections,
+    merge_choices,
+    merged_port,
+    normalized_name,
+    pair_duplicates,
+)
 from app.schemas import Port
 
 logger = logging.getLogger(__name__)
@@ -48,10 +52,6 @@ LOCODE_COLUMNS = (
     "coordinates",
     "remarks",
 )
-
-
-def normalized_name(text: str) -> str:
-    return "".join(char for char in normalize("NFKD", text).casefold() if char.isalnum())
 
 
 def _decode(contents: bytes) -> str:
@@ -191,32 +191,14 @@ def _parse_locode(path: Path, country_names: dict[str, str]) -> list[Port]:
     return ports
 
 
-def merge_ports(wpi: list[Port], locodes: list[Port]) -> list[Port]:
-    by_country = defaultdict(list)
-    by_code = {port.port_id: port for port in locodes}
-    for port in by_code.values():
-        by_country[port.country_code].append((port, normalized_name(port.name)))
-
-    candidates = []
-    for port in wpi:
-        wpi_name = normalized_name(port.name)
-        for locode, locode_name in by_country[port.country_code]:
-            if abs(port.latitude - locode.latitude) > 0.135:
-                continue
-            meters = distance_m(port, locode)
-            if meters < 15_000:
-                similarity = SequenceMatcher(None, wpi_name, locode_name).ratio()
-                if similarity > 0.75:
-                    candidates.append((-similarity, meters, port.port_id, locode.port_id))
-
+def merge_ports(wpi: list[Port], locodes: list[Port], choices: dict | None = None) -> list[Port]:
     merged = {port.port_id: port for port in wpi}
-    for _, _, wpi_id, un_id in sorted(candidates):
-        if wpi_id in merged and un_id in by_code:
-            port = merged.pop(wpi_id)
-            locode = by_code.pop(un_id)
-            merged[un_id] = port.model_copy(
-                update={"port_id": un_id, "unlocode": locode.unlocode, "source": "WPI+UNLOCODE"}
-            )
+    by_code = {port.port_id: port for port in locodes}
+    for pair in pair_duplicates(wpi, locodes):
+        merged.pop(pair.wpi.port_id)
+        del by_code[pair.locode.port_id]
+        merged[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule,
+                                                  (choices or {}).get(pair.locode.port_id))
     return sorted([*merged.values(), *by_code.values()], key=lambda port: port.port_id)
 
 
@@ -235,7 +217,11 @@ def _download_wpi(url: str, country_names: dict[str, str]) -> list[Port]:
 
 
 def load_ports(
-    locode_files: list[Path], *, wpi_file: Path | None = None, wpi_url: str = WPI_URL
+    locode_files: list[Path],
+    *,
+    wpi_file: Path | None = None,
+    wpi_url: str = WPI_URL,
+    inferred: Path = INFERRED_FILE,
 ) -> list[Port]:
     country_names: dict[str, str] = {}
     locodes = [port for path in locode_files for port in _parse_locode(path, country_names)]
@@ -254,7 +240,7 @@ def load_ports(
             else:
                 logger.warning("Local WPI CSV absent at %s; using UN/LOCODE only", WPI_FILE)
                 wpi = []
-    return apply_corrections(merge_ports(wpi, locodes))
+    return apply_corrections(merge_ports(wpi, locodes, merge_choices(inferred)), inferred)
 
 
 def seed_sample_if_empty(writer: BatchWriter) -> None:

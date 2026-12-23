@@ -1,19 +1,15 @@
-from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from itertools import product
-from math import cos, floor, radians, sin
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
 from app.config import Settings
-from app.geo import EARTH_RADIUS_M, distance_m
+from app.geo import Coordinates, SphereGrid, distance_m
 from app.schemas import Port, PortCall, VesselLatestState, VesselPosition
 
 EXIT_MULTIPLIER = 1.25
-NEIGHBORS = tuple(product((-1, 0, 1), repeat=3))
 
 
 class PortCallSettings(BaseSettings):
@@ -22,38 +18,54 @@ class PortCallSettings(BaseSettings):
     port_call_min_dwell_min: float = Field(default=15, gt=0, allow_inf_nan=False)
 
 
+@dataclass(frozen=True)
+class PortZone:
+    """One circle of a port's area: its geofence, or a terminal away from its reference point
+    (see ``app.ingestion.port_berths``)."""
+
+    port_id: str
+    latitude: float
+    longitude: float
+    radius_m: float
+
+
 class PortIndex:
-    def __init__(self, ports: Iterable[Port]):
+    def __init__(self, ports: Iterable[Port], zones: Iterable[PortZone] = ()):
         self.by_id = {port.port_id: port for port in ports}
-        self.max_radius = max((port.geofence_radius_m for port in self.by_id.values()), default=0)
-        self.cell_size = max(self.max_radius, 1) / EARTH_RADIUS_M
-        self.cells: dict[tuple[int, int, int], list[Port]] = defaultdict(list)
-        for port in self.by_id.values():
-            self.cells[self._cell(port)].append(port)
+        self.areas: dict[str, list[PortZone]] = {
+            port.port_id: [
+                PortZone(port.port_id, port.latitude, port.longitude, port.geofence_radius_m)
+            ]
+            for port in self.by_id.values()
+        }
+        for zone in zones:
+            if zone.port_id in self.areas:
+                self.areas[zone.port_id].append(zone)
+        every = [zone for areas in self.areas.values() for zone in areas]
+        self.max_radius = max((zone.radius_m for zone in every), default=0)
+        self.grid: SphereGrid[PortZone] = SphereGrid(self.max_radius)
+        for zone in every:
+            self.grid.add(zone.latitude, zone.longitude, zone)
 
-    def _cell(self, point: Port | VesselPosition) -> tuple[int, int, int]:
-        # A spherical grid has no seam at the antimeridian and no narrow polar cells.
-        lat = radians(point.latitude)
-        lon = radians(point.longitude)
-        return (
-            floor(cos(lat) * cos(lon) / self.cell_size),
-            floor(cos(lat) * sin(lon) / self.cell_size),
-            floor(sin(lat) / self.cell_size),
+    def nearest(self, position: Coordinates) -> tuple[Port, float] | None:
+        """The port with an area around the position; of several, the nearest area centre."""
+        nearest = min(
+            (
+                (meters, zone.port_id)
+                for zone in self.grid.near(position.latitude, position.longitude)
+                if (meters := distance_m(position, zone)) < zone.radius_m
+            ),
+            default=None,
         )
+        if nearest is None:
+            return None
+        meters, port_id = nearest
+        return self.by_id[port_id], meters
 
-    def nearest(self, position: VesselPosition) -> tuple[Port, float] | None:
-        """Find the nearest port within the largest indexed geofence radius."""
-        x, y, z = self._cell(position)
-        candidates = (
-            (distance_m(position, port), port.port_id, port)
-            for dx, dy, dz in NEIGHBORS
-            for port in self.cells.get((x + dx, y + dy, z + dz), ())
+    def inside(self, port_id: str, position: Coordinates, factor: float = 1.0) -> bool:
+        return any(
+            distance_m(position, zone) < zone.radius_m * factor for zone in self.areas[port_id]
         )
-        nearest = min(candidates, default=None)
-        if nearest and nearest[0] <= self.max_radius:
-            meters, _, port = nearest
-            return port, meters
-        return None
 
 
 @dataclass
@@ -74,11 +86,12 @@ class PortCallDetector:
         self,
         ports: Iterable[Port],
         *,
+        zones: Iterable[PortZone] = (),
         settings: PortCallSettings | None = None,
         latest: Iterable[VesselLatestState] = (),
         open_calls: Iterable[PortCall] = (),
     ):
-        self.index = PortIndex(ports)
+        self.index = PortIndex(ports, zones)
         self.min_dwell = timedelta(minutes=(settings or PortCallSettings()).port_call_min_dwell_min)
         calls = {
             (call.mmsi, call.port_id): call
@@ -114,17 +127,21 @@ class PortCallDetector:
         event = None
         if state == "UNDERWAY":
             nearest = self.index.nearest(position)
-            if nearest and nearest[1] < nearest[0].geofence_radius_m:
+            if nearest:
                 port_id = nearest[0].port_id
                 state = "APPROACHING"
                 track.slow_since = position.ts if is_slow(position) else None
         else:
             assert port_id is not None
-            port = self.index.by_id[port_id]
-            meters = distance_m(position, port)
-            outside_exit = meters > port.geofence_radius_m * EXIT_MULTIPLIER
+            inside = self.index.inside(port_id, position)
+            if state == "APPROACHING" and not inside and (nearest := self.index.nearest(position)):
+                # Past the edge of the port it approached and inside a neighbour's area: the
+                # ship approaches the neighbour now, or a stop there would make no call.
+                port_id, inside = nearest[0].port_id, True
+                track.slow_since = None
+            outside_exit = not self.index.inside(port_id, position, EXIT_MULTIPLIER)
             if state == "APPROACHING":
-                if meters < port.geofence_radius_m and is_slow(position):
+                if inside and is_slow(position):
                     track.slow_since = track.slow_since or position.ts
                     if position.ts - track.slow_since >= self.min_dwell:
                         arrival = track.slow_since

@@ -58,10 +58,20 @@ test('port call rows are newest first with name, country and duration', () => {
     { call_id: 'bad', port_id: 'XXBAD', arrival_ts: 'nonsense', departure_ts: null },
   ], now)
   assert.deepEqual(rows.map((row) => row.id), ['open', 'bare', 'old'])
-  assert.deepEqual(rows[0], { id: 'open', port: 'Helsinki', country: 'FI', arrival: ago(2 * H), departure: null, duration: '2 h' })
+  assert.deepEqual(rows[0], { id: 'open', port: 'Helsinki', terminal: '', country: 'FI', arrival: ago(2 * H), departure: null, duration: '2 h' })
   assert.equal(rows[1].port, 'XXABC')
   assert.equal(rows[1].country, '')
   assert.equal(rows[2].duration, '2 h 40 min')
+})
+
+test('a call at a terminal shows the main port with the terminal as detail', () => {
+  const [row] = portCallRows([{ call_id: 'doel', port_id: 'UN:BEDEL', port_name: 'Doel', port_country: 'BE',
+    parent_port_id: 'UN:BEANR', parent_port_name: 'Antwerpen', arrival_ts: ago(H), departure_ts: null }], now)
+  assert.equal(row.port, 'Antwerpen')
+  assert.equal(row.terminal, 'Doel')
+  const [own] = portCallRows([{ call_id: 'anr', port_id: 'UN:BEANR', port_name: 'Antwerpen',
+    parent_port_id: 'UN:BEANR', parent_port_name: 'Antwerpen', arrival_ts: ago(H), departure_ts: null }], now)
+  assert.equal(own.terminal, '')
 })
 
 test('durations stay short', () => {

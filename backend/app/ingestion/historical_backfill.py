@@ -21,7 +21,8 @@ import duckdb
 
 from app.db.bulk import bulk_insert
 from app.db.connection import duckdb_config
-from app.engines.port_calls import PortCallDetector, VesselTrack
+from app.engines.port_calls import PortCallDetector, PortZone, VesselTrack
+from app.ingestion.port_corrections import active_ports, terminal_zones
 from app.schemas import Port, PortCall, VesselLatestState, VesselPosition
 
 SOURCES = {
@@ -161,19 +162,21 @@ class CallDeduper:
 # ---- geometry prefilter ----------------------------------------------------------------------
 
 
-def port_cells(ports: Iterable[Port]) -> set[tuple[int, int]]:
+def port_cells(ports: Iterable[Port], zones: Iterable[PortZone] = ()) -> set[tuple[int, int]]:
     cells = set()
-    for port in ports:
-        radius = port.geofence_radius_m * KEEP_RADIUS_FACTOR
+    circles = [(p.latitude, p.longitude, p.geofence_radius_m) for p in ports]
+    circles += [(z.latitude, z.longitude, z.radius_m) for z in zones]
+    for latitude, longitude, geofence_radius_m in circles:
+        radius = geofence_radius_m * KEEP_RADIUS_FACTOR
         dlat = radius / 110_540
-        dlon = radius / (111_320 * max(math.cos(math.radians(port.latitude)), 0.01))
+        dlon = radius / (111_320 * max(math.cos(math.radians(latitude)), 0.01))
         for cx in range(
-            math.floor((port.latitude - dlat) / CELL_DEGREES),
-            math.floor((port.latitude + dlat) / CELL_DEGREES) + 1,
+            math.floor((latitude - dlat) / CELL_DEGREES),
+            math.floor((latitude + dlat) / CELL_DEGREES) + 1,
         ):
             for cy in range(
-                math.floor((port.longitude - dlon) / CELL_DEGREES),
-                math.floor((port.longitude + dlon) / CELL_DEGREES) + 1,
+                math.floor((longitude - dlon) / CELL_DEGREES),
+                math.floor((longitude + dlon) / CELL_DEGREES) + 1,
             ):
                 cells.add((cx, cy))
     return cells
@@ -268,7 +271,9 @@ class Backfill:
 
     def __post_init__(self):
         self.staging.execute(STAGING_DDL)
-        self.cells = port_cells(self.ports)
+        self.ports = active_ports(self.ports)
+        self.zones = terminal_zones()
+        self.cells = port_cells(self.ports, self.zones)
         # Calls staged by a previous run are also existing calls.
         self.deduper = CallDeduper(self.deduper_rows())
 
@@ -285,7 +290,7 @@ class Backfill:
         )
 
     def detector(self, source: str) -> PortCallDetector:
-        detector = PortCallDetector(self.ports)
+        detector = PortCallDetector(self.ports, zones=self.zones)
         load_state(self.staging, source, detector)
         return detector
 

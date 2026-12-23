@@ -11,6 +11,7 @@ import ReplayBar from './components/ReplayBar'
 import RecognitionModal from './components/RecognitionModal'
 import SearchBar from './components/SearchBar'
 import VesselDrawer from './components/VesselDrawer'
+import PortInferences from './components/PortInferences'
 import { basemaps, loadBasemap, saveBasemap, seamarkAttribution, type BasemapId } from './utils/basemaps'
 import { API_BASE_URL, RECOGNITION_OFFERED } from './config'
 import { useColourMode } from './hooks/useColourMode'
@@ -286,6 +287,7 @@ export default function App() {
         {selectedPort.unlocode && <span>{selectedPort.unlocode}</span>}
         <span>{selectedPort.country_code}</span>
       </div>
+      <PortInferences port={selectedPort} />
     </>
   )
 
