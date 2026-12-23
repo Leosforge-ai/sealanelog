@@ -155,6 +155,7 @@ def merge_duplicates(ports: list[Port], inferred: Path | dict = INFERRED_FILE) -
     """The registry as ``merge_registry_duplicates`` leaves it, in memory. ``inferred`` gives
     the merge choices: a file, or the choices themselves by UN/LOCODE port id."""
     choices = inferred if isinstance(inferred, dict) else merge_choices(inferred)
+    ports = active_ports(ports)  # a WPI row already merged and kept for its rows pairs no more
     wpi = [p for p in ports if p.port_id.startswith("WPI:") and p.source == "WPI"]
     locodes = [p for p in ports if p.port_id.startswith("UN:") and p.wpi_number is None]
     by_id = {port.port_id: port for port in ports}
@@ -287,9 +288,13 @@ def merge_registry_duplicates(writer: BatchWriter,
                               inferred: Path = INFERRED_FILE) -> list[DuplicatePair]:
     """Merge WPI-only rows into the UN/LOCODE-only rows they duplicate, as a reseed would."""
     choices = merge_choices(inferred)
+    # A WPI row already merged and kept for its rows carries the merged row's WPI number.
     rows = [Port.model_validate(row) for row in read_rows(
-        writer.db, """SELECT * FROM ports WHERE (port_id LIKE 'WPI:%' AND source = 'WPI')
-                      OR (port_id LIKE 'UN:%' AND wpi_number IS NULL)""")]
+        writer.db, """SELECT * FROM ports p WHERE ((port_id LIKE 'WPI:%' AND source = 'WPI')
+                      OR (port_id LIKE 'UN:%' AND wpi_number IS NULL))
+                      AND NOT (port_id LIKE 'WPI:%' AND EXISTS (
+                          SELECT 1 FROM ports m WHERE m.wpi_number = p.wpi_number
+                            AND m.port_id NOT LIKE 'WPI:%'))""")]
     pairs = pair_duplicates([p for p in rows if p.port_id.startswith("WPI:")],
                             [p for p in rows if p.port_id.startswith("UN:")])
     for pair in pairs:
