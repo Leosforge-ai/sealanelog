@@ -34,7 +34,6 @@ export const de: Record<string, string> = {
   'Current port': 'Aktueller Hafen',
   'Cursor coordinates': 'Cursor-Koordinaten',
   'Data delivered by BarentsWatch · Norwegian Coastal Administration': 'Daten bereitgestellt von BarentsWatch · Norwegische Küstenverwaltung',
-  'Data from the Norwegian Coastal Administration (Kystverket)': 'Data from the Norwegian Coastal Administration (Kystverket)',
   'Datenschutz': 'Datenschutz',
   'Departed': 'Abgefahren',
   'Departed (UTC)': 'Abfahrt (UTC)',

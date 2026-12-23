@@ -1,5 +1,4 @@
-"""One privacy filter for every intake path: Digitraffic, BarentsWatch, Kystverket, Open Waters,
-replay.
+"""One privacy filter for every intake path: Digitraffic, BarentsWatch, Open Waters, replay.
 
 SeaLaneLog holds no personal data, so the following never reach Bronze, the live store, the
 WebSocket stream, the API or the lake: Class B transponders (AIS messages 18, 19 and 24),

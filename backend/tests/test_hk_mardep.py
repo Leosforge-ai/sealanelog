@@ -184,3 +184,26 @@ def test_writer_refuses_detected_calls_as_imports(writer):
 
 def test_run_returns_when_disabled():
     asyncio.run(hk_mardep.run(None, Settings(_env_file=None, hk_mardep_enable=False)))
+
+
+def test_imported_calls_reach_the_lake_export(tmp_path):
+    from app.db.lake_flusher import EVENTS, LakeFlusher
+
+    settings = Settings(_env_file=None, duckdb_path=tmp_path / "lake.duckdb",
+                        lake_path=tmp_path / "lake", r2_account_id="")
+    writer = BatchWriter.open(settings)
+    try:
+        writer.db.executemany(
+            "INSERT INTO vessels (mmsi, imo, callsign, ais_ship_type) VALUES (?, ?, ?, ?)", VESSELS
+        )
+        hk_mardep.import_feeds(writer.db, contents(*ALL), run_id="run-1")
+        LakeFlusher(writer, settings).export(
+            "port_calls", "events/port_calls.parquet", EVENTS["port_calls"]
+        )
+        exported = read_rows(
+            writer.db, "SELECT DISTINCT detection_source, count(*) AS n FROM read_parquet(?) "
+            "GROUP BY 1", [str(tmp_path / "lake" / "events" / "port_calls.parquet")],
+        )
+        assert exported == [{"detection_source": "HK_MARDEP", "n": 4}]
+    finally:
+        writer.db.close()

@@ -59,7 +59,8 @@ REFERENCES = {
 }
 EVENTS = {
     "port_calls": f"""
-        SELECT * FROM port_calls WHERE detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
+        SELECT * FROM port_calls
+        WHERE detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
           AND {NOT_BLOCKED}
     """,
     "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages WHERE {NOT_BLOCKED}",

@@ -226,16 +226,11 @@ export default function App() {
   const snapshot = !replayActive && status === 'Snapshot Mode (R2)'
   const live = !replayActive && status === 'Live'
   const attribution = [...basemaps[basemap].attribution, ...(seamarks ? [seamarkAttribution] : [])]
-  // Credits the data licences require wherever the data is shown. The Kystverket line is the
-  // NLOD wording and reads the same in German.
+  // Credits the data licences require wherever the data is shown.
   const dataCredits = [
     {
       text: t('Data delivered by BarentsWatch · Norwegian Coastal Administration'),
       href: 'https://developer.barentswatch.no/docs/AIS/live-ais-api/',
-    },
-    {
-      text: t('Data from the Norwegian Coastal Administration (Kystverket)'),
-      href: 'https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/',
     },
     {
       text: t('Hong Kong port calls: Marine Department, HKSAR Government, via DATA.GOV.HK'),

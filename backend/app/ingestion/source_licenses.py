@@ -1,8 +1,6 @@
 AIS_SOURCE_REGISTRY = {
     "digitraffic": True,
     "barentswatch": True,
-    # Raw NMEA stream of the Norwegian Coastal Administration, NLOD 2.0, no sign-up.
-    "kystverket": True,
     "dma_replay": True,
     "dma_ais": True,
     "barentswatch_historic": True,

@@ -24,7 +24,6 @@ from app.ingestion import (
     digitraffic,
     enrichment,
     hk_mardep,
-    kystverket,
     openwaters,
 )
 from app.ingestion.ports_seeder import seed_sample_if_empty
@@ -85,9 +84,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     supervise("sanctions", lambda: enrichment.run_sanctions(store, settings))
                 ),
                 asyncio.create_task(supervise("replay", replay.run)),
-                asyncio.create_task(
-                    supervise("kystverket", lambda: kystverket.run(store, settings))
-                ),
                 asyncio.create_task(
                     supervise("hk_mardep", lambda: hk_mardep.run(writer, settings))
                 ),
@@ -166,7 +162,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "active_feeds": sorted(store.active_feeds),
             "openwaters_streams": list(store.openwaters_streams.values()),
             "privacy_dropped": store.privacy.metrics(),
-            "cross_feed_duplicates": dict(store.cross_feed_duplicates),
             **counts,
         }
 

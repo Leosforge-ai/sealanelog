@@ -1,6 +1,5 @@
 from array import array
 from bisect import bisect_left
-from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from math import isnan, nan
@@ -37,12 +36,6 @@ TRACK_MIN_INTERVAL_US = 30_000_000
 TRACK_MAX_POINTS = 2880
 HYDRATE_CHUNK = 50_000
 HELD_MAX = 50_000  # vessels of unknown ship type kept in memory, newest last
-# Feeds that relay the same receivers (BarentsWatch and the Kystverket raw stream) send one AIS
-# report twice. A fix from another feed within this time and distance of a recent one is that
-# report again and is not stored twice.
-DUPLICATE_WINDOW_US = 30_000_000
-DUPLICATE_DEGREES = 1e-4  # about 11 m
-RECENT_FIXES = 4
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _US = timedelta(microseconds=1)
 
@@ -159,8 +152,6 @@ class LiveStore:
         self.active_feeds: set[str] = set()
         # Per Open Waters connection: msg/s, thinning, boxes; shown in /api/health.
         self.openwaters_streams: dict[str, dict] = {}
-        self.recent_fixes: dict[int, list[tuple[int, float, float, str]]] = {}
-        self.cross_feed_duplicates: Counter[str] = Counter()
         self._next_prune = datetime.min.replace(tzinfo=UTC)
         self.port_calls = PortCallDetector(())
 
@@ -235,7 +226,6 @@ class LiveStore:
         """Drop all live state of a vessel and queue deletion of its stored rows."""
         self.held.pop(mmsi, None)
         known = False
-        self.recent_fixes.pop(mmsi, None)
         for state in (self.latest, self.vessels, self.tracks, self.navigation, self.stays):
             known = state.pop(mmsi, None) is not None or known
         known = self.port_calls.tracks.pop(mmsi, None) is not None or known
@@ -339,27 +329,7 @@ class LiveStore:
             return
         self._position(position, vessel)
 
-    def _duplicate(self, position: AISPosition) -> bool:
-        """True if another feed already delivered this report; remembers it otherwise."""
-        ts = _micros(position.ts)
-        recent = self.recent_fixes.setdefault(position.mmsi, [])
-        for seen_ts, lat, lon, source in recent:
-            if (
-                source != position.source
-                and abs(seen_ts - ts) <= DUPLICATE_WINDOW_US
-                and abs(lat - position.latitude) <= DUPLICATE_DEGREES
-                and abs(lon - position.longitude) <= DUPLICATE_DEGREES
-            ):
-                self.cross_feed_duplicates[position.source] += 1
-                return True
-        recent.append((ts, position.latitude, position.longitude, position.source))
-        if len(recent) > RECENT_FIXES:
-            del recent[0]
-        return False
-
     def _position(self, position: AISPosition, vessel: VesselStatic) -> None:
-        if self._duplicate(position):
-            return
         if navigation := self.navigation.get(position.mmsi):
             destination, eta = navigation
             position = position.model_copy(
@@ -405,8 +375,6 @@ class LiveStore:
                 if not track.ts:
                     del self.tracks[mmsi]
                     self.stays.pop(mmsi, None)
-            for mmsi in [m for m, fixes in self.recent_fixes.items() if fixes[-1][0] < cutoff_us]:
-                del self.recent_fixes[mmsi]
             self._next_prune = now + timedelta(minutes=1)
         if position.ts >= cutoff and self.tracks.setdefault(position.mmsi, _Track()).add(
             _micros(position.ts), position.longitude, position.latitude, position.sog_knots,
