@@ -21,6 +21,14 @@ Every data source used by this project, with its licence, the credit text to sho
 | [OpenSeaMap](https://www.openseamap.org/) | Seamark overlay (buoys, beacons, lights) | ODbL (OpenStreetMap data) | © OpenSeaMap contributors. | Raster tiles from `tiles.openseamap.org`, fetched by the browser. |
 | [EOX Sentinel-2 cloudless](https://s2maps.eu/) | Satellite basemap | CC BY-NC-SA 4.0 (non-commercial, share-alike) | Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0. Contains modified Copernicus Sentinel data. | WMTS tiles from `tiles.maps.eox.at`, fetched by the browser. Not usable commercially. |
 
+### Port registry corrections
+
+`backend/app/ingestion/port_corrections.py` holds hand corrections to the seeded registry, each with its evidence. They are applied on every seed and, once per startup, to the registry in DuckDB, so a reseed keeps them.
+
+| Port | Correction | Evidence |
+| --- | --- | --- |
+| `UN:BRSSA` Salvador | Moved from 13°00'S 38°29'W (UN/LOCODE, on land, 4.8 km from the berths) to -12.9709, -38.5164 with a 3 km geofence. Absorbs the duplicate `WPI:12770` Port De Salvador, keeping its WPI number, harbour size, type and draft. | Median of the 42 stationary ships Open Waters last saw in the port of Salvador on 22-23 December 2026, all within 2.5 km. Aratu (`UN:BRARB`) and Madre de Deus (`UN:BRMDD`) stay 16 and 22 km clear of the new geofence. |
+
 ## Development and reference data (not shown in production)
 
 | Source | Used for | Notes |

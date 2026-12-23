@@ -258,3 +258,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Text: README, `config.py`, `.env.example` and the Silver/Gold runbook no longer say the job is off in production.
 - Kept: `CONTRACT_CARBON_AGENTS.md` (frozen; it still names OpenSeaWatch and `r2://openseawatch-data`), phase and wave reports in `docs/progress/`, CHANGELOG, past entries in this file, the installed systemd units.
 - Verification: `make test` (with `VITE_ALLOW_PLACEHOLDER_OPERATOR=1`, as in CI) exited 0 before every commit: 422 backend tests, Ruff clean, typecheck and build, 66 frontend tests.
+
+## Salvador in the port registry (2026-12-23, branch `lharaujo/brssa-registry-fix`)
+
+- Owner decision: keep the Salvador Open Waters box and fix BRSSA. UN/LOCODE puts BRSSA on land in Rio Vermelho, 4.8 km from the berths, where none of the 42 ships Open Waters last saw moored would fall in its 2 km geofence. WPI 12770 "Port De Salvador" sits at the berths but was never merged with BRSSA: the names match below the 0.75 threshold. The same happened to WPI 12772 "Aratu", which duplicates BRARB; that one is listed, not fixed.
+- `app/ingestion/port_corrections.py`: `CORRECTIONS` (point, geofence, absorbed duplicates, evidence), `apply_corrections` in `load_ports`, `correct_registry` at startup before the live store loads the ports. An absorbed row is deleted only while no port call, voyage, stay or vessel state refers to it. A second run changes nothing.
+- Read-only survey of the 4,013 registry ports inside the 140 Open Waters boxes, using 112,330 Gold berth stays: 255 ports have 20 or more berth stays (5 or more ships) that lie inside no geofence, with the port as the nearest point within 10 km. 175 of them have their stays' median farther than the geofence radius. The largest are Baytown (Houston Ship Channel), Changi, Lillo/Zandvliet/Kallo/Doel (Antwerp), Europoort, Batu Ampar and Sekupang (Batam), Norsworthy, Kwai Chung, Port Fourchon and Cai Mep. These are candidates, not fixed.
+- Tests: corrections on a seed and on a database, idempotence, a referenced duplicate kept, no overlap with Aratu or Madre de Deus, a reseed keeps the fix.

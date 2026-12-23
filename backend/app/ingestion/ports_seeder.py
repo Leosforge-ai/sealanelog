@@ -19,6 +19,7 @@ from app.config import ROOT, Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
 from app.geo import distance_m
+from app.ingestion.port_corrections import apply_corrections
 from app.schemas import Port
 
 logger = logging.getLogger(__name__)
@@ -253,7 +254,7 @@ def load_ports(
             else:
                 logger.warning("Local WPI CSV absent at %s; using UN/LOCODE only", WPI_FILE)
                 wpi = []
-    return merge_ports(wpi, locodes)
+    return apply_corrections(merge_ports(wpi, locodes))
 
 
 def seed_sample_if_empty(writer: BatchWriter) -> None:
