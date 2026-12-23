@@ -47,6 +47,7 @@ from app.ingestion.port_corrections import (
     CORRECTIONS,
     INFERRED_FILE,
     DuplicatePair,
+    active_ports,
     apply_corrections,
     inferred_zones,
     merge_choices,
@@ -482,9 +483,10 @@ def write_report(path: Path, result: dict) -> None:
 def run(db: duckdb.DuckDBPyConnection, rules: BerthRules = BerthRules(),
         previous: Path = INFERRED_FILE, since: datetime | None = None) -> dict:
     registry = [Port.model_validate(r) for r in read_rows(db, "SELECT * FROM ports")]
+    active = active_ports(registry)
     merges = pair_duplicates(
-        [p for p in registry if p.port_id.startswith("WPI:") and p.source == "WPI"],
-        [p for p in registry if p.port_id.startswith("UN:") and p.wpi_number is None],
+        [p for p in active if p.port_id.startswith("WPI:") and p.source == "WPI"],
+        [p for p in active if p.port_id.startswith("UN:") and p.wpi_number is None],
     )
     choices = choose_merge_points(db, merges, previous)
     ports = base_registry(registry, previous, choices)

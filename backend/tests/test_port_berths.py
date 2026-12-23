@@ -309,8 +309,15 @@ def test_registry_merge_keeps_a_referenced_duplicate_out_of_detection(writer, ca
     assert after["UN:SGSIN"].wpi_number == 50000
     assert sorted(p.port_id for p in active_ports(list(after.values()))) == ["UN:BRARB", "UN:SGSIN"]
     caplog.clear()
+    # The kept WPI row pairs with nothing else later, not even a UN/LOCODE row of its name.
+    keppel = SINGAPORE.model_copy(update={"port_id": "UN:SGKEP", "unlocode": "SGKEP",
+                                          "name": "Keppel", "latitude": 1.2667})
+    writer.write_ports([keppel])
+    after["UN:SGKEP"] = ports(writer)["UN:SGKEP"]
     correct_registry(writer, inferred=tmp_path / "none.json")
-    assert ports(writer) == after and "merged" not in caplog.text
+    assert ports(writer) == after and "merged" not in caplog.text and "one port" not in caplog.text
+    assert merge_duplicates(list(after.values()), {}) == sorted(
+        active_ports(list(after.values())), key=lambda p: p.port_id)
 
 
 def test_inference_and_correction_are_idempotent(writer, tmp_path):
