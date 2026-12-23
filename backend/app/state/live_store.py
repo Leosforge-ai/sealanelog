@@ -18,7 +18,7 @@ from app.engines.recognition import (
     infer_glec_vessel_class,
 )
 from app.geo import distance_m
-from app.ingestion.port_corrections import active_ports, terminal_zones
+from app.ingestion.port_corrections import active_ports, retired_aliases, terminal_zones
 from app.privacy import PrivacyFilter
 from app.schemas import (
     AISPosition,
@@ -182,6 +182,7 @@ class LiveStore:
         self.port_calls = PortCallDetector(
             active_ports(ports),
             zones=terminal_zones(),
+            aliases=retired_aliases(ports),
             latest=self.latest.values(),
             open_calls=(
                 PortCall.model_validate(row)
