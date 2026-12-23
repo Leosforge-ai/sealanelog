@@ -207,3 +207,25 @@ def test_imported_calls_reach_the_lake_export(tmp_path):
         assert exported == [{"detection_source": "HK_MARDEP", "n": 4}]
     finally:
         writer.db.close()
+
+
+def test_run_imports_and_lists_the_feed_while_it_works(writer, monkeypatch):
+    from app.state.live_store import LiveStore
+
+    store = LiveStore(writer)
+    seen = []
+
+    async def fetch(client):
+        return contents(*ALL)
+
+    async def sleep(delay):
+        seen.append(set(store.active_feeds))
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(hk_mardep, "fetch", fetch)
+    monkeypatch.setattr(hk_mardep.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(hk_mardep.run(store, Settings(_env_file=None, hk_mardep_enable=True)))
+    assert seen == [{"hk_mardep"}]
+    assert "hk_mardep" not in store.active_feeds
+    assert set(calls(writer)) == {AFALES, APEX, MERLION, ATHENA}

@@ -85,7 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
                 asyncio.create_task(supervise("replay", replay.run)),
                 asyncio.create_task(
-                    supervise("hk_mardep", lambda: hk_mardep.run(writer, settings))
+                    supervise("hk_mardep", lambda: hk_mardep.run(store, settings))
                 ),
             ]
             if settings.enable_digitraffic:

@@ -30,6 +30,7 @@ from app.db.writer import BatchWriter, write_imported_calls
 from app.ingestion.historical_backfill import exclusion_reason
 from app.ingestion.source_licenses import PORT_CALL_SOURCE_LICENCES
 from app.schemas import Port, PortCall
+from app.state.live_store import LiveStore
 
 logger = logging.getLogger(__name__)
 SOURCE = "hk_mardep"
@@ -248,30 +249,39 @@ async def fetch(client: httpx.AsyncClient) -> dict[str, bytes]:
     return contents
 
 
-async def run(writer: BatchWriter, settings: Settings) -> None:
-    """Poll the feeds every ``hk_mardep_interval_min``; failures retry with backoff."""
+async def run(store: LiveStore, settings: Settings) -> None:
+    """Poll the feeds every ``hk_mardep_interval_min``; failures retry with backoff.
+
+    The source is listed in ``store.active_feeds`` while its last poll succeeded.
+    """
     if not settings.hk_mardep_enable:
         return
     interval = settings.hk_mardep_interval_min * 60
     backoff = 30.0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30), trust_env=False) as client:
-        while True:
-            try:
-                contents = await fetch(client)
-                run_id = datetime.now(UTC).strftime("hk-%Y%m%dT%H%M%SZ")
-                result = await asyncio.to_thread(
-                    writer.serialized,
-                    lambda db: import_feeds(db, contents, run_id=run_id),
-                )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30), trust_env=False) as client:
+            while True:
+                try:
+                    contents = await fetch(client)
+                    run_id = datetime.now(UTC).strftime("hk-%Y%m%dT%H%M%SZ")
+                    result = await asyncio.to_thread(
+                        store.writer.serialized,
+                        lambda db: import_feeds(db, contents, run_id=run_id),
+                    )
+                except (httpx.HTTPError, ET.ParseError, ValueError, duckdb.Error) as exc:
+                    store.active_feeds.discard(SOURCE)
+                    logger.warning(
+                        "HK MARDEP poll failed (%s), retrying in %ds", type(exc).__name__, backoff
+                    )
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2, interval)
+                    continue
+                store.active_feeds.add(SOURCE)
                 logger.info("HK MARDEP import: %s", json.dumps(result))
                 backoff = 30.0
                 await asyncio.sleep(interval)
-            except (httpx.HTTPError, ET.ParseError, ValueError, duckdb.Error) as exc:
-                logger.warning(
-                    "HK MARDEP poll failed (%s), retrying in %ds", type(exc).__name__, backoff
-                )
-                await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, interval)
+    finally:
+        store.active_feeds.discard(SOURCE)
 
 
 def main() -> None:
