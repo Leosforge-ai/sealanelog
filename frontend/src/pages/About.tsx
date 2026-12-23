@@ -30,6 +30,12 @@ export const sources = [
     href: 'https://www.dma.dk/safety-at-sea/navigational-information/ais-data',
   },
   {
+    name: 'Hong Kong Marine Department vessel arrivals and departures',
+    use: 'Port calls at Hong Kong from 1 December 2026: actual arrival and departure times of ocean-going vessels, refreshed every 20 minutes. A vessel is matched by IMO number or call sign to a ship we already track; agent names are not stored. A call we detected from AIS takes precedence.',
+    licence: 'Source: Marine Department, The Government of the Hong Kong Special Administrative Region, via DATA.GOV.HK. The Government of the HKSAR owns the intellectual property rights in the data. Used under the DATA.GOV.HK Terms and Conditions of Use.',
+    href: 'https://data.gov.hk/en-data/dataset/hk-md-mardep-vessel-arrivals-and-departures',
+  },
+  {
     name: 'Open Waters',
     use: 'AIS positions from a global receiver network, used for selected port approaches outside Finland and Norway. Coverage is uneven.',
     licence: 'Used under the Open Waters API terms and limits.',
@@ -92,6 +98,7 @@ const usedForDe: Record<string, string> = {
   'BarentsWatch / Norwegian Coastal Administration': 'Live-AIS-Positionen in der norwegischen Wirtschaftszone sowie rund um Spitzbergen und Jan Mayen. Der offene Dienst lässt Fischereifahrzeuge unter 15 m und Freizeitfahrzeuge unter 45 m aus.',
   'Kystverket / BarentsWatch Historic AIS': 'Historische AIS-Daten ab dem 1. Dezember 2026 für Häfen in Norwegen. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert.',
   'Danish Maritime Authority AIS data': 'Tägliche AIS-Dateien für dänische Gewässer ab dem 1. Dezember 2026. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert. Class-B-Transponder, Freizeitfahrzeuge und Militärschiffe sind ausgenommen.',
+  'Hong Kong Marine Department vessel arrivals and departures': 'Hafenanläufe in Hongkong ab dem 1. Dezember 2026: tatsächliche Ankunfts- und Abfahrtszeiten von Seeschiffen, alle 20 Minuten aktualisiert. Ein Schiff wird über IMO-Nummer oder Rufzeichen einem Schiff zugeordnet, das wir bereits verfolgen; Namen von Agenturen werden nicht gespeichert. Ein aus AIS erkannter Anlauf hat Vorrang.',
   'Open Waters': 'AIS-Positionen aus einem weltweiten Empfängernetz, genutzt für ausgewählte Hafenzufahrten außerhalb Finnlands und Norwegens. Die Abdeckung ist ungleichmäßig.',
   'NGA World Port Index': 'Hafenstandorte und -namen für das Hafenregister.',
   'UNECE UN/LOCODE': 'Standardisierte Hafen- und Ortscodes.',

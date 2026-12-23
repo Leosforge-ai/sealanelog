@@ -226,6 +226,17 @@ export default function App() {
   const snapshot = !replayActive && status === 'Snapshot Mode (R2)'
   const live = !replayActive && status === 'Live'
   const attribution = [...basemaps[basemap].attribution, ...(seamarks ? [seamarkAttribution] : [])]
+  // Credits the data licences require wherever the data is shown.
+  const dataCredits = [
+    {
+      text: t('Data delivered by BarentsWatch · Norwegian Coastal Administration'),
+      href: 'https://developer.barentswatch.no/docs/AIS/live-ais-api/',
+    },
+    {
+      text: t('Hong Kong port calls: Marine Department, HKSAR Government, via DATA.GOV.HK'),
+      href: 'https://data.gov.hk/en-data/dataset/hk-md-mardep-vessel-arrivals-and-departures',
+    },
+  ]
 
   const layerProps = {
     basemap,
@@ -361,9 +372,9 @@ export default function App() {
                   {attribution.map(({ text, href }) => (
                     <a key={href} href={href} className="mr-2 underline">{text}</a>
                   ))}
-                  <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="underline">
-                    {t('Data delivered by BarentsWatch · Norwegian Coastal Administration')}
-                  </a>
+                  {dataCredits.map(({ text, href }) => (
+                    <a key={href} href={href} className="mr-2 underline">{text}</a>
+                  ))}
                 </p>
                 <p className="text-xs leading-5 text-slate-300">
                   <LegalLinks className="[&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3 [&_a]:underline" />
@@ -390,9 +401,9 @@ export default function App() {
           {attribution.map(({ text, href }) => (
             <a key={href} href={href} className="mr-2 hover:underline">{text}</a>
           ))}
-          <a href="https://developer.barentswatch.no/docs/AIS/live-ais-api/" className="hover:underline">
-            {t('Data delivered by BarentsWatch · Norwegian Coastal Administration')}
-          </a>
+          {dataCredits.map(({ text, href }) => (
+            <a key={href} href={href} className="mr-2 last:mr-0 hover:underline">{text}</a>
+          ))}
         </span>
       </p>
       {RECOGNITION_OFFERED && recognitionOpen && <RecognitionModal onClose={() => setRecognitionOpen(false)} />}

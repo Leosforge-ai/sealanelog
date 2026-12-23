@@ -446,6 +446,140 @@ def write_backfilled_calls(
     return {"staged": staged, "inserted": len(inserted), "skipped": staged - len(inserted)}
 
 
+IMPORT_NEARBY_M = 30_000
+# Haversine metres between ports a and b; the imported port record and a detected call's port
+# may be different entries for the same harbour (e.g. UN:HKHKG and UN:HKHKC).
+_PORT_DISTANCE_M = """2 * 6371008.8 * asin(sqrt(
+    pow(sin(radians(b.latitude - a.latitude) / 2), 2)
+    + cos(radians(a.latitude)) * cos(radians(b.latitude))
+      * pow(sin(radians(b.longitude - a.longitude) / 2), 2)))"""
+_IMPORT_OVERLAP = """(abs(epoch(e.arrival_ts) - epoch(s.arrival_ts)) <= 1800
+          OR (s.arrival_ts < coalesce(e.departure_ts, TIMESTAMP '9999-12-31')
+              AND e.arrival_ts < coalesce(s.departure_ts, TIMESTAMP '9999-12-31')))"""
+
+
+def write_imported_calls(
+    db: duckdb.DuckDBPyConnection,
+    calls: list[PortCall],
+    *,
+    source: str,
+    source_file: str | None,
+    licence: str,
+    run_id: str,
+    ports: Iterable[Port] = (),
+    dry_run: bool = False,
+) -> dict[str, int]:
+    """Write port calls imported from a port authority's records, idempotently.
+
+    Calls detected from AIS win: an imported call is skipped when the same MMSI has another
+    call within ``IMPORT_NEARBY_M`` of its port that overlaps it or arrives within 30 minutes,
+    and an imported call that such a detected call overlaps later is removed. A call already
+    imported (same ``call_id``) only gains a departure time or IMO it lacked. ``ports`` are
+    added when missing and never overwrite an existing row. ``dry_run`` rolls everything back
+    and only counts.
+    """
+    detection = {call.detection_source for call in calls}
+    if len(detection) > 1 or detection & {"LOCAL_GEOFENCE", "DIGITRAFFIC"}:
+        raise ValueError("Imported calls need one import detection_source")
+    db.begin()
+    try:
+        added_ports = 0
+        if ports := list(ports):
+            added_ports = len(db.execute(
+                _insert_sql("ports", PORT_COLUMNS)
+                + " ON CONFLICT (port_id) DO NOTHING RETURNING port_id",
+                [_records(ports, PORT_COLUMNS)],
+            ).fetchall())
+        db.execute(
+            "CREATE OR REPLACE TEMP TABLE imported_calls AS SELECT * FROM port_calls WHERE false"
+        )
+        if calls:
+            db.execute(_insert_sql("imported_calls", CALL_COLUMNS), [_records(calls, CALL_COLUMNS)])
+        db.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE nearby_ports AS
+            SELECT a.port_id AS imported, b.port_id AS existing
+            FROM ports a, ports b
+            WHERE a.port_id IN (SELECT port_id FROM imported_calls UNION
+                                SELECT port_id FROM port_calls
+                                WHERE detection_source IN (SELECT DISTINCT detection_source
+                                                           FROM imported_calls))
+              AND (a.port_id = b.port_id OR {_PORT_DISTANCE_M} <= ?)
+            """,
+            [IMPORT_NEARBY_M],
+        )
+        removed = [row[0] for row in db.execute(
+            f"""
+            DELETE FROM port_calls s
+            WHERE s.detection_source IN (SELECT DISTINCT detection_source FROM imported_calls)
+              AND EXISTS (
+                SELECT 1 FROM port_calls e JOIN nearby_ports n
+                  ON n.imported = s.port_id AND n.existing = e.port_id
+                WHERE e.mmsi = s.mmsi AND e.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
+                  AND {_IMPORT_OVERLAP})
+            RETURNING s.call_id
+            """
+        ).fetchall()]
+        if removed:
+            db.execute(
+                "DELETE FROM port_call_provenance WHERE call_id IN (SELECT unnest(?))", [removed]
+            )
+        updated = db.execute(
+            """
+            UPDATE port_calls c SET
+                departure_ts = coalesce(c.departure_ts, s.departure_ts),
+                dwell_hours = coalesce(c.dwell_hours, s.dwell_hours),
+                imo = coalesce(c.imo, s.imo)
+            FROM imported_calls s
+            WHERE c.call_id = s.call_id
+              AND ((c.departure_ts IS NULL AND s.departure_ts IS NOT NULL)
+                   OR (c.imo IS NULL AND s.imo IS NOT NULL))
+            RETURNING c.call_id
+            """
+        ).fetchall()
+        inserted = [row[0] for row in db.execute(
+            f"""
+            INSERT INTO port_calls ({', '.join(CALL_COLUMNS)})
+            SELECT {', '.join(f's.{c}' for c in CALL_COLUMNS)} FROM imported_calls s
+            WHERE s.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+              AND s.port_id IN (SELECT port_id FROM ports)
+              AND NOT EXISTS (SELECT 1 FROM port_calls e WHERE e.call_id = s.call_id)
+              AND NOT EXISTS (
+                SELECT 1 FROM port_calls e JOIN nearby_ports n
+                  ON n.imported = s.port_id AND n.existing = e.port_id
+                WHERE e.mmsi = s.mmsi AND {_IMPORT_OVERLAP})
+            ORDER BY s.arrival_ts
+            RETURNING call_id
+            """
+        ).fetchall()]
+        if inserted:
+            db.execute(
+                """
+                INSERT INTO port_call_provenance
+                SELECT unnest(?), ?, ?, ?, now(), ?
+                ON CONFLICT DO NOTHING
+                """,
+                [inserted, source, source_file, licence, run_id],
+            )
+        db.execute("DROP TABLE imported_calls")
+        db.execute("DROP TABLE nearby_ports")
+        if dry_run:
+            db.rollback()
+        else:
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "records": len(calls),
+        "inserted": len(inserted),
+        "updated": len(updated),
+        "skipped": len(calls) - len(inserted) - len(updated),
+        "removed_for_detected_call": len(removed),
+        "ports_added": added_ports,
+    }
+
+
 class BatchWriter:
     def __init__(self, db: duckdb.DuckDBPyConnection, settings: Settings | None = None):
         self.db = db

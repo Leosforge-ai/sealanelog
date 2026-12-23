@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     barentswatch_secret_id: str | None = None
     barentswatch_token_url: str = "https://id.barentswatch.no/connect/token"
     barentswatch_api_base: str = "https://live.ais.barentswatch.no"
+    # Hong Kong Marine Department arrivals and departures via DATA.GOV.HK, polled as port calls.
+    hk_mardep_enable: bool = True
+    hk_mardep_interval_min: float = Field(default=20, gt=0, allow_inf_nan=False)
     openwaters_api_key: SecretStr = SecretStr("")
     openwaters_tier: Literal["personal", "commercial"] = "personal"
     openwaters_ws_url: str = "wss://ais.openwaters.io/v1/stream"

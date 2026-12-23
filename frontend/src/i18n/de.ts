@@ -60,6 +60,7 @@ export const de: Record<string, string> = {
   'High contrast': 'Hoher Kontrast',
   'High speed': 'Schnellfahrzeug',
   'Historical replay': 'Historische Wiedergabe',
+  'Hong Kong port calls: Marine Department, HKSAR Government, via DATA.GOV.HK': 'Hafenanläufe Hongkong: Marine Department, Regierung der SVR Hongkong, über DATA.GOV.HK',
   'I answer to the email address you gave; please check your spam folder if you do not see a reply.': 'Ich antworte an die angegebene E-Mail-Adresse; schauen Sie bitte im Spam-Ordner nach, falls Sie keine Antwort sehen.',
   'Impressum': 'Impressum',
   'In port': 'Im Hafen',
