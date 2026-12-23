@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     cors_origins: str = f"http://localhost:5173,https://{PAGES_PROJECT}.pages.dev"
     # The project's own Pages host (and its preview deployments) plus the production domain.
     cors_origin_regex: str | None = (
-        r"https://([a-z0-9-]+\.)?(openseawatch|sealanelog)\.pages\.dev|https://(openseawatch|sealanelog)\.leosforge\.xyz"
+        r"https://([a-z0-9-]+\.)?sealanelog\.pages\.dev|https://sealanelog\.leosforge\.xyz"
     )
     sealanelog_public_origin: str | None = None
 
