@@ -54,7 +54,7 @@ Bronze, Silver and Gold:
   <img alt="Gold star, key columns" src="docs/diagrams/gold-star-brief.svg">
 </picture>
 
-- The Silver and Gold job (`SILVER_GOLD_ENABLED`) is built and tested but **off in production** until the privacy notice describes it; see [docs/SILVER_GOLD_RUNBOOK.md](docs/SILVER_GOLD_RUNBOOK.md).
+- The Silver and Gold job (`SILVER_GOLD_ENABLED`) runs in production since 2026-12-16, after the privacy notice described it; see [docs/SILVER_GOLD_RUNBOOK.md](docs/SILVER_GOLD_RUNBOOK.md).
 
 ## How it is built with AI agents
 

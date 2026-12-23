@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
     lake_retention_days: int = Field(default=30, gt=0)  # raw ais_positions partitions in the lake
-    # Silver and Gold stay off until the owner enables them (docs/SILVER_GOLD_RUNBOOK.md).
+    # Silver and Gold: off by default, on in production via the unit (docs/SILVER_GOLD_RUNBOOK.md).
     silver_gold_enabled: bool = False
     # Silver positions; at most 90 days, the privacy notice promises it. Gold has no fixed end.
     silver_retention_days: int = Field(default=90, gt=0, le=90)
