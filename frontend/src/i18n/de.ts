@@ -26,6 +26,11 @@ export const de: Record<string, string> = {
   'Chart': 'Seekarte',
   'Close': 'Schließen',
   'Close port details': 'Hafendetails schließen',
+  'Inferred from AIS, not registry data': 'Aus AIS abgeleitet, keine Registerdaten',
+  'Position moved to where ships berth: {stays} stays of {ships} ships, {days}. The registry puts it at {lat}, {lon}.':
+    'Position dorthin verlegt, wo Schiffe festmachen: {stays} Liegezeiten von {ships} Schiffen, {days}. Laut Register liegt der Hafen bei {lat}, {lon}.',
+  '{count} terminal areas added where ships berth outside the registry geofence: {stays} stays of {ships} ships, {days}.':
+    '{count} Terminalbereiche ergänzt, wo Schiffe außerhalb des Register-Geofence festmachen: {stays} Liegezeiten von {ships} Schiffen, {days}.',
   'Close vessel details': 'Schiffsdetails schließen',
   'Close {name}': '{name} schließen',
   'Colour vision': 'Farbsehen',

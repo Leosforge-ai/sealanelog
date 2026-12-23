@@ -1,20 +1,35 @@
-"""Hand corrections to the port registry, kept with their evidence.
+"""Corrections to the port registry, kept with their evidence.
 
-They are applied to every seed (``ports_seeder.load_ports``) and, once per startup, to the
-registry already in DuckDB (``correct_registry``), so a reseed cannot undo them. A correction
-moves a port's reference point and geofence to where ships actually berth. It can also absorb
-a duplicate row that the WPI/UN/LOCODE name match missed; the duplicate is deleted from DuckDB
-only while no port call, voyage, stay or vessel state refers to it.
+Three kinds, applied to every seed (``ports_seeder.load_ports``) and, once per startup, to the
+registry already in DuckDB (``correct_registry``), so a reseed cannot undo them:
+
+- **Duplicates.** A WPI row and a UN/LOCODE row for the same port become one row under the
+  UN/LOCODE id, as the seeder merges them (``pair_duplicates``). In DuckDB the WPI row is deleted
+  only while no port call, voyage, stay or vessel state refers to it; a referenced one stays for
+  those rows but is left out of port-call detection (``active_ports``).
+- **Hand corrections** (``CORRECTIONS``): a port moved to where ships berth, with its evidence.
+- **Inferred from berth stays** (``port_zones.json``, written by ``app.ingestion.port_berths``):
+  a reference point moved to the berths ships use, or terminal zones added to a port. Each one
+  carries its evidence, and the API shows it with the port, since it is not registry data.
 """
 
+import json
 import logging
+import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+from functools import cache
+from pathlib import Path
+from unicodedata import normalize
 
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
+from app.engines.port_calls import PortZone
+from app.geo import distance_m
 from app.schemas import Port
 
 logger = logging.getLogger(__name__)
+INFERRED_FILE = Path(__file__).with_name("port_zones.json")
 
 
 @dataclass(frozen=True)
@@ -46,6 +61,155 @@ REFERENCES = (
 )
 WPI_FIELDS = ("wpi_number", "harbor_size", "harbor_type", "max_vessel_draft_m")
 
+# --- duplicates -----------------------------------------------------------------------------
+
+NAME_MATCH_M = 15_000
+NAME_SIMILARITY = 0.75
+TOKEN_MATCH_M = 5_000
+# Words that name the kind of place rather than the place: "Port De Salvador" is "Salvador".
+GENERIC_WORDS = frozenset({
+    "port", "porto", "puerto", "portu", "harbour", "harbor", "pt", "ko", "of", "the", "de", "da",
+    "do", "dos", "das", "del", "la", "le", "el", "les", "los",
+})  # fmt: skip
+
+
+def normalized_name(text: str) -> str:
+    return "".join(char for char in normalize("NFKD", text).casefold() if char.isalnum())
+
+
+def name_tokens(text: str) -> frozenset[str]:
+    words = re.split(r"[^a-z0-9]+", normalize("NFKD", text).casefold().encode("ascii", "ignore")
+                     .decode())
+    return frozenset(word for word in words if word and word not in GENERIC_WORDS)
+
+
+def tokens_match(a: str, b: str) -> bool:
+    """One name's distinctive words all appear in the other, and one of them is a real word:
+    'Aratu' and 'Aratu Pt / Candeias', 'Port De Salvador' and 'Salvador'."""
+    left, right = name_tokens(a), name_tokens(b)
+    shared = left & right
+    return bool(shared) and (left <= right or right <= left) and max(map(len, shared)) >= 4
+
+
+@dataclass(frozen=True)
+class DuplicatePair:
+    wpi: Port
+    locode: Port
+    meters: float
+    rule: str  # 'name' (similar names within 15 km) or 'tokens' (same words within 5 km)
+
+
+def pair_duplicates(wpi: list[Port], locodes: list[Port]) -> list[DuplicatePair]:
+    """WPI and UN/LOCODE rows that are the same port, each row in at most one pair.
+
+    First the seeder's original rule (names over 0.75 similar within 15 km, most similar first),
+    then, among the rows left, the same distinctive name words within 5 km, nearest first.
+    """
+    by_country: dict[str, list[Port]] = {}
+    for port in locodes:
+        by_country.setdefault(port.country_code, []).append(port)
+    name_candidates, token_candidates = [], []
+    for port in wpi:
+        wpi_name = normalized_name(port.name)
+        for locode in by_country.get(port.country_code, ()):
+            if abs(port.latitude - locode.latitude) > 0.135:
+                continue
+            meters = distance_m(port, locode)
+            if meters >= NAME_MATCH_M:
+                continue
+            similarity = SequenceMatcher(None, wpi_name, normalized_name(locode.name)).ratio()
+            if similarity > NAME_SIMILARITY:
+                name_candidates.append((-similarity, meters, port.port_id, locode.port_id))
+            elif meters <= TOKEN_MATCH_M and tokens_match(port.name, locode.name):
+                token_candidates.append((meters, meters, port.port_id, locode.port_id))
+    ports = {port.port_id: port for port in [*wpi, *locodes]}
+    pairs, used = [], set()
+    for rule, candidates in (("name", name_candidates), ("tokens", token_candidates)):
+        for _, meters, wpi_id, un_id in sorted(candidates):
+            if wpi_id in used or un_id in used:
+                continue
+            used.update((wpi_id, un_id))
+            pairs.append(DuplicatePair(ports[wpi_id], ports[un_id], meters, rule))
+    return pairs
+
+
+def merged_port(wpi: Port, locode: Port, rule: str = "name") -> Port:
+    """The one row a WPI/UN/LOCODE pair becomes: the WPI row under the UN/LOCODE id. Names
+    that differ ('Keppel - (East Singapore)', 'Singapore') keep the UN/LOCODE name."""
+    update = {"port_id": locode.port_id, "unlocode": locode.unlocode, "source": "WPI+UNLOCODE"}
+    if rule == "tokens":
+        update["name"] = locode.name
+    return wpi.model_copy(update=update)
+
+
+def merge_duplicates(ports: list[Port]) -> list[Port]:
+    """The registry as ``merge_registry_duplicates`` leaves it, in memory."""
+    wpi = [p for p in ports if p.port_id.startswith("WPI:") and p.source == "WPI"]
+    locodes = [p for p in ports if p.port_id.startswith("UN:") and p.wpi_number is None]
+    by_id = {port.port_id: port for port in ports}
+    for pair in pair_duplicates(wpi, locodes):
+        del by_id[pair.wpi.port_id]
+        by_id[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule)
+    return active_ports(sorted(by_id.values(), key=lambda port: port.port_id))
+
+
+def active_ports(ports: list[Port]) -> list[Port]:
+    """Leave out WPI rows merged into another row that were kept for the rows referring to
+    them: their WPI number is on the merged row."""
+    merged = {port.wpi_number for port in ports if not port.port_id.startswith("WPI:")}
+    return [
+        port for port in ports
+        if not (port.port_id.startswith("WPI:") and port.wpi_number in merged)
+    ]
+
+
+# --- inferred from berth stays --------------------------------------------------------------
+
+
+@cache
+def inferred_zones(path: Path = INFERRED_FILE) -> tuple[dict, ...]:
+    if not path.is_file():
+        return ()
+    return tuple(json.loads(path.read_text())["zones"])
+
+
+def terminal_zones(path: Path = INFERRED_FILE) -> list[PortZone]:
+    """The extra zones of port areas: inferred terminals, and the registry geofence of a port
+    whose point moved, so that no stop there stops making a call."""
+    zones = []
+    for zone in inferred_zones(path):
+        place = zone if zone["kind"] == "terminal" else zone["from"]
+        zones.append(PortZone(zone["port_id"], place["latitude"], place["longitude"],
+                              place["radius_m"]))
+    return zones
+
+
+def inferred_for(port_id: str, path: Path = INFERRED_FILE) -> list[dict]:
+    return [zone for zone in inferred_zones(path) if zone["port_id"] == port_id]
+
+
+def _same_place(port: Port, place: dict) -> bool:
+    return (
+        abs(port.latitude - place["latitude"]) < 1e-6
+        and abs(port.longitude - place["longitude"]) < 1e-6
+        and abs(port.geofence_radius_m - place["radius_m"]) < 1e-3
+    )
+
+
+def _moved(port: Port, path: Path) -> Port:
+    """The port at its inferred reference point, if one was inferred from where it is now."""
+    for zone in inferred_for(port.port_id, path):
+        if zone["kind"] != "reference" or not _same_place(port, zone["from"]):
+            continue
+        return port.model_copy(update={
+            "latitude": zone["latitude"], "longitude": zone["longitude"],
+            "geofence_radius_m": zone["radius_m"],
+        })
+    return port
+
+
+# --- applying them --------------------------------------------------------------------------
+
 
 def _corrected(port: Port, correction: Correction, absorbed: list[Port]) -> Port:
     update = {
@@ -60,18 +224,60 @@ def _corrected(port: Port, correction: Correction, absorbed: list[Port]) -> Port
     return port.model_copy(update=update)
 
 
-def apply_corrections(ports: list[Port]) -> list[Port]:
+def apply_corrections(ports: list[Port], inferred: Path = INFERRED_FILE) -> list[Port]:
     by_id = {port.port_id: port for port in ports}
     for correction in CORRECTIONS:
         if (port := by_id.get(correction.port_id)) is None:
             continue
         absorbed = [by_id.pop(other) for other in correction.absorbs if other in by_id]
         by_id[correction.port_id] = _corrected(port, correction, absorbed)
-    return sorted(by_id.values(), key=lambda port: port.port_id)
+    return sorted((_moved(port, inferred) for port in by_id.values()),
+                  key=lambda port: port.port_id)
 
 
-def correct_registry(writer: BatchWriter) -> None:
-    """Apply CORRECTIONS to the ports table; a no-op once applied."""
+def _referenced(writer: BatchWriter, port_id: str) -> bool:
+    tables = {row["table_name"] for row in read_rows(
+        writer.db, "SELECT table_name FROM duckdb_tables() WHERE schema_name = 'main'")}
+    return any(read_rows(writer.db, f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1",
+                         [port_id])
+               for table, column in REFERENCES if table in tables)
+
+
+def _absorb(writer: BatchWriter, other: Port, into: str) -> None:
+    if _referenced(writer, other.port_id):
+        logger.warning("Port registry: %s kept, it is still referenced", other.port_id)
+        return
+    writer.serialized(lambda db, pid=other.port_id: db.execute(
+        "DELETE FROM ports WHERE port_id = ?", [pid]))
+    logger.warning("Port registry: %s merged into %s", other.port_id, into)
+
+
+def _write_if_changed(writer: BatchWriter, before: Port, after: Port) -> bool:
+    if after.model_dump(exclude={"updated_at"}) == before.model_dump(exclude={"updated_at"}):
+        return False
+    writer.write_ports([after])
+    return True
+
+
+def merge_registry_duplicates(writer: BatchWriter) -> list[DuplicatePair]:
+    """Merge WPI-only rows into the UN/LOCODE-only rows they duplicate, as a reseed would."""
+    rows = [Port.model_validate(row) for row in read_rows(
+        writer.db, """SELECT * FROM ports WHERE (port_id LIKE 'WPI:%' AND source = 'WPI')
+                      OR (port_id LIKE 'UN:%' AND wpi_number IS NULL)""")]
+    pairs = pair_duplicates([p for p in rows if p.port_id.startswith("WPI:")],
+                            [p for p in rows if p.port_id.startswith("UN:")])
+    for pair in pairs:
+        if _write_if_changed(writer, pair.locode, merged_port(pair.wpi, pair.locode, pair.rule)):
+            logger.warning("Port registry: %s and %s are one port (%s, %.0f m)",
+                           pair.locode.port_id, pair.wpi.port_id, pair.rule, pair.meters)
+        _absorb(writer, pair.wpi, pair.locode.port_id)
+    return pairs
+
+
+def correct_registry(writer: BatchWriter, inferred: Path = INFERRED_FILE) -> None:
+    """Merge duplicates, then apply CORRECTIONS and the inferred reference points to the ports
+    table; a no-op once applied."""
+    merge_registry_duplicates(writer)
     for correction in CORRECTIONS:
         ids = [correction.port_id, *correction.absorbs]
         rows = {row["port_id"]: Port.model_validate(row) for row in read_rows(
@@ -81,21 +287,21 @@ def correct_registry(writer: BatchWriter) -> None:
             continue
         absorbed = [rows[other] for other in correction.absorbs if other in rows]
         fixed = _corrected(port, correction, absorbed)
-        if fixed.model_dump(exclude={"updated_at"}) != port.model_dump(exclude={"updated_at"}):
-            writer.write_ports([fixed])
+        if _write_if_changed(writer, port, fixed):
             logger.warning(
                 "Port registry: %s moved to %.4f, %.4f with a %g m geofence",
                 fixed.port_id, fixed.latitude, fixed.longitude, fixed.geofence_radius_m,
             )
-        tables = {row["table_name"] for row in read_rows(
-            writer.db, "SELECT table_name FROM duckdb_tables() WHERE schema_name = 'main'")}
         for other in absorbed:
-            used = any(read_rows(writer.db, f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1",
-                                 [other.port_id])
-                       for table, column in REFERENCES if table in tables)
-            if used:
-                logger.warning("Port registry: %s kept, it is still referenced", other.port_id)
-                continue
-            writer.serialized(lambda db, pid=other.port_id: db.execute(
-                "DELETE FROM ports WHERE port_id = ?", [pid]))
-            logger.warning("Port registry: %s merged into %s", other.port_id, fixed.port_id)
+            _absorb(writer, other, fixed.port_id)
+    ids = sorted({zone["port_id"] for zone in inferred_zones(inferred)
+                  if zone["kind"] == "reference"})
+    for row in read_rows(
+        writer.db, "SELECT * FROM ports WHERE port_id IN (SELECT unnest(?::VARCHAR[]))", [ids]
+    ):
+        port = Port.model_validate(row)
+        if _write_if_changed(writer, port, moved := _moved(port, inferred)):
+            logger.warning(
+                "Port registry: %s moved to %.4f, %.4f with a %g m geofence (inferred)",
+                moved.port_id, moved.latitude, moved.longitude, moved.geofence_radius_m,
+            )

@@ -29,6 +29,24 @@ Every data source used by this project, with its licence, the credit text to sho
 | --- | --- | --- |
 | `UN:BRSSA` Salvador | Moved from 13°00'S 38°29'W (UN/LOCODE, on land, 4.8 km from the berths) to -12.9709, -38.5164 with a 3 km geofence. Absorbs the duplicate `WPI:12770` Port De Salvador, keeping its WPI number, harbour size, type and draft. | Median of the 42 stationary ships Open Waters last saw in the port of Salvador on 22-23 December 2026, all within 2.5 km. Aratu (`UN:BRARB`) and Madre de Deus (`UN:BRMDD`) stay 16 and 22 km clear of the new geofence. |
 
+### Duplicate WPI and UN/LOCODE rows
+
+The seeder merges a WPI port into the UN/LOCODE row of the same port when the two lie within 15 km and their names are over 0.75 similar. That missed pairs whose names differ in form, such as `WPI:12772` Aratu and `UN:BRARB` Aratu Pt / Candeias (same point), or Port De Salvador and Salvador. A second rule (`port_corrections.pair_duplicates`) now also merges a WPI row and a UN/LOCODE row of the same country within 5 km when all distinctive words of one name appear in the other (words such as port, porto, puerto, harbour, de and ko do not count) and one shared word has at least four letters. Each row is in at most one pair, nearest first. The merged row keeps the UN/LOCODE id, takes the WPI fields as before and, for this second rule, keeps the UN/LOCODE name. In DuckDB the WPI row is deleted only while nothing refers to it; a WPI row still referenced by a port call, voyage, stay or vessel state stays in the table for those rows, carries the same WPI number as the merged row, and is left out of port-call detection. Every merge is listed in [PORT_ZONES.md](PORT_ZONES.md#duplicate-rows-merged).
+
+### Port zones inferred from berth stays
+
+UN/LOCODE and WPI give one point per port, often the town or the harbour office, with a radius by harbour size (WPI) or 2 km (UN/LOCODE only). Many berths lie outside that circle, and ships moored there made no port call. `backend/app/ingestion/port_berths.py` fills this in from where ships actually berth, using the Gold stationary stays of every AIS source. **These values are inferred, not registry data.** The API returns them with the port (`inferred` in `/api/ports`) and the port panel on the map says so, with the evidence.
+
+- **Evidence.** A Gold stay counts if the ship is a passenger ship, cargo ship or tanker (AIS types 60-89; tugs, pilots and other service craft stop anywhere), the stay is of type berth (most pings reported moored, or no status and at most 50 m of swing; most pings at anchor make it an anchorage), it lasted at least an hour and swung at most 100 m. Stays start below 0.5 kn and end when the ship leaves the area (see the Silver/Gold rules). Blocked MMSIs are left out.
+- **Clusters.** Evidence stays inside no port geofence are grouped into discs of 1.5 km, densest first. A cluster needs at least 15 stays of at least 8 distinct ships.
+- **Anchorages.** A cluster where anchorage stays of the same ship types outnumber berth stays is an anchorage and is left out.
+- **Port.** A cluster goes to the port whose point is nearest, if that is within the port's radius plus 6 km and never more than 15 km. Ports with a hand correction are left as they are.
+- **Moved point or terminal zone.** When a port's largest cluster holds at least 60% of its clusters' stays and its registry geofence holds at most a tenth as many evidence stays, the port's point and radius move to that cluster. Otherwise each cluster becomes a terminal zone, an extra circle of the port's area. A moved port keeps its registry geofence as a zone, so a stop there still makes a call.
+- **No overlap.** Zones are placed largest first and shrink to keep clear of other ports' geofences and zones; a zone that would fall below 500 m or lose half its stays is dropped.
+- **Radius.** The 90th percentile of the cluster's distances from its median point plus 500 m, between 1 and 3 km.
+
+The result is stored in `backend/app/ingestion/port_zones.json` with each zone's evidence (stays, distinct ships, first and last day, and the registry point of a moved port) and listed in [PORT_ZONES.md](PORT_ZONES.md). Moved points are applied on every seed and at startup like the hand corrections; terminal zones are used by port-call detection only and are not written to the ports table. The file is regenerated on purpose, on a read-only copy of the hot buffer: `cd backend && uv run python -m app.ingestion.port_berths --database copy.duckdb --write`. A rerun on the same stays gives the same result, also after its moved points were applied.
+
 ## Development and reference data (not shown in production)
 
 | Source | Used for | Notes |

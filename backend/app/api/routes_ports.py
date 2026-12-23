@@ -1,19 +1,53 @@
 from asyncio import to_thread
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from app.api.routes_vessels import _bbox
 from app.db.connection import read_rows
+from app.ingestion.port_corrections import inferred_for
 from app.schemas import Port, PortCall
 
 router = APIRouter(prefix="/api/ports")
 
 
+class PortInference(BaseModel):
+    """A value filled in from AIS berth stays, not taken from UN/LOCODE or WPI."""
+
+    kind: Literal["reference", "terminal"]
+    zone: str
+    latitude: float
+    longitude: float
+    radius_m: float
+    registry_latitude: float | None = None  # where UN/LOCODE or WPI put a moved port
+    registry_longitude: float | None = None
+    registry_radius_m: float | None = None
+    stays: int
+    ships: int
+    first_day: str
+    last_day: str
+
+
 class PortSummary(Port):
     berthed_vessel_count: int = Field(ge=0)
+    inferred: list[PortInference] = []
+
+
+def _inferences(port_id: str) -> list[PortInference]:
+    found = []
+    for zone in inferred_for(port_id):
+        registry = zone["from"] or {}
+        found.append(PortInference(
+            kind=zone["kind"], zone=zone["zone"], latitude=zone["latitude"],
+            longitude=zone["longitude"], radius_m=zone["radius_m"],
+            registry_latitude=registry.get("latitude"),
+            registry_longitude=registry.get("longitude"),
+            registry_radius_m=registry.get("radius_m"),
+            **{key: zone["evidence"][key] for key in ("stays", "ships", "first_day", "last_day")},
+        ))
+    return found
 
 
 class PortCallResponse(PortCall):
@@ -61,7 +95,8 @@ async def list_ports(
         """,
         [recent, south, north, west <= east, west, east, west, east, term, term, limit],
     )
-    return [PortSummary.model_validate(row) for row in rows]
+    return [PortSummary.model_validate(row | {"inferred": _inferences(row["port_id"])})
+            for row in rows]
 
 
 @router.get("/{port_id}/calls")

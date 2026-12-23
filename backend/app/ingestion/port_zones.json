@@ -1,0 +1,2176 @@
+{
+ "generated": "2026-12-23",
+ "window": {
+  "from": "2026-12-14",
+  "to": "2026-12-23"
+ },
+ "rules": {
+  "min_ship_type": 60,
+  "max_ship_type": 89,
+  "min_dwell_s": 3600,
+  "max_swing_m": 100,
+  "seed_cell_m": 300,
+  "cluster_radius_m": 1500,
+  "min_seed": 3,
+  "min_stays": 15,
+  "min_ships": 8,
+  "max_anchorage_share": 0.5,
+  "zone_margin_m": 500,
+  "zone_min_radius_m": 1000,
+  "zone_max_radius_m": 3000,
+  "zone_floor_m": 500,
+  "attach_beyond_m": 6000,
+  "attach_max_m": 15000,
+  "move_min_share": 0.6,
+  "move_max_inside": 0.1
+ },
+ "zones": [
+  {
+   "port_id": "UN:AEMRP",
+   "name": "Mina Rashid Port",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 25.27255,
+   "longitude": 55.26088,
+   "radius_m": 574.0,
+   "from": null,
+   "distance_m": 2350,
+   "evidence": {
+    "stays": 21,
+    "ships": 11,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 30,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BEDEL",
+   "name": "Doel",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.28678,
+   "longitude": 4.25564,
+   "radius_m": 1417.0,
+   "from": null,
+   "distance_m": 3411,
+   "evidence": {
+    "stays": 126,
+    "ships": 92,
+    "stays_in_zone": 119,
+    "stays_in_old_geofence": 130,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BEDEL",
+   "name": "Doel",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.34495,
+   "longitude": 4.25722,
+   "radius_m": 1279.0,
+   "from": null,
+   "distance_m": 3213,
+   "evidence": {
+    "stays": 42,
+    "ships": 28,
+    "stays_in_zone": 42,
+    "stays_in_old_geofence": 130,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BEKDE",
+   "name": "Kieldrecht",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.27501,
+   "longitude": 4.22395,
+   "radius_m": 1146.0,
+   "from": {
+    "latitude": 51.28333333333333,
+    "longitude": 4.166666666666667,
+    "radius_m": 2000.0
+   },
+   "distance_m": 4090,
+   "evidence": {
+    "stays": 95,
+    "ships": 74,
+    "stays_in_zone": 84,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BELIL",
+   "name": "Lillo",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.29962,
+   "longitude": 4.33135,
+   "radius_m": 1295.0,
+   "from": null,
+   "distance_m": 2180,
+   "evidence": {
+    "stays": 45,
+    "ships": 39,
+    "stays_in_zone": 45,
+    "stays_in_old_geofence": 163,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BEZVT",
+   "name": "Zandvliet",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.3462,
+   "longitude": 4.28476,
+   "radius_m": 638.0,
+   "from": null,
+   "distance_m": 2510,
+   "evidence": {
+    "stays": 167,
+    "ships": 133,
+    "stays_in_zone": 105,
+    "stays_in_old_geofence": 104,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:CAPXT",
+   "name": "Pointe-aux-Trembles",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 45.62271,
+   "longitude": -73.49873,
+   "radius_m": 1771.0,
+   "from": {
+    "latitude": 45.65,
+    "longitude": -73.48333333333333,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3262,
+   "evidence": {
+    "stays": 18,
+    "ships": 13,
+    "stays_in_zone": 18,
+    "stays_in_old_geofence": 1,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:DEBRV",
+   "name": "Bremerhaven",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 53.5987,
+   "longitude": 8.51414,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 8585,
+   "evidence": {
+    "stays": 23,
+    "ships": 21,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 163,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:DEOLO",
+   "name": "Oldenburg",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 53.14136,
+   "longitude": 8.24344,
+   "radius_m": 1813.0,
+   "from": null,
+   "distance_m": 3276,
+   "evidence": {
+    "stays": 19,
+    "ships": 13,
+    "stays_in_zone": 19,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-22"
+   }
+  },
+  {
+   "port_id": "UN:DEWVN",
+   "name": "Wilhelmshaven",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 53.59243,
+   "longitude": 8.15307,
+   "radius_m": 1462.0,
+   "from": null,
+   "distance_m": 6632,
+   "evidence": {
+    "stays": 15,
+    "ships": 15,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 28,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:FRGCP",
+   "name": "Grandcamp-Maisy",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 49.35964,
+   "longitude": 0.99005,
+   "radius_m": 1763.0,
+   "from": {
+    "latitude": 49.38333333333333,
+    "longitude": 0.9666666666666667,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3132,
+   "evidence": {
+    "stays": 33,
+    "ships": 26,
+    "stays_in_zone": 33,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:FRMRS",
+   "name": "Marseille",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 43.34439,
+   "longitude": 5.33417,
+   "radius_m": 1544.0,
+   "from": null,
+   "distance_m": 4052,
+   "evidence": {
+    "stays": 23,
+    "ships": 17,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 59,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:FRPSL",
+   "name": "Port Saint Louis Du Rhone",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 43.41798,
+   "longitude": 4.74437,
+   "radius_m": 1957.0,
+   "from": null,
+   "distance_m": 6997,
+   "evidence": {
+    "stays": 37,
+    "ships": 8,
+    "stays_in_zone": 37,
+    "stays_in_old_geofence": 6,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:GBDFD",
+   "name": "Dartford",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.46894,
+   "longitude": 0.25363,
+   "radius_m": 1934.0,
+   "from": {
+    "latitude": 51.45,
+    "longitude": 0.21666666666666667,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3316,
+   "evidence": {
+    "stays": 16,
+    "ships": 10,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:GRAGT",
+   "name": "Agio Theodoroi",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 37.91618,
+   "longitude": 23.08742,
+   "radius_m": 1000.0,
+   "from": {
+    "latitude": 37.916666666666664,
+    "longitude": 23.116666666666667,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2566,
+   "evidence": {
+    "stays": 33,
+    "ships": 29,
+    "stays_in_zone": 33,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:GRSKA",
+   "name": "Skaramangás",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 38.02873,
+   "longitude": 23.59504,
+   "radius_m": 1265.0,
+   "from": {
+    "latitude": 38.0,
+    "longitude": 23.583333333333332,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3356,
+   "evidence": {
+    "stays": 41,
+    "ships": 32,
+    "stays_in_zone": 41,
+    "stays_in_old_geofence": 2,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:HKABD",
+   "name": "Aberdeen",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 22.27517,
+   "longitude": 114.08024,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 7706,
+   "evidence": {
+    "stays": 20,
+    "ships": 13,
+    "stays_in_zone": 20,
+    "stays_in_old_geofence": 107,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:HKHKC",
+   "name": "Ha Kwai Chung",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 22.33028,
+   "longitude": 114.12618,
+   "radius_m": 1666.0,
+   "from": null,
+   "distance_m": 4162,
+   "evidence": {
+    "stays": 212,
+    "ships": 157,
+    "stays_in_zone": 212,
+    "stays_in_old_geofence": 92,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:HKHKC",
+   "name": "Ha Kwai Chung",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 22.32682,
+   "longitude": 114.10643,
+   "radius_m": 1147.0,
+   "from": null,
+   "distance_m": 4554,
+   "evidence": {
+    "stays": 93,
+    "ships": 41,
+    "stays_in_zone": 84,
+    "stays_in_old_geofence": 92,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:HKHKC",
+   "name": "Ha Kwai Chung",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 22.34045,
+   "longitude": 114.08974,
+   "radius_m": 1957.0,
+   "from": null,
+   "distance_m": 4020,
+   "evidence": {
+    "stays": 84,
+    "ships": 42,
+    "stays_in_zone": 84,
+    "stays_in_old_geofence": 92,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:HKHKC",
+   "name": "Ha Kwai Chung",
+   "kind": "terminal",
+   "zone": "T4",
+   "latitude": 22.34585,
+   "longitude": 114.11854,
+   "radius_m": 1101.0,
+   "from": null,
+   "distance_m": 2323,
+   "evidence": {
+    "stays": 52,
+    "ships": 44,
+    "stays_in_zone": 52,
+    "stays_in_old_geofence": 92,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDBUR",
+   "name": "Batu Ampar",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 1.13373,
+   "longitude": 104.05453,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 5580,
+   "evidence": {
+    "stays": 89,
+    "ships": 23,
+    "stays_in_zone": 89,
+    "stays_in_old_geofence": 10,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDBUR",
+   "name": "Batu Ampar",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 1.15356,
+   "longitude": 103.99664,
+   "radius_m": 1388.0,
+   "from": null,
+   "distance_m": 2661,
+   "evidence": {
+    "stays": 67,
+    "ships": 17,
+    "stays_in_zone": 67,
+    "stays_in_old_geofence": 10,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDBUR",
+   "name": "Batu Ampar",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 1.16737,
+   "longitude": 104.04917,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 3615,
+   "evidence": {
+    "stays": 29,
+    "ships": 11,
+    "stays_in_zone": 29,
+    "stays_in_old_geofence": 10,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDSKP",
+   "name": "Sekupang",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 1.10944,
+   "longitude": 103.92584,
+   "radius_m": 1831.0,
+   "from": null,
+   "distance_m": 2846,
+   "evidence": {
+    "stays": 19,
+    "ships": 9,
+    "stays_in_zone": 19,
+    "stays_in_old_geofence": 124,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDSKP",
+   "name": "Sekupang",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 1.09588,
+   "longitude": 103.89543,
+   "radius_m": 1941.0,
+   "from": null,
+   "distance_m": 4787,
+   "evidence": {
+    "stays": 17,
+    "ships": 8,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 124,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:ITCHI",
+   "name": "Chioggia",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 45.20723,
+   "longitude": 12.26426,
+   "radius_m": 1227.0,
+   "from": {
+    "latitude": 45.233333,
+    "longitude": 12.3,
+    "radius_m": 2000.0
+   },
+   "distance_m": 4032,
+   "evidence": {
+    "stays": 15,
+    "ships": 11,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:ITPMA",
+   "name": "Marghera",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 45.45649,
+   "longitude": 12.25468,
+   "radius_m": 1492.0,
+   "from": null,
+   "distance_m": 3052,
+   "evidence": {
+    "stays": 38,
+    "ships": 32,
+    "stays_in_zone": 38,
+    "stays_in_old_geofence": 15,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:ITVCE",
+   "name": "Venezia",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 45.43824,
+   "longitude": 12.30385,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 2364,
+   "evidence": {
+    "stays": 16,
+    "ships": 9,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 13,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:JPOMA",
+   "name": "Aomi",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 35.62047,
+   "longitude": 139.83025,
+   "radius_m": 886.0,
+   "from": null,
+   "distance_m": 4262,
+   "evidence": {
+    "stays": 21,
+    "ships": 12,
+    "stays_in_zone": 18,
+    "stays_in_old_geofence": 89,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:JPYOK",
+   "name": "Yokohama Ko",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 35.40204,
+   "longitude": 139.67926,
+   "radius_m": 1697.0,
+   "from": null,
+   "distance_m": 10197,
+   "evidence": {
+    "stays": 81,
+    "ships": 65,
+    "stays_in_zone": 81,
+    "stays_in_old_geofence": 137,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:JPYOK",
+   "name": "Yokohama Ko",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 35.43827,
+   "longitude": 139.68026,
+   "radius_m": 1592.0,
+   "from": null,
+   "distance_m": 8876,
+   "evidence": {
+    "stays": 62,
+    "ships": 52,
+    "stays_in_zone": 62,
+    "stays_in_old_geofence": 137,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:JPYOK",
+   "name": "Yokohama Ko",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 35.38984,
+   "longitude": 139.64781,
+   "radius_m": 1302.0,
+   "from": null,
+   "distance_m": 8882,
+   "evidence": {
+    "stays": 25,
+    "ships": 14,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 137,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLBOT",
+   "name": "Botlek",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.86743,
+   "longitude": 4.3121,
+   "radius_m": 1621.0,
+   "from": null,
+   "distance_m": 2650,
+   "evidence": {
+    "stays": 139,
+    "ships": 100,
+    "stays_in_zone": 139,
+    "stays_in_old_geofence": 594,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLBOT",
+   "name": "Botlek",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.88813,
+   "longitude": 4.31718,
+   "radius_m": 611.0,
+   "from": null,
+   "distance_m": 2383,
+   "evidence": {
+    "stays": 126,
+    "ships": 101,
+    "stays_in_zone": 97,
+    "stays_in_old_geofence": 594,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLBZM",
+   "name": "Bergen op Zoom",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.52647,
+   "longitude": 4.22245,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 6121,
+   "evidence": {
+    "stays": 41,
+    "ships": 39,
+    "stays_in_zone": 41,
+    "stays_in_old_geofence": 5,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLBZM",
+   "name": "Bergen op Zoom",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.50597,
+   "longitude": 4.25595,
+   "radius_m": 1272.0,
+   "from": null,
+   "distance_m": 3121,
+   "evidence": {
+    "stays": 28,
+    "ships": 15,
+    "stays_in_zone": 28,
+    "stays_in_old_geofence": 5,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLGRA",
+   "name": "'s-Gravendeel",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.75736,
+   "longitude": 4.62502,
+   "radius_m": 1002.0,
+   "from": null,
+   "distance_m": 2944,
+   "evidence": {
+    "stays": 41,
+    "ships": 37,
+    "stays_in_zone": 41,
+    "stays_in_old_geofence": 96,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLHGS",
+   "name": "Hardinxveld",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.82072,
+   "longitude": 4.90436,
+   "radius_m": 1169.0,
+   "from": null,
+   "distance_m": 2630,
+   "evidence": {
+    "stays": 17,
+    "ships": 16,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 120,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLKAI",
+   "name": "Krimpen aan den IJssel",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.89085,
+   "longitude": 4.62907,
+   "radius_m": 1196.0,
+   "from": null,
+   "distance_m": 3496,
+   "evidence": {
+    "stays": 40,
+    "ships": 16,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 49,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLKZV",
+   "name": "Keizersveer",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.70204,
+   "longitude": 4.86683,
+   "radius_m": 1612.0,
+   "from": null,
+   "distance_m": 2806,
+   "evidence": {
+    "stays": 17,
+    "ships": 13,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 13,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLLZA",
+   "name": "Lage Zwaluwe",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.72682,
+   "longitude": 4.69924,
+   "radius_m": 1637.0,
+   "from": {
+    "latitude": 51.71666666666667,
+    "longitude": 4.733333333333333,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2606,
+   "evidence": {
+    "stays": 18,
+    "ships": 18,
+    "stays_in_zone": 18,
+    "stays_in_old_geofence": 1,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLMOE",
+   "name": "Moerdijk",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.69626,
+   "longitude": 4.60036,
+   "radius_m": 1553.0,
+   "from": null,
+   "distance_m": 2731,
+   "evidence": {
+    "stays": 99,
+    "ships": 78,
+    "stays_in_zone": 99,
+    "stays_in_old_geofence": 86,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLMOE",
+   "name": "Moerdijk",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.68975,
+   "longitude": 4.5099,
+   "radius_m": 1566.0,
+   "from": null,
+   "distance_m": 3978,
+   "evidence": {
+    "stays": 23,
+    "ships": 23,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 86,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLMOE",
+   "name": "Moerdijk",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 51.70846,
+   "longitude": 4.62301,
+   "radius_m": 1187.0,
+   "from": null,
+   "distance_m": 4784,
+   "evidence": {
+    "stays": 20,
+    "ships": 19,
+    "stays_in_zone": 20,
+    "stays_in_old_geofence": 86,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLNIE",
+   "name": "Nieuwerkerk aan den IJssel",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.99884,
+   "longitude": 4.6924,
+   "radius_m": 1492.0,
+   "from": null,
+   "distance_m": 6301,
+   "evidence": {
+    "stays": 19,
+    "ships": 16,
+    "stays_in_zone": 19,
+    "stays_in_old_geofence": 3,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLNIU",
+   "name": "Nieuwdorp",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.44556,
+   "longitude": 3.71526,
+   "radius_m": 1214.0,
+   "from": null,
+   "distance_m": 2660,
+   "evidence": {
+    "stays": 98,
+    "ships": 67,
+    "stays_in_zone": 96,
+    "stays_in_old_geofence": 84,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLNIU",
+   "name": "Nieuwdorp",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.4624,
+   "longitude": 3.69128,
+   "radius_m": 1434.0,
+   "from": null,
+   "distance_m": 2951,
+   "evidence": {
+    "stays": 65,
+    "ships": 46,
+    "stays_in_zone": 64,
+    "stays_in_old_geofence": 84,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLNIU",
+   "name": "Nieuwdorp",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 51.47642,
+   "longitude": 3.70321,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 2352,
+   "evidence": {
+    "stays": 21,
+    "ships": 20,
+    "stays_in_zone": 21,
+    "stays_in_old_geofence": 84,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLOGP",
+   "name": "Ooltgensplaat",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.69678,
+   "longitude": 4.42123,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 5132,
+   "evidence": {
+    "stays": 81,
+    "ships": 76,
+    "stays_in_zone": 79,
+    "stays_in_old_geofence": 3,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLOGP",
+   "name": "Ooltgensplaat",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.68386,
+   "longitude": 4.39757,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 3280,
+   "evidence": {
+    "stays": 49,
+    "ships": 47,
+    "stays_in_zone": 49,
+    "stays_in_old_geofence": 3,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLOGP",
+   "name": "Ooltgensplaat",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 51.65675,
+   "longitude": 4.37098,
+   "radius_m": 1714.0,
+   "from": null,
+   "distance_m": 3291,
+   "evidence": {
+    "stays": 38,
+    "ships": 22,
+    "stays_in_zone": 38,
+    "stays_in_old_geofence": 3,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLOGP",
+   "name": "Ooltgensplaat",
+   "kind": "terminal",
+   "zone": "T4",
+   "latitude": 51.6543,
+   "longitude": 4.33324,
+   "radius_m": 1707.0,
+   "from": null,
+   "distance_m": 3429,
+   "evidence": {
+    "stays": 16,
+    "ships": 14,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 3,
+    "first_day": "2026-12-17",
+    "last_day": "2026-12-22"
+   }
+  },
+  {
+   "port_id": "UN:NLOOS",
+   "name": "Oosterhout",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.66666,
+   "longitude": 4.85101,
+   "radius_m": 1810.0,
+   "from": {
+    "latitude": 51.65,
+    "longitude": 4.883333333333333,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2899,
+   "evidence": {
+    "stays": 35,
+    "ships": 17,
+    "stays_in_zone": 35,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLRLA",
+   "name": "Rilland",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.43802,
+   "longitude": 4.23337,
+   "radius_m": 1000.0,
+   "from": {
+    "latitude": 51.416666666666664,
+    "longitude": 4.183333333333334,
+    "radius_m": 2000.0
+   },
+   "distance_m": 4204,
+   "evidence": {
+    "stays": 86,
+    "ships": 78,
+    "stays_in_zone": 86,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLRLA",
+   "name": "Rilland",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.45755,
+   "longitude": 4.22671,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 5451,
+   "evidence": {
+    "stays": 40,
+    "ships": 40,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLSLU",
+   "name": "Sluiskil",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.26053,
+   "longitude": 3.83852,
+   "radius_m": 1162.0,
+   "from": null,
+   "distance_m": 2561,
+   "evidence": {
+    "stays": 23,
+    "ships": 20,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 68,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLSRE",
+   "name": "Streefkerk",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.91946,
+   "longitude": 4.7847,
+   "radius_m": 1000.0,
+   "from": {
+    "latitude": 51.9,
+    "longitude": 4.75,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3217,
+   "evidence": {
+    "stays": 23,
+    "ships": 13,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLVKR",
+   "name": "Volkerak",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.6614,
+   "longitude": 4.17452,
+   "radius_m": 1795.0,
+   "from": {
+    "latitude": 51.666666666666664,
+    "longitude": 4.283333333333333,
+    "radius_m": 2000.0
+   },
+   "distance_m": 7528,
+   "evidence": {
+    "stays": 42,
+    "ships": 35,
+    "stays_in_zone": 42,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NOALF",
+   "name": "Alta",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 69.98013,
+   "longitude": 23.30801,
+   "radius_m": 1474.0,
+   "from": {
+    "latitude": 69.973333333,
+    "longitude": 23.235277778,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2871,
+   "evidence": {
+    "stays": 36,
+    "ships": 15,
+    "stays_in_zone": 36,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NOHJL",
+   "name": "Hjelmeland",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 59.21999,
+   "longitude": 6.10781,
+   "radius_m": 1600.0,
+   "from": null,
+   "distance_m": 4545,
+   "evidence": {
+    "stays": 37,
+    "ships": 10,
+    "stays_in_zone": 37,
+    "stays_in_old_geofence": 13,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NOOTA",
+   "name": "Ottersøya",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 64.83786,
+   "longitude": 11.21937,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 3311,
+   "evidence": {
+    "stays": 15,
+    "ships": 9,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 20,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NOSLX",
+   "name": "Sortland",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 68.73482,
+   "longitude": 15.51539,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 5654,
+   "evidence": {
+    "stays": 25,
+    "ships": 8,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 6,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:PATBG",
+   "name": "Taboguilla",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 8.80714,
+   "longitude": -79.52368,
+   "radius_m": 1033.0,
+   "from": {
+    "latitude": 8.8,
+    "longitude": -79.5,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2721,
+   "evidence": {
+    "stays": 18,
+    "ships": 13,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 1,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:PTCNA",
+   "name": "Coina",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 38.65157,
+   "longitude": -9.08079,
+   "radius_m": 1196.0,
+   "from": {
+    "latitude": 38.6,
+    "longitude": -9.05,
+    "radius_m": 2000.0
+   },
+   "distance_m": 6328,
+   "evidence": {
+    "stays": 48,
+    "ships": 10,
+    "stays_in_zone": 39,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:RUULU",
+   "name": "Ust Luga",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 59.69144,
+   "longitude": 28.42591,
+   "radius_m": 1344.0,
+   "from": {
+    "latitude": 59.666667,
+    "longitude": 28.316667,
+    "radius_m": 2000.0
+   },
+   "distance_m": 6723,
+   "evidence": {
+    "stays": 28,
+    "ships": 17,
+    "stays_in_zone": 28,
+    "stays_in_old_geofence": 2,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:SGSEM",
+   "name": "Sembawang",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 1.47137,
+   "longitude": 103.78979,
+   "radius_m": 1082.0,
+   "from": {
+    "latitude": 1.45,
+    "longitude": 103.81666666666666,
+    "radius_m": 2000.0
+   },
+   "distance_m": 3818,
+   "evidence": {
+    "stays": 40,
+    "ships": 14,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:SGTUA",
+   "name": "Tuas",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 1.25417,
+   "longitude": 103.63457,
+   "radius_m": 1770.0,
+   "from": {
+    "latitude": 1.3166666666666667,
+    "longitude": 103.65,
+    "radius_m": 2000.0
+   },
+   "distance_m": 7158,
+   "evidence": {
+    "stays": 57,
+    "ships": 49,
+    "stays_in_zone": 57,
+    "stays_in_old_geofence": 1,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:THI6C",
+   "name": "T S Transport and Logistics",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 13.67112,
+   "longitude": 100.57964,
+   "radius_m": 1892.0,
+   "from": null,
+   "distance_m": 2735,
+   "evidence": {
+    "stays": 15,
+    "ships": 12,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 13,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:THKRU",
+   "name": "Phra Khanong",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 13.7022,
+   "longitude": 100.58138,
+   "radius_m": 1304.0,
+   "from": null,
+   "distance_m": 2027,
+   "evidence": {
+    "stays": 43,
+    "ships": 33,
+    "stays_in_zone": 41,
+    "stays_in_old_geofence": 56,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:TRAMR",
+   "name": "Ambarli",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 40.96164,
+   "longitude": 28.67319,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 2319,
+   "evidence": {
+    "stays": 40,
+    "ships": 37,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 25,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:TRTUZ",
+   "name": "Tuzla",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 40.84994,
+   "longitude": 29.28751,
+   "radius_m": 1826.0,
+   "from": null,
+   "distance_m": 3656,
+   "evidence": {
+    "stays": 39,
+    "ships": 36,
+    "stays_in_zone": 39,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:TRTUZ",
+   "name": "Tuzla",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 40.8856,
+   "longitude": 29.19135,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 7623,
+   "evidence": {
+    "stays": 26,
+    "ships": 9,
+    "stays_in_zone": 26,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:TRTUZ",
+   "name": "Tuzla",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 40.83831,
+   "longitude": 29.27328,
+   "radius_m": 1779.0,
+   "from": null,
+   "distance_m": 2035,
+   "evidence": {
+    "stays": 20,
+    "ships": 18,
+    "stays_in_zone": 20,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:TRYPO",
+   "name": "Yilport",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 40.72467,
+   "longitude": 29.48989,
+   "radius_m": 1766.0,
+   "from": null,
+   "distance_m": 5933,
+   "evidence": {
+    "stays": 15,
+    "ships": 10,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 9,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-22"
+   }
+  },
+  {
+   "port_id": "UN:USFOC",
+   "name": "Port Fourchon",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 29.11988,
+   "longitude": -90.20682,
+   "radius_m": 1444.0,
+   "from": null,
+   "distance_m": 3177,
+   "evidence": {
+    "stays": 136,
+    "ships": 58,
+    "stays_in_zone": 133,
+    "stays_in_old_geofence": 2,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:USFOC",
+   "name": "Port Fourchon",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 29.1415,
+   "longitude": -90.20385,
+   "radius_m": 1538.0,
+   "from": null,
+   "distance_m": 5026,
+   "evidence": {
+    "stays": 127,
+    "ships": 56,
+    "stays_in_zone": 127,
+    "stays_in_old_geofence": 2,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:USFOC",
+   "name": "Port Fourchon",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 29.1318,
+   "longitude": -90.21818,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 4896,
+   "evidence": {
+    "stays": 18,
+    "ships": 12,
+    "stays_in_zone": 18,
+    "stays_in_old_geofence": 2,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNBDG",
+   "name": "Binh Duong Terminal",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 10.88125,
+   "longitude": 106.84616,
+   "radius_m": 1447.0,
+   "from": null,
+   "distance_m": 2512,
+   "evidence": {
+    "stays": 49,
+    "ships": 27,
+    "stays_in_zone": 49,
+    "stays_in_old_geofence": 57,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNBSE",
+   "name": "Bông Sen",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 10.65899,
+   "longitude": 106.7998,
+   "radius_m": 1212.0,
+   "from": null,
+   "distance_m": 4521,
+   "evidence": {
+    "stays": 22,
+    "ships": 21,
+    "stays_in_zone": 21,
+    "stays_in_old_geofence": 52,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNCMT",
+   "name": "Cai Mep International Terminal",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 10.49424,
+   "longitude": 107.00074,
+   "radius_m": 1695.0,
+   "from": null,
+   "distance_m": 2495,
+   "evidence": {
+    "stays": 27,
+    "ships": 24,
+    "stays_in_zone": 27,
+    "stays_in_old_geofence": 53,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-21"
+   }
+  },
+  {
+   "port_id": "UN:VNCMT",
+   "name": "Cai Mep International Terminal",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 10.53869,
+   "longitude": 107.02835,
+   "radius_m": 1826.0,
+   "from": null,
+   "distance_m": 3951,
+   "evidence": {
+    "stays": 24,
+    "ships": 24,
+    "stays_in_zone": 24,
+    "stays_in_old_geofence": 53,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNCMT",
+   "name": "Cai Mep International Terminal",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 10.54038,
+   "longitude": 106.98507,
+   "radius_m": 1607.0,
+   "from": null,
+   "distance_m": 3101,
+   "evidence": {
+    "stays": 15,
+    "ships": 14,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 53,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNONB",
+   "name": "Nha Be Oil Port",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 10.70909,
+   "longitude": 106.75539,
+   "radius_m": 964.0,
+   "from": null,
+   "distance_m": 2614,
+   "evidence": {
+    "stays": 25,
+    "ships": 22,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 11,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNOSP",
+   "name": "Saigon Petro Oil Terminal",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 10.76701,
+   "longitude": 106.80289,
+   "radius_m": 853.0,
+   "from": null,
+   "distance_m": 2853,
+   "evidence": {
+    "stays": 134,
+    "ships": 85,
+    "stays_in_zone": 108,
+    "stays_in_old_geofence": 78,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:VNOSP",
+   "name": "Saigon Petro Oil Terminal",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 10.78157,
+   "longitude": 106.81825,
+   "radius_m": 1212.0,
+   "from": null,
+   "distance_m": 5184,
+   "evidence": {
+    "stays": 40,
+    "ships": 25,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 78,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:30900",
+   "name": "Bremen",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 53.05399,
+   "longitude": 8.87267,
+   "radius_m": 1494.0,
+   "from": null,
+   "distance_m": 11311,
+   "evidence": {
+    "stays": 17,
+    "ships": 16,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 82,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.96707,
+   "longitude": 4.03982,
+   "radius_m": 1649.0,
+   "from": null,
+   "distance_m": 5598,
+   "evidence": {
+    "stays": 176,
+    "ships": 115,
+    "stays_in_zone": 176,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.95781,
+   "longitude": 4.00478,
+   "radius_m": 1714.0,
+   "from": null,
+   "distance_m": 7716,
+   "evidence": {
+    "stays": 174,
+    "ships": 104,
+    "stays_in_zone": 174,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 51.94034,
+   "longitude": 4.03496,
+   "radius_m": 1742.0,
+   "from": null,
+   "distance_m": 5702,
+   "evidence": {
+    "stays": 121,
+    "ships": 80,
+    "stays_in_zone": 121,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T4",
+   "latitude": 51.94213,
+   "longitude": 3.9842,
+   "radius_m": 1176.0,
+   "from": null,
+   "distance_m": 9121,
+   "evidence": {
+    "stays": 31,
+    "ships": 23,
+    "stays_in_zone": 31,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T5",
+   "latitude": 51.97737,
+   "longitude": 4.02262,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 7126,
+   "evidence": {
+    "stays": 23,
+    "ships": 21,
+    "stays_in_zone": 22,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31085",
+   "name": "Europoort",
+   "kind": "terminal",
+   "zone": "T6",
+   "latitude": 51.98131,
+   "longitude": 3.9996,
+   "radius_m": 1711.0,
+   "from": null,
+   "distance_m": 8743,
+   "evidence": {
+    "stays": 23,
+    "ships": 16,
+    "stays_in_zone": 23,
+    "stays_in_old_geofence": 561,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31100",
+   "name": "Maassluis",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.92124,
+   "longitude": 4.21056,
+   "radius_m": 1591.0,
+   "from": null,
+   "distance_m": 2752,
+   "evidence": {
+    "stays": 220,
+    "ships": 138,
+    "stays_in_zone": 220,
+    "stays_in_old_geofence": 23,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31100",
+   "name": "Maassluis",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 51.89665,
+   "longitude": 4.23092,
+   "radius_m": 1770.0,
+   "from": null,
+   "distance_m": 2582,
+   "evidence": {
+    "stays": 66,
+    "ships": 52,
+    "stays_in_zone": 66,
+    "stays_in_old_geofence": 23,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:31100",
+   "name": "Maassluis",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 51.93242,
+   "longitude": 4.19227,
+   "radius_m": 539.0,
+   "from": null,
+   "distance_m": 4329,
+   "evidence": {
+    "stays": 57,
+    "ships": 51,
+    "stays_in_zone": 51,
+    "stays_in_old_geofence": 23,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:53655",
+   "name": "Botany Bay",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": -33.97008,
+   "longitude": 151.2136,
+   "radius_m": 1941.0,
+   "from": {
+    "latitude": -34.0,
+    "longitude": 151.233333,
+    "radius_m": 3000.0
+   },
+   "distance_m": 3793,
+   "evidence": {
+    "stays": 25,
+    "ships": 25,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:61372",
+   "name": "Kisarazu Ko",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 35.35857,
+   "longitude": 139.85111,
+   "radius_m": 1446.0,
+   "from": null,
+   "distance_m": 3058,
+   "evidence": {
+    "stays": 39,
+    "ships": 38,
+    "stays_in_zone": 38,
+    "stays_in_old_geofence": 52,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 35.59561,
+   "longitude": 140.10656,
+   "radius_m": 1681.0,
+   "from": null,
+   "distance_m": 3857,
+   "evidence": {
+    "stays": 41,
+    "ships": 32,
+    "stays_in_zone": 41,
+    "stays_in_old_geofence": 42,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 35.5324,
+   "longitude": 140.05628,
+   "radius_m": 1035.0,
+   "from": null,
+   "distance_m": 5741,
+   "evidence": {
+    "stays": 28,
+    "ships": 24,
+    "stays_in_zone": 28,
+    "stays_in_old_geofence": 42,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T3",
+   "latitude": 35.61179,
+   "longitude": 140.0817,
+   "radius_m": 1604.0,
+   "from": null,
+   "distance_m": 3444,
+   "evidence": {
+    "stays": 27,
+    "ships": 26,
+    "stays_in_zone": 27,
+    "stays_in_old_geofence": 42,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T4",
+   "latitude": 35.51155,
+   "longitude": 140.04022,
+   "radius_m": 1230.0,
+   "from": null,
+   "distance_m": 8333,
+   "evidence": {
+    "stays": 25,
+    "ships": 21,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 42,
+    "first_day": "2026-12-15",
+    "last_day": "2026-12-22"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T5",
+   "latitude": 35.55584,
+   "longitude": 140.10372,
+   "radius_m": 1625.0,
+   "from": null,
+   "distance_m": 4536,
+   "evidence": {
+    "stays": 18,
+    "ships": 11,
+    "stays_in_zone": 18,
+    "stays_in_old_geofence": 42,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:8500",
+   "name": "Charleston",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 32.83287,
+   "longitude": -79.89198,
+   "radius_m": 1000.0,
+   "from": null,
+   "distance_m": 5972,
+   "evidence": {
+    "stays": 21,
+    "ships": 21,
+    "stays_in_zone": 21,
+    "stays_in_old_geofence": 7,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:8530",
+   "name": "Savannah",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 32.12614,
+   "longitude": -81.13661,
+   "radius_m": 1603.0,
+   "from": null,
+   "distance_m": 6916,
+   "evidence": {
+    "stays": 38,
+    "ships": 38,
+    "stays_in_zone": 38,
+    "stays_in_old_geofence": 26,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:9170",
+   "name": "Baytown",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 29.74497,
+   "longitude": -95.0984,
+   "radius_m": 1161.0,
+   "from": null,
+   "distance_m": 7996,
+   "evidence": {
+    "stays": 30,
+    "ships": 28,
+    "stays_in_zone": 27,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:9170",
+   "name": "Baytown",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 29.6821,
+   "longitude": -95.00241,
+   "radius_m": 1273.0,
+   "from": null,
+   "distance_m": 5861,
+   "evidence": {
+    "stays": 16,
+    "ships": 16,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 8,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:9210",
+   "name": "Norsworthy",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 29.73826,
+   "longitude": -95.12732,
+   "radius_m": 1730.0,
+   "from": null,
+   "distance_m": 7038,
+   "evidence": {
+    "stays": 45,
+    "ships": 39,
+    "stays_in_zone": 45,
+    "stays_in_old_geofence": 19,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "WPI:9210",
+   "name": "Norsworthy",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 29.74095,
+   "longitude": -95.16387,
+   "radius_m": 1717.0,
+   "from": null,
+   "distance_m": 3590,
+   "evidence": {
+    "stays": 27,
+    "ships": 20,
+    "stays_in_zone": 27,
+    "stays_in_old_geofence": 19,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  }
+ ]
+}
