@@ -1,9 +1,8 @@
 import json
-import logging
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.schemas import MMSI, Latitude, Longitude
@@ -19,22 +18,6 @@ R2_BUCKET_NAME = "sealanelog-data"
 # A DuckDB memory size such as 3GB, 1536MB or 1.5GiB.
 MEMORY_SIZE = r"^\d+(\.\d+)?\s*(KB|MB|GB|TB|KiB|MiB|GiB|TiB)$"
 
-# Pre-rename environment names, still read when the SEALANELOG_ name is unset.
-LEGACY_ENV_NAMES = {"OPENSEAWATCH_PUBLIC_ORIGIN": "SEALANELOG_PUBLIC_ORIGIN"}
-_warned_legacy: set[str] = set()
-
-
-def warn_legacy_env(names) -> None:
-    """Log a one-time deprecation warning per legacy env name; never logs values."""
-    for legacy in sorted({str(n).upper() for n in names} & LEGACY_ENV_NAMES.keys()):
-        if legacy not in _warned_legacy:
-            _warned_legacy.add(legacy)
-            logging.getLogger(__name__).warning(
-                "Environment variable %s is deprecated; rename it to %s",
-                legacy, LEGACY_ENV_NAMES[legacy],
-            )
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
@@ -46,7 +29,6 @@ class Settings(BaseSettings):
         r"https://([a-z0-9-]+\.)?(openseawatch|sealanelog)\.pages\.dev|https://(openseawatch|sealanelog)\.leosforge\.xyz"
     )
     sealanelog_public_origin: str | None = None
-    openseawatch_public_origin: str | None = None  # deprecated fallback, see LEGACY_ENV_NAMES
 
     duckdb_path: Path = Path("data/hot_buffer.duckdb")
     # Sized next to the live API on a 30 GB host (benchmarks/README.md): 4 threads read 1.4-1.8x
@@ -108,17 +90,10 @@ class Settings(BaseSettings):
     )
     replay_file: Path | None = None
 
-    @field_validator("sealanelog_public_origin", "openseawatch_public_origin", mode="before")
+    @field_validator("sealanelog_public_origin", mode="before")
     @classmethod
     def empty_public_origin(cls, value):
         return value or None
-
-    @model_validator(mode="after")
-    def use_legacy_public_origin(self):
-        if self.openseawatch_public_origin and not self.sealanelog_public_origin:
-            warn_legacy_env(["OPENSEAWATCH_PUBLIC_ORIGIN"])
-            self.sealanelog_public_origin = self.openseawatch_public_origin
-        return self
 
     @property
     def public_origin(self) -> str | None:
