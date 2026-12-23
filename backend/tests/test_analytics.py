@@ -90,6 +90,14 @@ def stay(db, mmsi, entered, departed, lat, lon, kind, source):
 @pytest.fixture
 def db():
     connection = duckdb.connect(":memory:")
+    scenario(connection)
+    yield connection
+    connection.close()
+
+
+def scenario(connection: duckdb.DuckDBPyConnection) -> None:
+    """Seven container ships from Alpha (NL) to Beta (BE), three on cleared feeds; a tug; a
+    Hong Kong list call; a blocked ship; ship 0 also visits Alpha's terminal."""
     migrate(connection)
     ensure_drift_schema(connection)
     ensure_gold_schema(connection)
@@ -147,8 +155,6 @@ def db():
     add_call(connection, SHIPS[1], "UN:HKHKG", T0 + timedelta(hours=60),
              T0 + timedelta(hours=72), source="HK_MARDEP")  # fmt: skip
     connection.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'test')", [BLOCKED])
-    yield connection
-    connection.close()
 
 
 def run(db):

@@ -11,6 +11,10 @@ const forwardedHeaders = [
 const contactLimits = { name: 100, email: 200, message: 2000, body: 8192 }
 const emailPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 
+// Analysis aggregates are the same for every visitor and change every 6 h: cached at the edge
+// by URL alone (never by request headers), for as long as the backend's Cache-Control allows.
+const analysisPath = /^\/api\/analysis\/[a-z]+$/
+
 const jsonReply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
 // Contact form (upstream failures use 424/408, not 5xx: the edge swaps worker 5xx replies for its own error page): Turnstile check, then one email through the Cloudflare Email Service REST API.
@@ -80,14 +84,15 @@ async function handleContact(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname, search } = new URL(request.url)
     if (pathname === '/api/contact') return handleContact(request, env)
     const isApi = pathname === '/api' || pathname.startsWith('/api/')
     const isSocket = pathname === '/ws/live'
     if (isApi || isSocket) {
       const isUpgrade = request.headers.get('upgrade')?.toLowerCase() === 'websocket'
-      const allowedApi = apiPaths.has(pathname)
+      const isAnalysis = analysisPath.test(pathname)
+      const allowedApi = apiPaths.has(pathname) || isAnalysis
         || /^\/api\/(vessels|ports)\/[a-z\d_./-]+$/i.test(pathname)
         || (pathname === '/api/voyages/context' && env.ALLOW_PUBLIC_VOYAGES_CONTEXT === 'true')
       if (request.method !== 'GET' || (isSocket ? !isUpgrade : !allowedApi || isUpgrade)) {
@@ -98,6 +103,13 @@ export default {
       if (!origin || origin.protocol !== 'https:' || origin.username || origin.password
           || !env.CF_ACCESS_CLIENT_ID || !env.CF_ACCESS_CLIENT_SECRET) {
         return Response.json({ error: 'Backend proxy is not configured' }, { status: 503 })
+      }
+
+      const cache = isAnalysis && !isUpgrade ? globalThis.caches?.default : undefined
+      const cacheKey = new Request(new URL(pathname + search, request.url).toString())
+      if (cache) {
+        const hit = await cache.match(cacheKey)
+        if (hit) return hit
       }
 
       origin.pathname = pathname
@@ -134,9 +146,15 @@ export default {
         const clean = new Headers(response.headers)
         clean.delete('set-cookie')
         clean.delete('cf-access-jwt-assertion')
-        return new Response(response.body, {
+        const reply = new Response(response.body, {
           status: response.status, statusText: response.statusText, headers: clean,
         })
+        if (cache && response.status === 200) {
+          const stored = cache.put(cacheKey, reply.clone())
+          if (ctx?.waitUntil) ctx.waitUntil(stored)
+          else await stored
+        }
+        return reply
       } catch {
         return Response.json({ error: 'Backend unavailable' }, { status: 502 })
       }
