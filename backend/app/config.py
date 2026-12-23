@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OpenWatersCorners = tuple[tuple[Latitude, Longitude], tuple[Latitude, Longitude]]
 OpenWatersBox = tuple[Latitude, Longitude, Latitude, Longitude]
 
-# Cloudflare Pages project and R2 bucket names; phase B of the Sealanelog rename changes these.
+# Cloudflare Pages project and R2 bucket names.
 PAGES_PROJECT = "sealanelog"
 R2_BUCKET_NAME = "sealanelog-data"
 
