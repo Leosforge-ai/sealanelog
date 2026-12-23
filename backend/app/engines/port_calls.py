@@ -90,16 +90,23 @@ class PortCallDetector:
         settings: PortCallSettings | None = None,
         latest: Iterable[VesselLatestState] = (),
         open_calls: Iterable[PortCall] = (),
+        aliases: dict[str, str] | None = None,
     ):
         self.index = PortIndex(ports, zones)
         self.min_dwell = timedelta(minutes=(settings or PortCallSettings()).port_call_min_dwell_min)
+        # A port row merged into another (app.ingestion.port_corrections.retired_aliases) is that
+        # port now: a vessel berthed there stays berthed there, and its open call closes as usual.
+        aliases = aliases or {}
         calls = {
-            (call.mmsi, call.port_id): call
+            (call.mmsi, aliases.get(call.port_id, call.port_id)): call
             for call in sorted(open_calls, key=lambda call: call.arrival_ts)
             if call.departure_ts is None and call.detection_source == "LOCAL_GEOFENCE"
         }
         self.tracks: dict[int, VesselTrack] = {}
         for point in latest:
+            if point.current_port_id in aliases:
+                point = point.model_copy(
+                    update={"current_port_id": aliases[point.current_port_id]})
             if point.port_state == "UNDERWAY" or point.current_port_id not in self.index.by_id:
                 point = point.model_copy(update={"current_port_id": None, "port_state": "UNDERWAY"})
             call = None
@@ -108,6 +115,16 @@ class PortCallDetector:
                 if call is None:
                     point = point.model_copy(update={"port_state": "APPROACHING"})
             self.tracks[point.mmsi] = VesselTrack(point, open_call=call)
+        # An open call at a merged row whose vessel lost its berthed state resumes it: the
+        # next move out of the port closes the call instead of leaving it open for ever.
+        for (mmsi, port_id), call in calls.items():
+            track = self.tracks.get(mmsi)
+            if (call.port_id in aliases and port_id in self.index.by_id and track is not None
+                    and track.open_call is None):
+                track.latest = track.latest.model_copy(
+                    update={"current_port_id": port_id, "port_state": "BERTHED"})
+                track.open_call = call
+                track.slow_since = None
 
     def observe(
         self, position: VesselPosition, *, imo: int | None = None

@@ -26,6 +26,7 @@ from app.ingestion.port_corrections import (
     apply_corrections,
     correct_registry,
     merge_duplicates,
+    merged_port,
     pair_duplicates,
     reload_inferred,
     terminal_zones,
@@ -428,3 +429,27 @@ def test_a_merge_keeps_the_point_with_more_port_calls_and_a_rerun_keeps_it(write
     assert port_berths.run(writer.db, previous=path)["merges"] == first["merges"]
     # Without calls either way the UN/LOCODE point stays.
     assert merge_duplicates([far_wpi, ARATU_UN], {})[0].latitude == ARATU_UN.latitude
+
+
+def test_an_open_call_at_a_merged_row_resumes_at_the_merged_port_and_closes():
+    from app.ingestion.port_corrections import retired_aliases
+    from app.schemas import PortCall, VesselLatestState
+
+    merged = merged_port(KEPPEL, SINGAPORE, "tokens")
+    assert retired_aliases([KEPPEL, merged, ARATU_UN]) == {"WPI:50000": "UN:SGSIN"}
+    call = PortCall(call_id="c1", mmsi=563000001, port_id="WPI:50000", arrival_ts=DAY,
+                    detection_source="LOCAL_GEOFENCE")
+    # The vessel's state was already reset to under way by a restart without the alias.
+    latest = VesselLatestState(mmsi=563000001, ts=DAY + timedelta(hours=1), latitude=1.2833,
+                               longitude=103.85, source="test")
+    detector = PortCallDetector([merged], latest=[latest], open_calls=[call],
+                                aliases=retired_aliases([KEPPEL, merged]))
+    track = detector.tracks[563000001]
+    assert (track.latest.port_state, track.latest.current_port_id) == ("BERTHED", "UN:SGSIN")
+    away = offset(1.2833, 103.85, 0, -12_000)
+    _, departure = detector.observe(VesselPosition(
+        mmsi=563000001, ts=DAY + timedelta(hours=5), latitude=away.latitude,
+        longitude=away.longitude, sog_knots=11, source="test"))
+    assert (departure.call_id, departure.port_id) == ("c1", "WPI:50000")
+    assert departure.departure_ts == DAY.replace(tzinfo=departure.departure_ts.tzinfo) + \
+        timedelta(hours=5)

@@ -86,7 +86,8 @@ async def list_ports(
         )
         SELECT p.*,
             (SELECT count(DISTINCT mmsi) FROM port_calls c
-             WHERE c.port_id = p.port_id AND c.departure_ts IS NULL
+             WHERE (c.port_id = p.port_id OR c.port_id = ('WPI:' || p.wpi_number)
+                    AND p.port_id NOT LIKE 'WPI:%') AND c.departure_ts IS NULL
                AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
                AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')) AS berthed_vessel_count,
             pp.parent_port_id, parent.name AS parent_name, pp.link AS parent_link,
@@ -96,6 +97,9 @@ async def list_ports(
         LEFT JOIN port_parents pp USING (port_id)
         LEFT JOIN ports parent ON parent.port_id = pp.parent_port_id
         WHERE p.latitude BETWEEN ? AND ?
+          AND NOT (p.port_id LIKE 'WPI:%' AND EXISTS (
+              SELECT 1 FROM ports m WHERE m.wpi_number = p.wpi_number
+                AND m.port_id NOT LIKE 'WPI:%'))  -- merged duplicates, kept for references
           AND CASE WHEN ? THEN p.longitude BETWEEN ? AND ? ELSE p.longitude >= ? OR p.longitude <= ?
               END
           AND (contains(lower(p.name), ?) OR contains(lower(coalesce(p.unlocode, '')), ?))
@@ -127,12 +131,14 @@ async def list_port_calls(
         SELECT c.*, t.name AS port_name, coalesce(pp.parent_port_id, c.port_id) AS parent_port_id
         FROM port_calls c JOIN ports t ON t.port_id = c.port_id
         LEFT JOIN port_call_parents pp USING (call_id)
-        WHERE (c.port_id = ? OR pp.parent_port_id = ?)
+        WHERE (c.port_id = ? OR pp.parent_port_id = ? OR c.port_id IN (
+                   SELECT 'WPI:' || wpi_number FROM ports WHERE port_id = ?
+                   AND port_id NOT LIKE 'WPI:%'))
           AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
           AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
         ORDER BY (c.departure_ts IS NULL) DESC, c.arrival_ts DESC, c.call_id
         LIMIT ?
         """,
-        [port_id, port_id, limit],
+        [port_id, port_id, port_id, limit],
     )
     return [PortCallResponse.model_validate(row) for row in rows]

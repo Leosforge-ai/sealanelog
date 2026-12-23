@@ -166,6 +166,14 @@ def merge_duplicates(ports: list[Port], inferred: Path | dict = INFERRED_FILE) -
     return active_ports(sorted(by_id.values(), key=lambda port: port.port_id))
 
 
+def retired_aliases(ports: list[Port]) -> dict[str, str]:
+    """WPI rows merged into another row but kept for the rows referring to them, and that row."""
+    merged = {port.wpi_number: port.port_id for port in ports
+              if not port.port_id.startswith("WPI:") and port.wpi_number is not None}
+    return {port.port_id: merged[port.wpi_number] for port in ports
+            if port.port_id.startswith("WPI:") and port.wpi_number in merged}
+
+
 def active_ports(ports: list[Port]) -> list[Port]:
     """Leave out WPI rows merged into another row that were kept for the rows referring to
     them: their WPI number is on the merged row."""

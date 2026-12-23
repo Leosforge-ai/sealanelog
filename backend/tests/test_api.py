@@ -254,3 +254,34 @@ def test_a_terminal_shows_its_main_port_and_the_main_port_its_terminals_calls(tm
                 "UN:BEDEL", "Doel", "UN:BEANR")
 
     asyncio.run(run())
+
+
+def test_a_merged_duplicate_is_hidden_and_its_calls_count_for_the_merged_port(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=5)
+
+    def seed(db):
+        db.execute("DELETE FROM ports")
+        db.executemany(
+            "INSERT INTO ports (port_id, wpi_number, name, country_code, latitude, longitude,"
+            " harbor_size, geofence_radius_m, source) VALUES (?, 50000, ?, 'SG', 1.2833, 103.85,"
+            " 'L', 8000, ?)",
+            [("UN:SGSIN", "Singapore", "WPI+UNLOCODE"),
+             ("WPI:50000", "Keppel - (East Singapore)", "WPI")],
+        )
+        db.execute(
+            "INSERT INTO port_calls (call_id, mmsi, port_id, arrival_ts, detection_source)"
+            " VALUES ('c1', 563000001, 'WPI:50000', ?, 'LOCAL_GEOFENCE')", [recent])
+
+    async def run():
+        async with api(settings) as (client, store):
+            store.writer.serialized(seed)
+            ports = (await client.get("/api/ports?bbox=103,1,105,2")).json()
+            assert [(p["port_id"], p["berthed_vessel_count"]) for p in ports] == [
+                ("UN:SGSIN", 1)]
+            [call] = (await client.get("/api/ports/UN:SGSIN/calls")).json()
+            assert call["call_id"] == "c1"
+
+    asyncio.run(run())
