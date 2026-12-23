@@ -30,22 +30,26 @@ import argparse
 import json
 import logging
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
+from math import atan2, cos, degrees, radians
 from pathlib import Path
 from statistics import median
 
 import duckdb
 
 from app.config import ROOT
+from app.db.bulk import bulk_temp_table
 from app.db.connection import read_rows
 from app.engines.port_calls import PortIndex
 from app.geo import Point, SphereGrid, distance_m
 from app.ingestion.port_corrections import (
     CORRECTIONS,
     INFERRED_FILE,
+    DuplicatePair,
     apply_corrections,
     inferred_zones,
+    merge_choices,
     merge_duplicates,
     pair_duplicates,
 )
@@ -71,6 +75,20 @@ class BerthRules:
     min_ships: int = 8
     # Anchorage stays over this share of all stays in the zone make it an anchorage.
     max_anchorage_share: float = 0.5
+    # Inland vessels are no evidence: no IMO number (they carry an ENI number) and either AIS
+    # type 69, 79 or 89 or a barge's hull (beam up to inland_max_beam_m, length in bounds).
+    inland_ship_types: tuple[int, ...] = (69, 79, 89)
+    inland_max_beam_m: float = 11.6
+    inland_min_length_m: float = 50
+    inland_max_length_m: float = 140
+    # Passage: at a lock or a waiting berth ships leave the way they were going; at a terminal
+    # they turn back. A stay passes through when the bearing from the ship's last position
+    # 1-10 km before it to the stay and from the stay to its first position 1-10 km after it
+    # (Silver, within 3 h) differ by less than through_max_turn_deg. A cluster where at least
+    # max_through_share of min_through_known such stays pass through is left out.
+    through_max_turn_deg: float = 60
+    max_through_share: float = 0.6
+    min_through_known: int = 8
     # Zone radius: the 90th percentile of the stays' distances plus a margin, within bounds.
     zone_margin_m: float = 500
     zone_min_radius_m: float = 1000
@@ -94,6 +112,7 @@ class Stay:
     mmsi: int
     entered_at: datetime
     departed_at: datetime
+    through: bool | None = None  # passed through rather than turned back (see BerthRules)
 
 
 @dataclass
@@ -120,7 +139,8 @@ def load_evidence(db: duckdb.DuckDBPyConnection, rules: BerthRules,
     rows = read_rows(
         db,
         """SELECT s.mmsi, s.centroid_lat, s.centroid_lon, s.entered_at, s.departed_at,
-                  s.duration_s, s.max_swing_m, s.stay_type
+                  s.duration_s, s.max_swing_m, s.stay_type, v.imo, v.ais_ship_type,
+                  v.length_m, v.beam_m
            FROM gold_stationary_stays s JOIN vessels v USING (mmsi)
            WHERE v.ais_ship_type BETWEEN ? AND ? AND s.departed_at >= ?
              AND s.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
@@ -134,9 +154,73 @@ def load_evidence(db: duckdb.DuckDBPyConnection, rules: BerthRules,
             evidence.anchorage_points.append(point)
             continue
         evidence.berth_points.append(point)
+        if is_inland(row, rules):
+            continue
         if row["duration_s"] >= rules.min_dwell_s and row["max_swing_m"] <= rules.max_swing_m:
             evidence.berths.append(Stay(*point, row["mmsi"], row["entered_at"], row["departed_at"]))
+    through = passes_through(db, evidence.berths, rules)
+    evidence.berths = [replace(stay, through=through.get((stay.mmsi, stay.entered_at)))
+                       for stay in evidence.berths]
     return evidence
+
+
+def _bearing(a: Point, b: Point) -> float:
+    return degrees(atan2((b.longitude - a.longitude) * cos(radians(a.latitude)),
+                         b.latitude - a.latitude))
+
+
+def passes_through(db: duckdb.DuckDBPyConnection, stays: list[Stay],
+                   rules: BerthRules) -> dict[tuple[int, datetime], bool]:
+    """Whether each stay with Silver positions around it passes through (see BerthRules)."""
+    tables = {row["table_name"] for row in read_rows(
+        db, "SELECT table_name FROM duckdb_tables() WHERE schema_name = 'main'")}
+    if not stays or "silver_ais_positions" not in tables:
+        return {}
+    bulk_temp_table(
+        db, "berth_stay_keys",
+        {"mmsi": "BIGINT", "entered_at": "TIMESTAMP", "departed_at": "TIMESTAMP",
+         "lat": "DOUBLE", "lon": "DOUBLE"},
+        [(s.mmsi, s.entered_at, s.departed_at, s.latitude, s.longitude) for s in stays],
+    )
+    meters = ("111195 * sqrt(pow(p.latitude - s.lat, 2)"
+              " + pow((p.longitude - s.lon) * cos(radians(s.lat)), 2))")
+    try:
+        rows = db.execute(f"""
+            WITH pre AS (
+                SELECT s.mmsi, s.entered_at, arg_max(p.latitude, p.ts) AS lat,
+                       arg_max(p.longitude, p.ts) AS lon
+                FROM berth_stay_keys s JOIN silver_ais_positions p ON p.mmsi = s.mmsi
+                 AND p.ts BETWEEN s.entered_at - INTERVAL 3 HOUR AND s.entered_at
+                WHERE p.record_kind = 'underway' AND {meters} BETWEEN 1000 AND 10000
+                GROUP BY ALL),
+            post AS (
+                SELECT s.mmsi, s.entered_at, arg_min(p.latitude, p.ts) AS lat,
+                       arg_min(p.longitude, p.ts) AS lon
+                FROM berth_stay_keys s JOIN silver_ais_positions p ON p.mmsi = s.mmsi
+                 AND p.ts BETWEEN s.departed_at AND s.departed_at + INTERVAL 3 HOUR
+                WHERE p.record_kind = 'underway' AND {meters} BETWEEN 1000 AND 10000
+                GROUP BY ALL)
+            SELECT s.mmsi, s.entered_at, s.lat, s.lon, pre.lat, pre.lon, post.lat, post.lon
+            FROM berth_stay_keys s JOIN pre USING (mmsi, entered_at)
+            JOIN post USING (mmsi, entered_at)""").fetchall()
+    finally:
+        db.execute("DROP TABLE berth_stay_keys")
+    through = {}
+    for mmsi, entered, lat, lon, pre_lat, pre_lon, post_lat, post_lon in rows:
+        stay = Point(lat, lon)
+        turn = _bearing(stay, Point(post_lat, post_lon)) - _bearing(Point(pre_lat, pre_lon), stay)
+        through[(mmsi, entered)] = abs((turn + 180) % 360 - 180) < rules.through_max_turn_deg
+    return through
+
+
+def is_inland(vessel: dict, rules: BerthRules) -> bool:
+    if vessel["imo"]:
+        return False
+    if vessel["ais_ship_type"] in rules.inland_ship_types:
+        return True
+    beam, length = vessel["beam_m"], vessel["length_m"]
+    return bool(beam and length and beam <= rules.inland_max_beam_m
+                and rules.inland_min_length_m <= length <= rules.inland_max_length_m)
 
 
 def _median_point(stays: list[Stay]) -> Point:
@@ -240,6 +324,12 @@ def infer_zones(ports: list[Port], evidence: Evidence,
         if anchored > rules.max_anchorage_share * (anchored + moored):
             reject(cluster, f"anchorage: {anchored} anchorage and {moored} berth stays")
             continue
+        known = [stay.through for stay in cluster.stays if stay.through is not None]
+        if len(known) >= rules.min_through_known and (
+                sum(known) >= rules.max_through_share * len(known)):
+            reject(cluster, f"passage: {sum(known)} of {len(known)} ships passed through "
+                            "(a lock or waiting berth)")
+            continue
         nearest = min(((distance_m(center, port), port.port_id, port.geofence_radius_m)
                        for port in reach.near(*center)), default=None)
         if nearest is None or nearest[0] > min(rules.attach_max_m,
@@ -317,14 +407,17 @@ def infer_zones(ports: list[Port], evidence: Evidence,
     return zones, rejected
 
 
-def base_registry(ports: list[Port], previous: Path = INFERRED_FILE) -> list[Port]:
-    """The registry the inference starts from: duplicates merged and hand corrections applied,
-    with any reference point moved by a previous inference put back where it was."""
+def base_registry(ports: list[Port], previous: Path = INFERRED_FILE,
+                  choices: dict | None = None) -> list[Port]:
+    """The registry the inference starts from: duplicates merged (with ``choices``, else the
+    previous file's) and hand corrections applied, with any reference point moved by a previous
+    inference put back where it was."""
     undo = {
         zone["port_id"]: zone for zone in inferred_zones(previous) if zone["kind"] == "reference"
     }
     restored = []
-    for port in apply_corrections(merge_duplicates(ports), inferred=NO_FILE):
+    merged = merge_duplicates(ports, previous if choices is None else choices)
+    for port in apply_corrections(merged, inferred=NO_FILE):
         zone = undo.get(port.port_id)
         if zone and abs(port.latitude - zone["latitude"]) < 1e-6 \
                 and abs(port.longitude - zone["longitude"]) < 1e-6:
@@ -373,12 +466,16 @@ def write_report(path: Path, result: dict) -> None:
                      f"| {r['ships']} | {r['port_id'] or ''} | {r['reason']} |")
     lines += ["", "## Duplicate rows merged", "",
               "WPI rows merged into the UN/LOCODE row of the same port by "
-              "`port_corrections.pair_duplicates` that the seeder had not merged yet.", "",
-              "| Kept | Name | Merged | Name | Distance (m) | Rule |",
-              "| --- | --- | --- | --- | ---: | --- |"]
+              "`port_corrections.pair_duplicates` that the seeder had not merged yet. The "
+              "point kept is the one of the row with more port calls detected around it "
+              "(the UN/LOCODE point on a tie), with the larger radius.", "",
+              "| Kept | Name | Merged | Name | Distance (m) | Rule | Point kept | Calls UN/WPI |",
+              "| --- | --- | --- | --- | ---: | --- | --- | ---: |"]
     for m in result["merges"]:
+        e = m["evidence"]
         lines.append(f"| `{m['port_id']}` | {m['name']} | `{m['absorbs']}` | "
-                     f"{m['absorbed_name']} | {m['distance_m']} | {m['rule']} |")
+                     f"{m['absorbed_name']} | {m['distance_m']} | {m['rule']} | {m['point']} | "
+                     f"{e['calls_unlocode']}/{e['calls_wpi']} |")
     path.write_text("\n".join(lines) + "\n")
 
 
@@ -389,7 +486,8 @@ def run(db: duckdb.DuckDBPyConnection, rules: BerthRules = BerthRules(),
         [p for p in registry if p.port_id.startswith("WPI:") and p.source == "WPI"],
         [p for p in registry if p.port_id.startswith("UN:") and p.wpi_number is None],
     )
-    ports = base_registry(registry, previous)
+    choices = choose_merge_points(db, merges, previous)
+    ports = base_registry(registry, previous, choices)
     evidence = load_evidence(db, rules, since)
     zones, rejected = infer_zones(ports, evidence, rules)
     first = min((s.entered_at for s in evidence.berths), default=None)
@@ -400,12 +498,33 @@ def run(db: duckdb.DuckDBPyConnection, rules: BerthRules = BerthRules(),
         "rules": asdict(rules),
         "zones": zones,
         "rejected": rejected,
-        "merges": [
-            {"port_id": m.locode.port_id, "name": m.locode.name, "absorbs": m.wpi.port_id,
-             "absorbed_name": m.wpi.name, "distance_m": round(m.meters), "rule": m.rule}
-            for m in merges
-        ],
+        "merges": [choices[key] for key in sorted(choices)],
     }
+
+
+def choose_merge_points(db: duckdb.DuckDBPyConnection, pairs: list[DuplicatePair],
+                        previous: Path = INFERRED_FILE) -> dict[str, dict]:
+    """For each duplicate pair, keep the point of the row around which more port calls were
+    detected (the UN/LOCODE one on a tie), with the larger radius. Choices of pairs already
+    merged in the registry are carried over from ``previous``."""
+    ids = [p.port_id for pair in pairs for p in (pair.wpi, pair.locode)]
+    calls = {row["port_id"]: row["n"] for row in read_rows(
+        db, """SELECT port_id, count(*) AS n FROM port_calls
+               WHERE port_id IN (SELECT unnest(?::VARCHAR[])) GROUP BY port_id""", [ids])}
+    choices = dict(merge_choices(previous))
+    for pair in pairs:
+        wpi, un = calls.get(pair.wpi.port_id, 0), calls.get(pair.locode.port_id, 0)
+        kept = pair.wpi if wpi > un else pair.locode
+        choices[pair.locode.port_id] = {
+            "port_id": pair.locode.port_id, "name": pair.locode.name,
+            "absorbs": pair.wpi.port_id, "absorbed_name": pair.wpi.name,
+            "rule": pair.rule, "distance_m": round(pair.meters),
+            "point": "wpi" if kept is pair.wpi else "unlocode",
+            "latitude": kept.latitude, "longitude": kept.longitude,
+            "radius_m": max(pair.wpi.geofence_radius_m, pair.locode.geofence_radius_m),
+            "evidence": {"calls_unlocode": un, "calls_wpi": wpi},
+        }
+    return choices
 
 
 def main() -> None:
@@ -424,7 +543,7 @@ def main() -> None:
         result = run(db, previous=args.output, since=since)
     finally:
         db.close()
-    stored = {key: result[key] for key in ("generated", "window", "rules", "zones")}
+    stored = {key: result[key] for key in ("generated", "window", "rules", "zones", "merges")}
     text = json.dumps(stored, indent=1, ensure_ascii=False) + "\n"
     if args.write:
         args.output.write_text(text)

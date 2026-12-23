@@ -15,6 +15,17 @@
   "min_stays": 15,
   "min_ships": 8,
   "max_anchorage_share": 0.5,
+  "inland_ship_types": [
+   69,
+   79,
+   89
+  ],
+  "inland_max_beam_m": 11.6,
+  "inland_min_length_m": 50,
+  "inland_max_length_m": 140,
+  "through_max_turn_deg": 60,
+  "max_through_share": 0.6,
+  "min_through_known": 8,
   "zone_margin_m": 500,
   "zone_min_radius_m": 1000,
   "zone_max_radius_m": 3000,
@@ -45,62 +56,43 @@
    }
   },
   {
-   "port_id": "UN:BEDEL",
-   "name": "Doel",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.28678,
-   "longitude": 4.25564,
-   "radius_m": 1417.0,
-   "from": null,
-   "distance_m": 3411,
-   "evidence": {
-    "stays": 126,
-    "ships": 92,
-    "stays_in_zone": 119,
-    "stays_in_old_geofence": 130,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:BEDEL",
-   "name": "Doel",
-   "kind": "terminal",
-   "zone": "T2",
-   "latitude": 51.34495,
-   "longitude": 4.25722,
-   "radius_m": 1279.0,
-   "from": null,
-   "distance_m": 3213,
-   "evidence": {
-    "stays": 42,
-    "ships": 28,
-    "stays_in_zone": 42,
-    "stays_in_old_geofence": 130,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
    "port_id": "UN:BEKDE",
    "name": "Kieldrecht",
    "kind": "reference",
    "zone": "reference",
-   "latitude": 51.27501,
-   "longitude": 4.22395,
-   "radius_m": 1146.0,
+   "latitude": 51.27385,
+   "longitude": 4.21818,
+   "radius_m": 1011.0,
    "from": {
     "latitude": 51.28333333333333,
     "longitude": 4.166666666666667,
     "radius_m": 2000.0
    },
-   "distance_m": 4090,
+   "distance_m": 3735,
    "evidence": {
-    "stays": 95,
-    "ships": 74,
-    "stays_in_zone": 84,
+    "stays": 26,
+    "ships": 23,
+    "stays_in_zone": 24,
     "stays_in_old_geofence": 0,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:BEKOU",
+   "name": "Kallo",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.2608,
+   "longitude": 4.25229,
+   "radius_m": 1771.0,
+   "from": null,
+   "distance_m": 2472,
+   "evidence": {
+    "stays": 32,
+    "ships": 30,
+    "stays_in_zone": 32,
+    "stays_in_old_geofence": 50,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -110,35 +102,35 @@
    "name": "Lillo",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 51.29962,
-   "longitude": 4.33135,
-   "radius_m": 1295.0,
+   "latitude": 51.29056,
+   "longitude": 4.26137,
+   "radius_m": 926.0,
    "from": null,
-   "distance_m": 2180,
+   "distance_m": 2884,
    "evidence": {
-    "stays": 45,
-    "ships": 39,
-    "stays_in_zone": 45,
-    "stays_in_old_geofence": 163,
+    "stays": 55,
+    "ships": 43,
+    "stays_in_zone": 44,
+    "stays_in_old_geofence": 61,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "UN:BEZVT",
-   "name": "Zandvliet",
+   "port_id": "UN:BELIL",
+   "name": "Lillo",
    "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.3462,
-   "longitude": 4.28476,
-   "radius_m": 638.0,
+   "zone": "T2",
+   "latitude": 51.29556,
+   "longitude": 4.33192,
+   "radius_m": 1293.0,
    "from": null,
-   "distance_m": 2510,
+   "distance_m": 2274,
    "evidence": {
-    "stays": 167,
-    "ships": 133,
-    "stays_in_zone": 105,
-    "stays_in_old_geofence": 104,
+    "stays": 39,
+    "ships": 34,
+    "stays_in_zone": 39,
+    "stays_in_old_geofence": 61,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -171,37 +163,18 @@
    "name": "Bremerhaven",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 53.5987,
-   "longitude": 8.51414,
+   "latitude": 53.59908,
+   "longitude": 8.51404,
    "radius_m": 1000.0,
    "from": null,
-   "distance_m": 8585,
+   "distance_m": 8624,
    "evidence": {
-    "stays": 23,
-    "ships": 21,
-    "stays_in_zone": 23,
-    "stays_in_old_geofence": 163,
+    "stays": 17,
+    "ships": 16,
+    "stays_in_zone": 17,
+    "stays_in_old_geofence": 104,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:DEOLO",
-   "name": "Oldenburg",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 53.14136,
-   "longitude": 8.24344,
-   "radius_m": 1813.0,
-   "from": null,
-   "distance_m": 3276,
-   "evidence": {
-    "stays": 19,
-    "ships": 13,
-    "stays_in_zone": 19,
-    "stays_in_old_geofence": 8,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-22"
    }
   },
   {
@@ -228,19 +201,19 @@
    "name": "Grandcamp-Maisy",
    "kind": "reference",
    "zone": "reference",
-   "latitude": 49.35964,
-   "longitude": 0.99005,
-   "radius_m": 1763.0,
+   "latitude": 49.35864,
+   "longitude": 0.9888,
+   "radius_m": 1645.0,
    "from": {
     "latitude": 49.38333333333333,
     "longitude": 0.9666666666666667,
     "radius_m": 2000.0
    },
-   "distance_m": 3132,
+   "distance_m": 3180,
    "evidence": {
-    "stays": 33,
-    "ships": 26,
-    "stays_in_zone": 33,
+    "stays": 16,
+    "ships": 13,
+    "stays_in_zone": 16,
     "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -266,42 +239,23 @@
    }
   },
   {
-   "port_id": "UN:FRPSL",
-   "name": "Port Saint Louis Du Rhone",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 43.41798,
-   "longitude": 4.74437,
-   "radius_m": 1957.0,
-   "from": null,
-   "distance_m": 6997,
-   "evidence": {
-    "stays": 37,
-    "ships": 8,
-    "stays_in_zone": 37,
-    "stays_in_old_geofence": 6,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
    "port_id": "UN:GBDFD",
    "name": "Dartford",
    "kind": "reference",
    "zone": "reference",
-   "latitude": 51.46894,
-   "longitude": 0.25363,
-   "radius_m": 1934.0,
+   "latitude": 51.46919,
+   "longitude": 0.25287,
+   "radius_m": 1989.0,
    "from": {
     "latitude": 51.45,
     "longitude": 0.21666666666666667,
     "radius_m": 2000.0
    },
-   "distance_m": 3316,
+   "distance_m": 3293,
    "evidence": {
-    "stays": 16,
-    "ships": 10,
-    "stays_in_zone": 16,
+    "stays": 15,
+    "ships": 9,
+    "stays_in_zone": 15,
     "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -378,14 +332,14 @@
    "kind": "terminal",
    "zone": "T1",
    "latitude": 22.33028,
-   "longitude": 114.12618,
+   "longitude": 114.12617,
    "radius_m": 1666.0,
    "from": null,
    "distance_m": 4162,
    "evidence": {
-    "stays": 212,
-    "ships": 157,
-    "stays_in_zone": 212,
+    "stays": 211,
+    "ships": 156,
+    "stays_in_zone": 211,
     "stays_in_old_geofence": 92,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -434,15 +388,15 @@
    "name": "Ha Kwai Chung",
    "kind": "terminal",
    "zone": "T4",
-   "latitude": 22.34585,
-   "longitude": 114.11854,
-   "radius_m": 1101.0,
+   "latitude": 22.34584,
+   "longitude": 114.11891,
+   "radius_m": 1138.0,
    "from": null,
-   "distance_m": 2323,
+   "distance_m": 2328,
    "evidence": {
-    "stays": 52,
-    "ships": 44,
-    "stays_in_zone": 52,
+    "stays": 51,
+    "ships": 43,
+    "stays_in_zone": 51,
     "stays_in_old_geofence": 92,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -510,25 +464,6 @@
    "name": "Sekupang",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 1.10944,
-   "longitude": 103.92584,
-   "radius_m": 1831.0,
-   "from": null,
-   "distance_m": 2846,
-   "evidence": {
-    "stays": 19,
-    "ships": 9,
-    "stays_in_zone": 19,
-    "stays_in_old_geofence": 124,
-    "first_day": "2026-12-15",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:IDSKP",
-   "name": "Sekupang",
-   "kind": "terminal",
-   "zone": "T2",
    "latitude": 1.09588,
    "longitude": 103.89543,
    "radius_m": 1941.0,
@@ -538,30 +473,45 @@
     "stays": 17,
     "ships": 8,
     "stays_in_zone": 17,
-    "stays_in_old_geofence": 124,
+    "stays_in_old_geofence": 113,
     "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:IDSKP",
+   "name": "Sekupang",
+   "kind": "terminal",
+   "zone": "T2",
+   "latitude": 1.10949,
+   "longitude": 103.92588,
+   "radius_m": 1825.0,
+   "from": null,
+   "distance_m": 2843,
+   "evidence": {
+    "stays": 15,
+    "ships": 8,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 113,
+    "first_day": "2026-12-15",
     "last_day": "2026-12-23"
    }
   },
   {
    "port_id": "UN:ITCHI",
    "name": "Chioggia",
-   "kind": "reference",
-   "zone": "reference",
+   "kind": "terminal",
+   "zone": "T1",
    "latitude": 45.20723,
    "longitude": 12.26426,
    "radius_m": 1227.0,
-   "from": {
-    "latitude": 45.233333,
-    "longitude": 12.3,
-    "radius_m": 2000.0
-   },
-   "distance_m": 4032,
+   "from": null,
+   "distance_m": 3264,
    "evidence": {
     "stays": 15,
     "ships": 11,
     "stays_in_zone": 15,
-    "stays_in_old_geofence": 0,
+    "stays_in_old_geofence": 3,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -590,16 +540,16 @@
    "name": "Venezia",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 45.43824,
-   "longitude": 12.30385,
+   "latitude": 45.43822,
+   "longitude": 12.304,
    "radius_m": 1000.0,
    "from": null,
-   "distance_m": 2364,
+   "distance_m": 2353,
    "evidence": {
-    "stays": 16,
-    "ships": 9,
-    "stays_in_zone": 16,
-    "stays_in_old_geofence": 13,
+    "stays": 15,
+    "ships": 8,
+    "stays_in_zone": 15,
+    "stays_in_old_geofence": 4,
     "first_day": "2026-12-15",
     "last_day": "2026-12-23"
    }
@@ -637,7 +587,7 @@
     "stays": 81,
     "ships": 65,
     "stays_in_zone": 81,
-    "stays_in_old_geofence": 137,
+    "stays_in_old_geofence": 121,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -656,7 +606,7 @@
     "stays": 62,
     "ships": 52,
     "stays_in_zone": 62,
-    "stays_in_old_geofence": 137,
+    "stays_in_old_geofence": 121,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -675,7 +625,7 @@
     "stays": 25,
     "ships": 14,
     "stays_in_zone": 25,
-    "stays_in_old_geofence": 137,
+    "stays_in_old_geofence": 121,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -685,511 +635,92 @@
    "name": "Botlek",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 51.86743,
-   "longitude": 4.3121,
-   "radius_m": 1621.0,
+   "latitude": 51.87211,
+   "longitude": 4.31168,
+   "radius_m": 1480.0,
    "from": null,
-   "distance_m": 2650,
+   "distance_m": 2311,
    "evidence": {
-    "stays": 139,
-    "ships": 100,
-    "stays_in_zone": 139,
-    "stays_in_old_geofence": 594,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLBOT",
-   "name": "Botlek",
-   "kind": "terminal",
-   "zone": "T2",
-   "latitude": 51.88813,
-   "longitude": 4.31718,
-   "radius_m": 611.0,
-   "from": null,
-   "distance_m": 2383,
-   "evidence": {
-    "stays": 126,
-    "ships": 101,
-    "stays_in_zone": 97,
-    "stays_in_old_geofence": 594,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLBZM",
-   "name": "Bergen op Zoom",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.52647,
-   "longitude": 4.22245,
-   "radius_m": 1000.0,
-   "from": null,
-   "distance_m": 6121,
-   "evidence": {
-    "stays": 41,
-    "ships": 39,
-    "stays_in_zone": 41,
-    "stays_in_old_geofence": 5,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLBZM",
-   "name": "Bergen op Zoom",
-   "kind": "terminal",
-   "zone": "T2",
-   "latitude": 51.50597,
-   "longitude": 4.25595,
-   "radius_m": 1272.0,
-   "from": null,
-   "distance_m": 3121,
-   "evidence": {
-    "stays": 28,
-    "ships": 15,
-    "stays_in_zone": 28,
-    "stays_in_old_geofence": 5,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLGRA",
-   "name": "'s-Gravendeel",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.75736,
-   "longitude": 4.62502,
-   "radius_m": 1002.0,
-   "from": null,
-   "distance_m": 2944,
-   "evidence": {
-    "stays": 41,
-    "ships": 37,
-    "stays_in_zone": 41,
-    "stays_in_old_geofence": 96,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLHGS",
-   "name": "Hardinxveld",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.82072,
-   "longitude": 4.90436,
-   "radius_m": 1169.0,
-   "from": null,
-   "distance_m": 2630,
-   "evidence": {
-    "stays": 17,
-    "ships": 16,
-    "stays_in_zone": 16,
-    "stays_in_old_geofence": 120,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLKAI",
-   "name": "Krimpen aan den IJssel",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.89085,
-   "longitude": 4.62907,
-   "radius_m": 1196.0,
-   "from": null,
-   "distance_m": 3496,
-   "evidence": {
-    "stays": 40,
-    "ships": 16,
-    "stays_in_zone": 40,
-    "stays_in_old_geofence": 49,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLKZV",
-   "name": "Keizersveer",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.70204,
-   "longitude": 4.86683,
-   "radius_m": 1612.0,
-   "from": null,
-   "distance_m": 2806,
-   "evidence": {
-    "stays": 17,
-    "ships": 13,
-    "stays_in_zone": 17,
-    "stays_in_old_geofence": 13,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLLZA",
-   "name": "Lage Zwaluwe",
-   "kind": "reference",
-   "zone": "reference",
-   "latitude": 51.72682,
-   "longitude": 4.69924,
-   "radius_m": 1637.0,
-   "from": {
-    "latitude": 51.71666666666667,
-    "longitude": 4.733333333333333,
-    "radius_m": 2000.0
-   },
-   "distance_m": 2606,
-   "evidence": {
-    "stays": 18,
-    "ships": 18,
-    "stays_in_zone": 18,
-    "stays_in_old_geofence": 1,
-    "first_day": "2026-12-15",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLMOE",
-   "name": "Moerdijk",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.69626,
-   "longitude": 4.60036,
-   "radius_m": 1553.0,
-   "from": null,
-   "distance_m": 2731,
-   "evidence": {
-    "stays": 99,
-    "ships": 78,
-    "stays_in_zone": 99,
-    "stays_in_old_geofence": 86,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLMOE",
-   "name": "Moerdijk",
-   "kind": "terminal",
-   "zone": "T2",
-   "latitude": 51.68975,
-   "longitude": 4.5099,
-   "radius_m": 1566.0,
-   "from": null,
-   "distance_m": 3978,
-   "evidence": {
-    "stays": 23,
-    "ships": 23,
-    "stays_in_zone": 23,
-    "stays_in_old_geofence": 86,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLMOE",
-   "name": "Moerdijk",
-   "kind": "terminal",
-   "zone": "T3",
-   "latitude": 51.70846,
-   "longitude": 4.62301,
-   "radius_m": 1187.0,
-   "from": null,
-   "distance_m": 4784,
-   "evidence": {
-    "stays": 20,
-    "ships": 19,
-    "stays_in_zone": 20,
-    "stays_in_old_geofence": 86,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLNIE",
-   "name": "Nieuwerkerk aan den IJssel",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.99884,
-   "longitude": 4.6924,
-   "radius_m": 1492.0,
-   "from": null,
-   "distance_m": 6301,
-   "evidence": {
-    "stays": 19,
-    "ships": 16,
-    "stays_in_zone": 19,
-    "stays_in_old_geofence": 3,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLNIU",
-   "name": "Nieuwdorp",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.44556,
-   "longitude": 3.71526,
-   "radius_m": 1214.0,
-   "from": null,
-   "distance_m": 2660,
-   "evidence": {
-    "stays": 98,
+    "stays": 95,
     "ships": 67,
-    "stays_in_zone": 96,
-    "stays_in_old_geofence": 84,
+    "stays_in_zone": 95,
+    "stays_in_old_geofence": 357,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "UN:NLNIU",
-   "name": "Nieuwdorp",
+   "port_id": "UN:NLBOT",
+   "name": "Botlek",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 51.4624,
-   "longitude": 3.69128,
-   "radius_m": 1434.0,
+   "latitude": 51.88829,
+   "longitude": 4.31765,
+   "radius_m": 574.0,
    "from": null,
-   "distance_m": 2951,
+   "distance_m": 2419,
    "evidence": {
-    "stays": 65,
-    "ships": 46,
-    "stays_in_zone": 64,
-    "stays_in_old_geofence": 84,
+    "stays": 58,
+    "ships": 48,
+    "stays_in_zone": 58,
+    "stays_in_old_geofence": 357,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "UN:NLNIU",
-   "name": "Nieuwdorp",
-   "kind": "terminal",
-   "zone": "T3",
-   "latitude": 51.47642,
-   "longitude": 3.70321,
-   "radius_m": 1000.0,
-   "from": null,
-   "distance_m": 2352,
-   "evidence": {
-    "stays": 21,
-    "ships": 20,
-    "stays_in_zone": 21,
-    "stays_in_old_geofence": 84,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLOGP",
-   "name": "Ooltgensplaat",
+   "port_id": "UN:NLMOE",
+   "name": "Moerdijk",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 51.69678,
-   "longitude": 4.42123,
-   "radius_m": 1000.0,
+   "latitude": 51.69616,
+   "longitude": 4.59781,
+   "radius_m": 1736.0,
    "from": null,
-   "distance_m": 5132,
+   "distance_m": 2578,
    "evidence": {
-    "stays": 81,
-    "ships": 76,
-    "stays_in_zone": 79,
-    "stays_in_old_geofence": 3,
+    "stays": 31,
+    "ships": 28,
+    "stays_in_zone": 31,
+    "stays_in_old_geofence": 41,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "UN:NLOGP",
-   "name": "Ooltgensplaat",
+   "port_id": "UN:NLNIU",
+   "name": "Nieuwdorp",
+   "kind": "terminal",
+   "zone": "T1",
+   "latitude": 51.445,
+   "longitude": 3.71637,
+   "radius_m": 1151.0,
+   "from": null,
+   "distance_m": 2681,
+   "evidence": {
+    "stays": 62,
+    "ships": 44,
+    "stays_in_zone": 61,
+    "stays_in_old_geofence": 52,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
+   }
+  },
+  {
+   "port_id": "UN:NLNIU",
+   "name": "Nieuwdorp",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 51.68386,
-   "longitude": 4.39757,
-   "radius_m": 1000.0,
+   "latitude": 51.46427,
+   "longitude": 3.69596,
+   "radius_m": 1835.0,
    "from": null,
-   "distance_m": 3280,
-   "evidence": {
-    "stays": 49,
-    "ships": 47,
-    "stays_in_zone": 49,
-    "stays_in_old_geofence": 3,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLOGP",
-   "name": "Ooltgensplaat",
-   "kind": "terminal",
-   "zone": "T3",
-   "latitude": 51.65675,
-   "longitude": 4.37098,
-   "radius_m": 1714.0,
-   "from": null,
-   "distance_m": 3291,
+   "distance_m": 2602,
    "evidence": {
     "stays": 38,
-    "ships": 22,
+    "ships": 29,
     "stays_in_zone": 38,
-    "stays_in_old_geofence": 3,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLOGP",
-   "name": "Ooltgensplaat",
-   "kind": "terminal",
-   "zone": "T4",
-   "latitude": 51.6543,
-   "longitude": 4.33324,
-   "radius_m": 1707.0,
-   "from": null,
-   "distance_m": 3429,
-   "evidence": {
-    "stays": 16,
-    "ships": 14,
-    "stays_in_zone": 16,
-    "stays_in_old_geofence": 3,
-    "first_day": "2026-12-17",
-    "last_day": "2026-12-22"
-   }
-  },
-  {
-   "port_id": "UN:NLOOS",
-   "name": "Oosterhout",
-   "kind": "reference",
-   "zone": "reference",
-   "latitude": 51.66666,
-   "longitude": 4.85101,
-   "radius_m": 1810.0,
-   "from": {
-    "latitude": 51.65,
-    "longitude": 4.883333333333333,
-    "radius_m": 2000.0
-   },
-   "distance_m": 2899,
-   "evidence": {
-    "stays": 35,
-    "ships": 17,
-    "stays_in_zone": 35,
-    "stays_in_old_geofence": 0,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLRLA",
-   "name": "Rilland",
-   "kind": "reference",
-   "zone": "reference",
-   "latitude": 51.43802,
-   "longitude": 4.23337,
-   "radius_m": 1000.0,
-   "from": {
-    "latitude": 51.416666666666664,
-    "longitude": 4.183333333333334,
-    "radius_m": 2000.0
-   },
-   "distance_m": 4204,
-   "evidence": {
-    "stays": 86,
-    "ships": 78,
-    "stays_in_zone": 86,
-    "stays_in_old_geofence": 0,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLRLA",
-   "name": "Rilland",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.45755,
-   "longitude": 4.22671,
-   "radius_m": 1000.0,
-   "from": null,
-   "distance_m": 5451,
-   "evidence": {
-    "stays": 40,
-    "ships": 40,
-    "stays_in_zone": 40,
-    "stays_in_old_geofence": 0,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLSLU",
-   "name": "Sluiskil",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 51.26053,
-   "longitude": 3.83852,
-   "radius_m": 1162.0,
-   "from": null,
-   "distance_m": 2561,
-   "evidence": {
-    "stays": 23,
-    "ships": 20,
-    "stays_in_zone": 23,
-    "stays_in_old_geofence": 68,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLSRE",
-   "name": "Streefkerk",
-   "kind": "reference",
-   "zone": "reference",
-   "latitude": 51.91946,
-   "longitude": 4.7847,
-   "radius_m": 1000.0,
-   "from": {
-    "latitude": 51.9,
-    "longitude": 4.75,
-    "radius_m": 2000.0
-   },
-   "distance_m": 3217,
-   "evidence": {
-    "stays": 23,
-    "ships": 13,
-    "stays_in_zone": 23,
-    "stays_in_old_geofence": 0,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NLVKR",
-   "name": "Volkerak",
-   "kind": "reference",
-   "zone": "reference",
-   "latitude": 51.6614,
-   "longitude": 4.17452,
-   "radius_m": 1795.0,
-   "from": {
-    "latitude": 51.666666666666664,
-    "longitude": 4.283333333333333,
-    "radius_m": 2000.0
-   },
-   "distance_m": 7528,
-   "evidence": {
-    "stays": 42,
-    "ships": 35,
-    "stays_in_zone": 42,
-    "stays_in_old_geofence": 0,
+    "stays_in_old_geofence": 52,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1199,7 +730,7 @@
    "name": "Alta",
    "kind": "reference",
    "zone": "reference",
-   "latitude": 69.98013,
+   "latitude": 69.98024,
    "longitude": 23.30801,
    "radius_m": 1474.0,
    "from": {
@@ -1207,11 +738,11 @@
     "longitude": 23.235277778,
     "radius_m": 2000.0
    },
-   "distance_m": 2871,
+   "distance_m": 2874,
    "evidence": {
-    "stays": 36,
-    "ships": 15,
-    "stays_in_zone": 36,
+    "stays": 31,
+    "ships": 13,
+    "stays_in_zone": 31,
     "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1222,35 +753,16 @@
    "name": "Hjelmeland",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 59.21999,
-   "longitude": 6.10781,
-   "radius_m": 1600.0,
+   "latitude": 59.22031,
+   "longitude": 6.10824,
+   "radius_m": 1364.0,
    "from": null,
-   "distance_m": 4545,
+   "distance_m": 4511,
    "evidence": {
-    "stays": 37,
-    "ships": 10,
-    "stays_in_zone": 37,
-    "stays_in_old_geofence": 13,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:NOOTA",
-   "name": "Ottersøya",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 64.83786,
-   "longitude": 11.21937,
-   "radius_m": 1000.0,
-   "from": null,
-   "distance_m": 3311,
-   "evidence": {
-    "stays": 15,
+    "stays": 25,
     "ships": 9,
-    "stays_in_zone": 15,
-    "stays_in_old_geofence": 20,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 13,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1269,7 +781,7 @@
     "stays": 25,
     "ships": 8,
     "stays_in_zone": 25,
-    "stays_in_old_geofence": 6,
+    "stays_in_old_geofence": 5,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1302,19 +814,19 @@
    "name": "Coina",
    "kind": "reference",
    "zone": "reference",
-   "latitude": 38.65157,
+   "latitude": 38.65143,
    "longitude": -9.08079,
-   "radius_m": 1196.0,
+   "radius_m": 1206.0,
    "from": {
     "latitude": 38.6,
     "longitude": -9.05,
     "radius_m": 2000.0
    },
-   "distance_m": 6328,
+   "distance_m": 6313,
    "evidence": {
-    "stays": 48,
-    "ships": 10,
-    "stays_in_zone": 39,
+    "stays": 40,
+    "ships": 9,
+    "stays_in_zone": 31,
     "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1349,18 +861,18 @@
    "kind": "reference",
    "zone": "reference",
    "latitude": 1.47137,
-   "longitude": 103.78979,
-   "radius_m": 1082.0,
+   "longitude": 103.79021,
+   "radius_m": 1128.0,
    "from": {
     "latitude": 1.45,
     "longitude": 103.81666666666666,
     "radius_m": 2000.0
    },
-   "distance_m": 3818,
+   "distance_m": 3781,
    "evidence": {
-    "stays": 40,
-    "ships": 14,
-    "stays_in_zone": 40,
+    "stays": 38,
+    "ships": 13,
+    "stays_in_zone": 38,
     "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1414,14 +926,14 @@
    "kind": "terminal",
    "zone": "T1",
    "latitude": 13.7022,
-   "longitude": 100.58138,
-   "radius_m": 1304.0,
+   "longitude": 100.58139,
+   "radius_m": 1305.0,
    "from": null,
-   "distance_m": 2027,
+   "distance_m": 2026,
    "evidence": {
-    "stays": 43,
-    "ships": 33,
-    "stays_in_zone": 41,
+    "stays": 41,
+    "ships": 32,
+    "stays_in_zone": 39,
     "stays_in_old_geofence": 56,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1527,15 +1039,15 @@
    "name": "Port Fourchon",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 29.11988,
-   "longitude": -90.20682,
-   "radius_m": 1444.0,
+   "latitude": 29.11993,
+   "longitude": -90.20678,
+   "radius_m": 1441.0,
    "from": null,
-   "distance_m": 3177,
+   "distance_m": 3178,
    "evidence": {
-    "stays": 136,
-    "ships": 58,
-    "stays_in_zone": 133,
+    "stays": 116,
+    "ships": 53,
+    "stays_in_zone": 112,
     "stays_in_old_geofence": 2,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1546,15 +1058,15 @@
    "name": "Port Fourchon",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 29.1415,
-   "longitude": -90.20385,
-   "radius_m": 1538.0,
+   "latitude": 29.14192,
+   "longitude": -90.20441,
+   "radius_m": 1584.0,
    "from": null,
-   "distance_m": 5026,
+   "distance_m": 5090,
    "evidence": {
-    "stays": 127,
-    "ships": 56,
-    "stays_in_zone": 127,
+    "stays": 110,
+    "ships": 52,
+    "stays_in_zone": 110,
     "stays_in_old_geofence": 2,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1565,15 +1077,15 @@
    "name": "Port Fourchon",
    "kind": "terminal",
    "zone": "T3",
-   "latitude": 29.1318,
-   "longitude": -90.21818,
+   "latitude": 29.13188,
+   "longitude": -90.2182,
    "radius_m": 1000.0,
    "from": null,
-   "distance_m": 4896,
+   "distance_m": 4903,
    "evidence": {
-    "stays": 18,
+    "stays": 17,
     "ships": 12,
-    "stays_in_zone": 18,
+    "stays_in_zone": 17,
     "stays_in_old_geofence": 2,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1584,35 +1096,16 @@
    "name": "Binh Duong Terminal",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 10.88125,
-   "longitude": 106.84616,
-   "radius_m": 1447.0,
+   "latitude": 10.88162,
+   "longitude": 106.8461,
+   "radius_m": 1485.0,
    "from": null,
-   "distance_m": 2512,
+   "distance_m": 2474,
    "evidence": {
-    "stays": 49,
-    "ships": 27,
-    "stays_in_zone": 49,
-    "stays_in_old_geofence": 57,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:VNBSE",
-   "name": "Bông Sen",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 10.65899,
-   "longitude": 106.7998,
-   "radius_m": 1212.0,
-   "from": null,
-   "distance_m": 4521,
-   "evidence": {
-    "stays": 22,
-    "ships": 21,
-    "stays_in_zone": 21,
-    "stays_in_old_geofence": 52,
+    "stays": 48,
+    "ships": 26,
+    "stays_in_zone": 48,
+    "stays_in_old_geofence": 56,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1622,15 +1115,15 @@
    "name": "Cai Mep International Terminal",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 10.49424,
-   "longitude": 107.00074,
-   "radius_m": 1695.0,
+   "latitude": 10.49425,
+   "longitude": 107.00078,
+   "radius_m": 1548.0,
    "from": null,
-   "distance_m": 2495,
+   "distance_m": 2494,
    "evidence": {
-    "stays": 27,
-    "ships": 24,
-    "stays_in_zone": 27,
+    "stays": 24,
+    "ships": 22,
+    "stays_in_zone": 24,
     "stays_in_old_geofence": 53,
     "first_day": "2026-12-14",
     "last_day": "2026-12-21"
@@ -1641,54 +1134,16 @@
    "name": "Cai Mep International Terminal",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 10.53869,
+   "latitude": 10.53897,
    "longitude": 107.02835,
-   "radius_m": 1826.0,
+   "radius_m": 1800.0,
    "from": null,
-   "distance_m": 3951,
+   "distance_m": 3969,
    "evidence": {
-    "stays": 24,
-    "ships": 24,
-    "stays_in_zone": 24,
+    "stays": 23,
+    "ships": 23,
+    "stays_in_zone": 23,
     "stays_in_old_geofence": 53,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:VNCMT",
-   "name": "Cai Mep International Terminal",
-   "kind": "terminal",
-   "zone": "T3",
-   "latitude": 10.54038,
-   "longitude": 106.98507,
-   "radius_m": 1607.0,
-   "from": null,
-   "distance_m": 3101,
-   "evidence": {
-    "stays": 15,
-    "ships": 14,
-    "stays_in_zone": 15,
-    "stays_in_old_geofence": 53,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "UN:VNONB",
-   "name": "Nha Be Oil Port",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 10.70909,
-   "longitude": 106.75539,
-   "radius_m": 964.0,
-   "from": null,
-   "distance_m": 2614,
-   "evidence": {
-    "stays": 25,
-    "ships": 22,
-    "stays_in_zone": 25,
-    "stays_in_old_geofence": 11,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1698,16 +1153,16 @@
    "name": "Saigon Petro Oil Terminal",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 10.76701,
+   "latitude": 10.7672,
    "longitude": 106.80289,
-   "radius_m": 853.0,
+   "radius_m": 868.0,
    "from": null,
-   "distance_m": 2853,
+   "distance_m": 2868,
    "evidence": {
-    "stays": 134,
-    "ships": 85,
-    "stays_in_zone": 108,
-    "stays_in_old_geofence": 78,
+    "stays": 114,
+    "ships": 78,
+    "stays_in_zone": 92,
+    "stays_in_old_geofence": 76,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1726,26 +1181,7 @@
     "stays": 40,
     "ships": 25,
     "stays_in_zone": 40,
-    "stays_in_old_geofence": 78,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "WPI:30900",
-   "name": "Bremen",
-   "kind": "terminal",
-   "zone": "T1",
-   "latitude": 53.05399,
-   "longitude": 8.87267,
-   "radius_m": 1494.0,
-   "from": null,
-   "distance_m": 11311,
-   "evidence": {
-    "stays": 17,
-    "ships": 16,
-    "stays_in_zone": 17,
-    "stays_in_old_geofence": 82,
+    "stays_in_old_geofence": 76,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1755,16 +1191,16 @@
    "name": "Europoort",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 51.96707,
-   "longitude": 4.03982,
-   "radius_m": 1649.0,
+   "latitude": 51.95563,
+   "longitude": 4.00192,
+   "radius_m": 1715.0,
    "from": null,
-   "distance_m": 5598,
+   "distance_m": 7889,
    "evidence": {
-    "stays": 176,
-    "ships": 115,
-    "stays_in_zone": 176,
-    "stays_in_old_geofence": 561,
+    "stays": 59,
+    "ships": 44,
+    "stays_in_zone": 59,
+    "stays_in_old_geofence": 261,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1774,92 +1210,39 @@
    "name": "Europoort",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 51.95781,
-   "longitude": 4.00478,
-   "radius_m": 1714.0,
+   "latitude": 51.96694,
+   "longitude": 4.03992,
+   "radius_m": 1587.0,
    "from": null,
-   "distance_m": 7716,
+   "distance_m": 5586,
    "evidence": {
-    "stays": 174,
-    "ships": 104,
-    "stays_in_zone": 174,
-    "stays_in_old_geofence": 561,
+    "stays": 54,
+    "ships": 46,
+    "stays_in_zone": 54,
+    "stays_in_old_geofence": 261,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "WPI:31085",
-   "name": "Europoort",
-   "kind": "terminal",
-   "zone": "T3",
-   "latitude": 51.94034,
-   "longitude": 4.03496,
-   "radius_m": 1742.0,
-   "from": null,
-   "distance_m": 5702,
+   "port_id": "WPI:31100",
+   "name": "Maassluis",
+   "kind": "reference",
+   "zone": "reference",
+   "latitude": 51.9185,
+   "longitude": 4.21022,
+   "radius_m": 1682.0,
+   "from": {
+    "latitude": 51.916667,
+    "longitude": 4.25,
+    "radius_m": 2000.0
+   },
+   "distance_m": 2736,
    "evidence": {
-    "stays": 121,
-    "ships": 80,
-    "stays_in_zone": 121,
-    "stays_in_old_geofence": 561,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "WPI:31085",
-   "name": "Europoort",
-   "kind": "terminal",
-   "zone": "T4",
-   "latitude": 51.94213,
-   "longitude": 3.9842,
-   "radius_m": 1176.0,
-   "from": null,
-   "distance_m": 9121,
-   "evidence": {
-    "stays": 31,
-    "ships": 23,
-    "stays_in_zone": 31,
-    "stays_in_old_geofence": 561,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "WPI:31085",
-   "name": "Europoort",
-   "kind": "terminal",
-   "zone": "T5",
-   "latitude": 51.97737,
-   "longitude": 4.02262,
-   "radius_m": 1000.0,
-   "from": null,
-   "distance_m": 7126,
-   "evidence": {
-    "stays": 23,
-    "ships": 21,
-    "stays_in_zone": 22,
-    "stays_in_old_geofence": 561,
-    "first_day": "2026-12-15",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "WPI:31085",
-   "name": "Europoort",
-   "kind": "terminal",
-   "zone": "T6",
-   "latitude": 51.98131,
-   "longitude": 3.9996,
-   "radius_m": 1711.0,
-   "from": null,
-   "distance_m": 8743,
-   "evidence": {
-    "stays": 23,
-    "ships": 16,
-    "stays_in_zone": 23,
-    "stays_in_old_geofence": 561,
+    "stays": 139,
+    "ships": 95,
+    "stays_in_zone": 139,
+    "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1869,16 +1252,16 @@
    "name": "Maassluis",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 51.92124,
-   "longitude": 4.21056,
-   "radius_m": 1591.0,
+   "latitude": 51.93292,
+   "longitude": 4.19211,
+   "radius_m": 509.0,
    "from": null,
-   "distance_m": 2752,
+   "distance_m": 4362,
    "evidence": {
-    "stays": 220,
-    "ships": 138,
-    "stays_in_zone": 220,
-    "stays_in_old_geofence": 23,
+    "stays": 46,
+    "ships": 41,
+    "stays_in_zone": 36,
+    "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1888,35 +1271,35 @@
    "name": "Maassluis",
    "kind": "terminal",
    "zone": "T2",
-   "latitude": 51.89665,
-   "longitude": 4.23092,
-   "radius_m": 1770.0,
+   "latitude": 51.89666,
+   "longitude": 4.2336,
+   "radius_m": 1382.0,
    "from": null,
-   "distance_m": 2582,
+   "distance_m": 2493,
    "evidence": {
-    "stays": 66,
-    "ships": 52,
-    "stays_in_zone": 66,
-    "stays_in_old_geofence": 23,
+    "stays": 43,
+    "ships": 34,
+    "stays_in_zone": 43,
+    "stays_in_old_geofence": 0,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
   },
   {
-   "port_id": "WPI:31100",
-   "name": "Maassluis",
+   "port_id": "WPI:38775",
+   "name": "Fos",
    "kind": "terminal",
-   "zone": "T3",
-   "latitude": 51.93242,
-   "longitude": 4.19227,
-   "radius_m": 539.0,
+   "zone": "T1",
+   "latitude": 43.41281,
+   "longitude": 4.84369,
+   "radius_m": 938.0,
    "from": null,
-   "distance_m": 4329,
+   "distance_m": 3231,
    "evidence": {
-    "stays": 57,
-    "ships": 51,
-    "stays_in_zone": 51,
-    "stays_in_old_geofence": 23,
+    "stays": 27,
+    "ships": 22,
+    "stays_in_zone": 16,
+    "stays_in_old_geofence": 37,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1949,15 +1332,15 @@
    "name": "Kisarazu Ko",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 35.35857,
-   "longitude": 139.85111,
-   "radius_m": 1446.0,
+   "latitude": 35.35858,
+   "longitude": 139.8511,
+   "radius_m": 1444.0,
    "from": null,
    "distance_m": 3058,
    "evidence": {
-    "stays": 39,
-    "ships": 38,
-    "stays_in_zone": 38,
+    "stays": 37,
+    "ships": 36,
+    "stays_in_zone": 36,
     "stays_in_old_geofence": 52,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
@@ -1968,16 +1351,16 @@
    "name": "Chiba Ko",
    "kind": "terminal",
    "zone": "T1",
-   "latitude": 35.59561,
-   "longitude": 140.10656,
-   "radius_m": 1681.0,
+   "latitude": 35.59549,
+   "longitude": 140.10636,
+   "radius_m": 1922.0,
    "from": null,
-   "distance_m": 3857,
+   "distance_m": 3835,
    "evidence": {
-    "stays": 41,
-    "ships": 32,
-    "stays_in_zone": 41,
-    "stays_in_old_geofence": 42,
+    "stays": 40,
+    "ships": 31,
+    "stays_in_zone": 40,
+    "stays_in_old_geofence": 41,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -1996,7 +1379,7 @@
     "stays": 28,
     "ships": 24,
     "stays_in_zone": 28,
-    "stays_in_old_geofence": 42,
+    "stays_in_old_geofence": 41,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -2006,25 +1389,6 @@
    "name": "Chiba Ko",
    "kind": "terminal",
    "zone": "T3",
-   "latitude": 35.61179,
-   "longitude": 140.0817,
-   "radius_m": 1604.0,
-   "from": null,
-   "distance_m": 3444,
-   "evidence": {
-    "stays": 27,
-    "ships": 26,
-    "stays_in_zone": 27,
-    "stays_in_old_geofence": 42,
-    "first_day": "2026-12-14",
-    "last_day": "2026-12-23"
-   }
-  },
-  {
-   "port_id": "WPI:61375",
-   "name": "Chiba Ko",
-   "kind": "terminal",
-   "zone": "T4",
    "latitude": 35.51155,
    "longitude": 140.04022,
    "radius_m": 1230.0,
@@ -2034,9 +1398,28 @@
     "stays": 25,
     "ships": 21,
     "stays_in_zone": 25,
-    "stays_in_old_geofence": 42,
+    "stays_in_old_geofence": 41,
     "first_day": "2026-12-15",
     "last_day": "2026-12-22"
+   }
+  },
+  {
+   "port_id": "WPI:61375",
+   "name": "Chiba Ko",
+   "kind": "terminal",
+   "zone": "T4",
+   "latitude": 35.61179,
+   "longitude": 140.08169,
+   "radius_m": 1599.0,
+   "from": null,
+   "distance_m": 3443,
+   "evidence": {
+    "stays": 25,
+    "ships": 24,
+    "stays_in_zone": 25,
+    "stays_in_old_geofence": 41,
+    "first_day": "2026-12-14",
+    "last_day": "2026-12-23"
    }
   },
   {
@@ -2053,7 +1436,7 @@
     "stays": 18,
     "ships": 11,
     "stays_in_zone": 18,
-    "stays_in_old_geofence": 42,
+    "stays_in_old_geofence": 41,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -2072,7 +1455,7 @@
     "stays": 21,
     "ships": 21,
     "stays_in_zone": 21,
-    "stays_in_old_geofence": 7,
+    "stays_in_old_geofence": 4,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -2091,7 +1474,7 @@
     "stays": 38,
     "ships": 38,
     "stays_in_zone": 38,
-    "stays_in_old_geofence": 26,
+    "stays_in_old_geofence": 25,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
    }
@@ -2170,6 +1553,3480 @@
     "stays_in_old_geofence": 19,
     "first_day": "2026-12-14",
     "last_day": "2026-12-23"
+   }
+  }
+ ],
+ "merges": [
+  {
+   "port_id": "UN:ALROM",
+   "name": "Romano Port",
+   "absorbs": "WPI:41668",
+   "absorbed_name": "Porto Romano",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 41.36666666666667,
+   "longitude": 19.416666666666668,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:AODAL",
+   "name": "Dalia",
+   "absorbs": "WPI:46551",
+   "absorbed_name": "Dalia Terminal",
+   "rule": "tokens",
+   "distance_m": 1837,
+   "point": "unlocode",
+   "latitude": -7.683333333333334,
+   "longitude": 11.783333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:AQMCM",
+   "name": "McMurdo",
+   "absorbs": "WPI:63130",
+   "absorbed_name": "Mcmurdo Station",
+   "rule": "tokens",
+   "distance_m": 1894,
+   "point": "unlocode",
+   "latitude": -77.83333333333333,
+   "longitude": 166.66666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARIBY",
+   "name": "Ibicuy",
+   "absorbs": "WPI:13690",
+   "absorbed_name": "Puerto Ibicuy",
+   "rule": "tokens",
+   "distance_m": 2410,
+   "point": "unlocode",
+   "latitude": -33.733333333333334,
+   "longitude": -59.166666666666664,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARINW",
+   "name": "Ingeniero White/Bahia Blanca",
+   "absorbs": "WPI:13820",
+   "absorbed_name": "Puerto Ingeniero White",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -38.78333333333333,
+   "longitude": -62.266666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARPRS",
+   "name": "Puerto Rosales/Bahia Blanca",
+   "absorbs": "WPI:13800",
+   "absorbed_name": "Puerto Rosales",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -38.93333333333333,
+   "longitude": -62.06666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARSMA",
+   "name": "San Martin",
+   "absorbs": "WPI:13600",
+   "absorbed_name": "Puerto San Martin",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -32.71666666666667,
+   "longitude": -60.733333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARSNS",
+   "name": "San Nicolás de los Arroyos",
+   "absorbs": "WPI:13650",
+   "absorbed_name": "San Nicolas",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -33.333333333333336,
+   "longitude": -60.233333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ARULA",
+   "name": "San Julian",
+   "absorbs": "WPI:13940",
+   "absorbed_name": "Puerto San Julian",
+   "rule": "tokens",
+   "distance_m": 2212,
+   "point": "unlocode",
+   "latitude": -49.3,
+   "longitude": -67.71666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ASPPG",
+   "name": "Pago Pago",
+   "absorbs": "WPI:55680",
+   "absorbed_name": "Pago Pago Harbor",
+   "rule": "tokens",
+   "distance_m": 4042,
+   "point": "unlocode",
+   "latitude": -14.266666666666667,
+   "longitude": -170.7,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:AUGOH",
+   "name": "Gove Harbour",
+   "absorbs": "WPI:54675",
+   "absorbed_name": "Gove",
+   "rule": "tokens",
+   "distance_m": 4069,
+   "point": "unlocode",
+   "latitude": -12.216666666666667,
+   "longitude": 136.66666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:AUPBN",
+   "name": "Port of Brisbane",
+   "absorbs": "WPI:53490",
+   "absorbed_name": "Brisbane",
+   "rule": "tokens",
+   "distance_m": 2383,
+   "point": "wpi",
+   "latitude": -27.400043,
+   "longitude": 153.151546,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 29
+   }
+  },
+  {
+   "port_id": "UN:BEBGS",
+   "name": "Brugge (Bruges)",
+   "absorbs": "WPI:31290",
+   "absorbed_name": "Bruges",
+   "rule": "tokens",
+   "distance_m": 2187,
+   "point": "unlocode",
+   "latitude": 51.21666666666667,
+   "longitude": 3.2333333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 25,
+    "calls_wpi": 17
+   }
+  },
+  {
+   "port_id": "UN:BEGNE",
+   "name": "Gent (Ghent)",
+   "absorbs": "WPI:31270",
+   "absorbed_name": "Ghent",
+   "rule": "tokens",
+   "distance_m": 2189,
+   "point": "wpi",
+   "latitude": 51.066667,
+   "longitude": 3.733333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 2
+   }
+  },
+  {
+   "port_id": "UN:BEMSJ",
+   "name": "Sint-Jans-Molenbeek (Molenbeek-Saint-Jean)/Brussel (Bruxelles)",
+   "absorbs": "WPI:31260",
+   "absorbed_name": "Bruxelles",
+   "rule": "tokens",
+   "distance_m": 2985,
+   "point": "unlocode",
+   "latitude": 50.85,
+   "longitude": 4.316666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BEOST",
+   "name": "Ostend (Oostende)",
+   "absorbs": "WPI:31310",
+   "absorbed_name": "Oostende",
+   "rule": "tokens",
+   "distance_m": 3706,
+   "point": "wpi",
+   "latitude": 51.233333,
+   "longitude": 2.916667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 16
+   }
+  },
+  {
+   "port_id": "UN:BQGOT",
+   "name": "Goto",
+   "absorbs": "WPI:11781",
+   "absorbed_name": "Goto Oil Terminal",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 12.216666666666667,
+   "longitude": -68.38333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRAJU",
+   "name": "Aracaju",
+   "absorbs": "WPI:12760",
+   "absorbed_name": "Port De Aracaju",
+   "rule": "tokens",
+   "distance_m": 2597,
+   "point": "unlocode",
+   "latitude": -10.9,
+   "longitude": -37.03333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRARB",
+   "name": "Aratu Pt / Candeias",
+   "absorbs": "WPI:12772",
+   "absorbed_name": "Aratu",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -12.783333333333333,
+   "longitude": -38.5,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRCDO",
+   "name": "Cabedelo Pt / João Pessoa",
+   "absorbs": "WPI:12710",
+   "absorbed_name": "Cabedelo",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -6.966666666666667,
+   "longitude": -34.833333333333336,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRFNO",
+   "name": "Forno Pt / Arraial do Cabo",
+   "absorbs": "WPI:12910",
+   "absorbed_name": "Porto Do Forno",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -22.966666666666665,
+   "longitude": -42.016666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRIOS",
+   "name": "Ilhéus",
+   "absorbs": "WPI:12810",
+   "absorbed_name": "Port Of Ilheus",
+   "rule": "tokens",
+   "distance_m": 1792,
+   "point": "unlocode",
+   "latitude": -14.783333333333333,
+   "longitude": -39.03333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRIQI",
+   "name": "Itaqui Pt / São Luís",
+   "absorbs": "WPI:12585",
+   "absorbed_name": "Itaqui",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -2.5833333333333335,
+   "longitude": -44.36666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRMCP",
+   "name": "Santana Pt / Macapá",
+   "absorbs": "WPI:12485",
+   "absorbed_name": "Porto Santana",
+   "rule": "tokens",
+   "distance_m": 2621,
+   "point": "unlocode",
+   "latitude": -0.06666666666666667,
+   "longitude": -51.166666666666664,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRMCZ",
+   "name": "Maceió",
+   "absorbs": "WPI:12750",
+   "absorbed_name": "Porto De Maceio",
+   "rule": "tokens",
+   "distance_m": 4097,
+   "point": "unlocode",
+   "latitude": -9.65,
+   "longitude": -35.7,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRSUA",
+   "name": "Suape Pt / Ipojuca",
+   "absorbs": "WPI:12740",
+   "absorbed_name": "Porto De Suape",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -8.4,
+   "longitude": -34.96666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRTUB",
+   "name": "Tubarão Pt / Vitória",
+   "absorbs": "WPI:12855",
+   "absorbed_name": "Tubarao",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -20.283333333333335,
+   "longitude": -40.25,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:BRVDC",
+   "name": "Vila do Conde Pt / Barcarena",
+   "absorbs": "WPI:12491",
+   "absorbed_name": "Vila Do Conde",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -1.5333333333333332,
+   "longitude": -48.75,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CAARI",
+   "name": "Arichat",
+   "absorbs": "WPI:6044",
+   "absorbed_name": "Arichat Harbour",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 45.516666666666666,
+   "longitude": -61.016666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CACAT",
+   "name": "Catalina",
+   "absorbs": "WPI:1600",
+   "absorbed_name": "Catalina Harbor",
+   "rule": "tokens",
+   "distance_m": 943,
+   "point": "unlocode",
+   "latitude": 48.516666666666666,
+   "longitude": -53.083333333333336,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CADWL",
+   "name": "Dingwall",
+   "absorbs": "WPI:5930",
+   "absorbed_name": "Dingwall Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 46.9,
+   "longitude": -60.46666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CALCP",
+   "name": "Lockeport",
+   "absorbs": "WPI:6420",
+   "absorbed_name": "Lockeport Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 43.7,
+   "longitude": -65.11666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CANOL",
+   "name": "Niagara-on-the-Lake",
+   "absorbs": "WPI:3100",
+   "absorbed_name": "Niagara",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 43.25,
+   "longitude": -79.06666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CASAG",
+   "name": "Saguenay",
+   "absorbs": "WPI:2130",
+   "absorbed_name": "Chicoutimi (Port Saguenay)",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 48.416666666666664,
+   "longitude": -71.06666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CAVIC",
+   "name": "Victoria",
+   "absorbs": "WPI:18670",
+   "absorbed_name": "Victoria Harbor",
+   "rule": "tokens",
+   "distance_m": 2459,
+   "point": "wpi",
+   "latitude": 48.433333,
+   "longitude": -123.383333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 7,
+    "calls_wpi": 98
+   }
+  },
+  {
+   "port_id": "UN:CLARI",
+   "name": "Arica",
+   "absorbs": "WPI:14800",
+   "absorbed_name": "Rada De Arica",
+   "rule": "tokens",
+   "distance_m": 2554,
+   "point": "unlocode",
+   "latitude": -18.483333333333334,
+   "longitude": -70.31666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLCLD",
+   "name": "Caldera",
+   "absorbs": "WPI:14630",
+   "absorbed_name": "Puerto Caldera",
+   "rule": "tokens",
+   "distance_m": 3786,
+   "point": "unlocode",
+   "latitude": -27.033333333333335,
+   "longitude": -70.8,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLCNR",
+   "name": "Chañaral",
+   "absorbs": "WPI:14640",
+   "absorbed_name": "Puerto Chanaral",
+   "rule": "tokens",
+   "distance_m": 3321,
+   "point": "unlocode",
+   "latitude": -26.35,
+   "longitude": -70.61666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLCRR",
+   "name": "Corral",
+   "absorbs": "WPI:14330",
+   "absorbed_name": "Puerto De Corral",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -39.86666666666667,
+   "longitude": -73.43333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLGYC",
+   "name": "Guayacán",
+   "absorbs": "WPI:14560",
+   "absorbed_name": "Bahia Herradura Guayacan",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -29.983333333333334,
+   "longitude": -71.36666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLQMC",
+   "name": "Quemchi",
+   "absorbs": "WPI:14250",
+   "absorbed_name": "Puerto Quemchi",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -42.13333333333333,
+   "longitude": -73.48333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLQTV",
+   "name": "Quintero",
+   "absorbs": "WPI:14510",
+   "absorbed_name": "Bahia Quintero (Ventanas)",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -32.766666666666666,
+   "longitude": -71.53333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLVAP",
+   "name": "Valparaiso",
+   "absorbs": "WPI:14500",
+   "absorbed_name": "Bahia De Valparaiso",
+   "rule": "tokens",
+   "distance_m": 1554,
+   "point": "unlocode",
+   "latitude": -33.03333333333333,
+   "longitude": -71.63333333333334,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLWCA",
+   "name": "Castro",
+   "absorbs": "WPI:14220",
+   "absorbed_name": "Puerto Castro",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -42.46666666666667,
+   "longitude": -73.76666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CLZAL",
+   "name": "Valdivia",
+   "absorbs": "WPI:14340",
+   "absorbed_name": "Bahia De Valdivia",
+   "rule": "tokens",
+   "distance_m": 3397,
+   "point": "unlocode",
+   "latitude": -39.81666666666667,
+   "longitude": -73.21666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CNMAJ",
+   "name": "Majistan/Zhoushan",
+   "absorbs": "WPI:59960",
+   "absorbed_name": "Zhoushan",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 30.016666666666666,
+   "longitude": 122.1,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:COSPC",
+   "name": "Sociedad Portuaria Regional Cartagena",
+   "absorbs": "WPI:11910",
+   "absorbed_name": "Cartagena",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 10.4,
+   "longitude": -75.53333333333333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 125,
+    "calls_wpi": 11
+   }
+  },
+  {
+   "port_id": "UN:CRMOB",
+   "name": "Moín",
+   "absorbs": "WPI:9805",
+   "absorbed_name": "Puerto Moin",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 10.0,
+   "longitude": -83.08333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CUHAV",
+   "name": "La Habana",
+   "absorbs": "WPI:10100",
+   "absorbed_name": "Bahai De La Habana",
+   "rule": "tokens",
+   "distance_m": 2518,
+   "point": "unlocode",
+   "latitude": 23.116666666666667,
+   "longitude": -82.35,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CUMNT",
+   "name": "Puerto Manatí",
+   "absorbs": "WPI:10158",
+   "absorbed_name": "Manati",
+   "rule": "tokens",
+   "distance_m": 1726,
+   "point": "unlocode",
+   "latitude": 21.366666666666667,
+   "longitude": -76.83333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:CUVIT",
+   "name": "Puerto da Vita",
+   "absorbs": "WPI:10190",
+   "absorbed_name": "Vita",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 21.083333333333332,
+   "longitude": -75.96666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:DENEH",
+   "name": "Neuhaus an der Oste",
+   "absorbs": "WPI:30740",
+   "absorbed_name": "Neuhaus",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 53.8,
+   "longitude": 9.033333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:DENHO",
+   "name": "Neustadt in Holstein",
+   "absorbs": "WPI:28900",
+   "absorbed_name": "Neustadt",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 54.1,
+   "longitude": 10.816666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 7,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:DKNYB",
+   "name": "Nyborg Lystbådehavn",
+   "absorbs": "WPI:29860",
+   "absorbed_name": "Nyborg",
+   "rule": "tokens",
+   "distance_m": 2132,
+   "point": "unlocode",
+   "latitude": 55.3,
+   "longitude": 10.783333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:DOINA",
+   "name": "Bajos de Haina",
+   "absorbs": "WPI:11045",
+   "absorbed_name": "Puerto De Haina",
+   "rule": "tokens",
+   "distance_m": 1758,
+   "point": "wpi",
+   "latitude": 18.416667,
+   "longitude": -70.016667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 3
+   }
+  },
+  {
+   "port_id": "UN:DZ2ON",
+   "name": "Oran Dry Port",
+   "absorbs": "WPI:45640",
+   "absorbed_name": "Oran",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 35.68333333333333,
+   "longitude": -0.6333333333333333,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:DZALG",
+   "name": "Alger (Algiers)",
+   "absorbs": "WPI:45570",
+   "absorbed_name": "Alger",
+   "rule": "tokens",
+   "distance_m": 2375,
+   "point": "unlocode",
+   "latitude": 36.75,
+   "longitude": 3.05,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:EEMUG",
+   "name": "Muuga",
+   "absorbs": "WPI:28484",
+   "absorbed_name": "Muuga-Port of Tallin",
+   "rule": "tokens",
+   "distance_m": 5,
+   "point": "wpi",
+   "latitude": 59.500042,
+   "longitude": 24.966693,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 16,
+    "calls_wpi": 50
+   }
+  },
+  {
+   "port_id": "UN:EETLL",
+   "name": "Tallinn",
+   "absorbs": "WPI:28480",
+   "absorbed_name": "Tallinn's Old City Harbor",
+   "rule": "tokens",
+   "distance_m": 2653,
+   "point": "wpi",
+   "latitude": 59.450128,
+   "longitude": 24.766676,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 117
+   }
+  },
+  {
+   "port_id": "UN:EGSOK",
+   "name": "Sokhna Port",
+   "absorbs": "WPI:48035",
+   "absorbed_name": "Sokhna Port Gas Tanker Terminal",
+   "rule": "tokens",
+   "distance_m": 4041,
+   "point": "unlocode",
+   "latitude": 29.65,
+   "longitude": 32.35,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ERMSW",
+   "name": "Massawa (Mitsiwa)",
+   "absorbs": "WPI:47900",
+   "absorbed_name": "Mitsiwa Harbor",
+   "rule": "tokens",
+   "distance_m": 2573,
+   "point": "unlocode",
+   "latitude": 15.6,
+   "longitude": 39.45,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ESCRS",
+   "name": "Carboneras",
+   "absorbs": "WPI:38395",
+   "absorbed_name": "Puerto De Carboneras",
+   "rule": "tokens",
+   "distance_m": 1234,
+   "point": "wpi",
+   "latitude": 36.983611,
+   "longitude": -1.897222,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:ESGAN",
+   "name": "Gandía",
+   "absorbs": "WPI:38460",
+   "absorbed_name": "Puerto De Gandia",
+   "rule": "tokens",
+   "distance_m": 4695,
+   "point": "wpi",
+   "latitude": 39.0,
+   "longitude": -0.15,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 9
+   }
+  },
+  {
+   "port_id": "UN:ESLCG",
+   "name": "La Coruña (A Coruña)",
+   "absorbs": "WPI:37770",
+   "absorbed_name": "La Coruna",
+   "rule": "tokens",
+   "distance_m": 1347,
+   "point": "unlocode",
+   "latitude": 43.36666666666667,
+   "longitude": -8.383333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 15,
+    "calls_wpi": 5
+   }
+  },
+  {
+   "port_id": "UN:ESMAH",
+   "name": "Mahón, Menorca",
+   "absorbs": "WPI:38690",
+   "absorbed_name": "Mahon",
+   "rule": "tokens",
+   "distance_m": 1422,
+   "point": "unlocode",
+   "latitude": 39.88333333333333,
+   "longitude": 4.25,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ESVLG",
+   "name": "Villanueva y Geltrú (Vilanova i la Geltrú)",
+   "absorbs": "WPI:38543",
+   "absorbed_name": "Villanueva Y Geltru",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 41.21666666666667,
+   "longitude": 1.7333333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 59,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIHMN",
+   "name": "Hamina (Fredrikshamn)",
+   "absorbs": "WPI:28240",
+   "absorbed_name": "Hamina",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 60.56666666666667,
+   "longitude": 27.2,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIKEM",
+   "name": "Kemi/Tornio (Kemi/Torneå)",
+   "absorbs": "WPI:27410",
+   "absorbed_name": "Kemi",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 65.73333333333333,
+   "longitude": 24.566666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIKRS",
+   "name": "Kristinestad (Kristiinankaupunki)",
+   "absorbs": "WPI:27680",
+   "absorbed_name": "Kristinestad",
+   "rule": "tokens",
+   "distance_m": 862,
+   "point": "unlocode",
+   "latitude": 62.28333333333333,
+   "longitude": 21.383333333333333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FILOV",
+   "name": "Lovisa (Loviisa)",
+   "absorbs": "WPI:28220",
+   "absorbed_name": "Loviisa",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 60.45,
+   "longitude": 26.233333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIMHQ",
+   "name": "Mariehamn (Maarianhamina)",
+   "absorbs": "WPI:27920",
+   "absorbed_name": "Mariehamn",
+   "rule": "tokens",
+   "distance_m": 1848,
+   "point": "wpi",
+   "latitude": 60.1,
+   "longitude": 19.916667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 41
+   }
+  },
+  {
+   "port_id": "UN:FINLI",
+   "name": "Nådendal (Naantali)",
+   "absorbs": "WPI:27805",
+   "absorbed_name": "Naantali",
+   "rule": "tokens",
+   "distance_m": 2066,
+   "point": "unlocode",
+   "latitude": 60.45,
+   "longitude": 22.033333333333335,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 45,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIOUL",
+   "name": "Uleåborg (Oulu)",
+   "absorbs": "WPI:27520",
+   "absorbed_name": "Oulu",
+   "rule": "tokens",
+   "distance_m": 3131,
+   "point": "wpi",
+   "latitude": 65.016667,
+   "longitude": 25.4,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 22
+   }
+  },
+  {
+   "port_id": "UN:FIPOR",
+   "name": "Pori (Björneborg)",
+   "absorbs": "WPI:27740",
+   "absorbed_name": "Pori",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 61.483333333333334,
+   "longitude": 21.8,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIRAA",
+   "name": "Raahe (Brahestad)",
+   "absorbs": "WPI:27530",
+   "absorbed_name": "Raahe",
+   "rule": "tokens",
+   "distance_m": 3170,
+   "point": "wpi",
+   "latitude": 64.683333,
+   "longitude": 24.416667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:FIRAU",
+   "name": "Raumo (Rauma)",
+   "absorbs": "WPI:27780",
+   "absorbed_name": "Rauma",
+   "rule": "tokens",
+   "distance_m": 3038,
+   "point": "wpi",
+   "latitude": 61.125,
+   "longitude": 21.446111111,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 3,
+    "calls_wpi": 69
+   }
+  },
+  {
+   "port_id": "UN:FITAI",
+   "name": "Tammisaari (Ekenäs)",
+   "absorbs": "WPI:28170",
+   "absorbed_name": "Ekenas",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 59.96666666666667,
+   "longitude": 23.433333333333334,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 2,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIUKP",
+   "name": "Uusikaarlepyy (Nykarleby)",
+   "absorbs": "WPI:27580",
+   "absorbed_name": "Nykarleby",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 63.53333333333333,
+   "longitude": 22.533333333333335,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FIVAA",
+   "name": "Vasa (Vaasa)",
+   "absorbs": "WPI:27650",
+   "absorbed_name": "Vaasa",
+   "rule": "tokens",
+   "distance_m": 838,
+   "point": "unlocode",
+   "latitude": 63.1,
+   "longitude": 21.6,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FJLTK",
+   "name": "Lautoka",
+   "absorbs": "WPI:55530",
+   "absorbed_name": "Lautoka Harbor",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -17.616666666666667,
+   "longitude": 177.45,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FJSUV",
+   "name": "Suva",
+   "absorbs": "WPI:55540",
+   "absorbed_name": "Suva Harbor",
+   "rule": "tokens",
+   "distance_m": 3522,
+   "point": "unlocode",
+   "latitude": -18.133333333333333,
+   "longitude": 178.45,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRAJA",
+   "name": "Ajaccio",
+   "absorbs": "WPI:39100",
+   "absorbed_name": "Port D' Ajaccio",
+   "rule": "tokens",
+   "distance_m": 2310,
+   "point": "unlocode",
+   "latitude": 41.93333333333333,
+   "longitude": 8.733333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRBES",
+   "name": "Brest",
+   "absorbs": "WPI:36460",
+   "absorbed_name": "Rade De Brest",
+   "rule": "tokens",
+   "distance_m": 2225,
+   "point": "wpi",
+   "latitude": 48.383333,
+   "longitude": -4.5,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 2
+   }
+  },
+  {
+   "port_id": "UN:FRCFR",
+   "name": "Caen",
+   "absorbs": "WPI:35880",
+   "absorbed_name": "Port De Caen",
+   "rule": "tokens",
+   "distance_m": 1211,
+   "point": "wpi",
+   "latitude": 49.183333,
+   "longitude": -0.35,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:FRDKK",
+   "name": "Dunkerque",
+   "absorbs": "WPI:35730",
+   "absorbed_name": "Dunkerque Port Est",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 51.03333333333333,
+   "longitude": 2.3833333333333333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRLEH",
+   "name": "Le Havre",
+   "absorbs": "WPI:35840",
+   "absorbed_name": "Port Of Le Havre",
+   "rule": "tokens",
+   "distance_m": 2210,
+   "point": "wpi",
+   "latitude": 49.483333,
+   "longitude": 0.116667,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 24,
+    "calls_wpi": 298
+   }
+  },
+  {
+   "port_id": "UN:FRLVE",
+   "name": "Le Verdon-sur-Mer",
+   "absorbs": "WPI:37120",
+   "absorbed_name": "Le Verdon",
+   "rule": "tokens",
+   "distance_m": 1298,
+   "point": "unlocode",
+   "latitude": 45.55,
+   "longitude": -1.0666666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRMTX",
+   "name": "Montoir-de-Bretagne",
+   "absorbs": "WPI:36855",
+   "absorbed_name": "Montoir",
+   "rule": "tokens",
+   "distance_m": 3914,
+   "point": "wpi",
+   "latitude": 47.3,
+   "longitude": -2.133333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 5
+   }
+  },
+  {
+   "port_id": "UN:FRPRP",
+   "name": "Propriano",
+   "absorbs": "WPI:39090",
+   "absorbed_name": "Port De Propriano",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 41.68333333333333,
+   "longitude": 8.9,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRROS",
+   "name": "Roscoff",
+   "absorbs": "WPI:36370",
+   "absorbed_name": "Port De Roscoff-Bloscon",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 48.733333333333334,
+   "longitude": -3.9833333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:FRURO",
+   "name": "Rouen",
+   "absorbs": "WPI:35850",
+   "absorbed_name": "Port Of Rouen",
+   "rule": "tokens",
+   "distance_m": 2410,
+   "point": "unlocode",
+   "latitude": 49.45,
+   "longitude": 1.1,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBBAD",
+   "name": "Barry Dock",
+   "absorbs": "WPI:34990",
+   "absorbed_name": "Barry",
+   "rule": "tokens",
+   "distance_m": 2184,
+   "point": "unlocode",
+   "latitude": 51.38333333333333,
+   "longitude": -3.25,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBBFB",
+   "name": "Braefoot Bay",
+   "absorbs": "WPI:31945",
+   "absorbed_name": "Braefoot Bay Terminal",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 56.05,
+   "longitude": -3.3166666666666664,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBBRP",
+   "name": "Bridport",
+   "absorbs": "WPI:35440",
+   "absorbed_name": "Bridport Harbour",
+   "rule": "tokens",
+   "distance_m": 2193,
+   "point": "unlocode",
+   "latitude": 50.733333333333334,
+   "longitude": -2.75,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBBRX",
+   "name": "Brixham",
+   "absorbs": "WPI:35400",
+   "absorbed_name": "Brixham Harbour",
+   "rule": "tokens",
+   "distance_m": 2198,
+   "point": "unlocode",
+   "latitude": 50.38333333333333,
+   "longitude": -3.5,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBBUC",
+   "name": "Buckie",
+   "absorbs": "WPI:32290",
+   "absorbed_name": "Buckie Harbor",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 57.666666666666664,
+   "longitude": -2.966666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBCNC",
+   "name": "Crinan",
+   "absorbs": "WPI:33290",
+   "absorbed_name": "Crinan (Canal)",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 56.083333333333336,
+   "longitude": -5.566666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBDTM",
+   "name": "Dartmouth",
+   "absorbs": "WPI:35390",
+   "absorbed_name": "Dartmouth Harbour",
+   "rule": "tokens",
+   "distance_m": 2365,
+   "point": "unlocode",
+   "latitude": 50.35,
+   "longitude": -3.5833333333333335,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBESH",
+   "name": "Shoreham-by-Sea",
+   "absorbs": "WPI:35630",
+   "absorbed_name": "Shoreham Harbour",
+   "rule": "tokens",
+   "distance_m": 2192,
+   "point": "unlocode",
+   "latitude": 50.833333333333336,
+   "longitude": -0.26666666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBFOL",
+   "name": "Folkestone",
+   "absorbs": "WPI:35700",
+   "absorbed_name": "Folkestone Harbour",
+   "rule": "tokens",
+   "distance_m": 3493,
+   "point": "unlocode",
+   "latitude": 51.083333333333336,
+   "longitude": 1.15,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBHMA",
+   "name": "Helmsdale",
+   "absorbs": "WPI:32370",
+   "absorbed_name": "Helmsdale Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 58.11666666666667,
+   "longitude": -3.65,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBHUL",
+   "name": "Hull",
+   "absorbs": "WPI:31660",
+   "absorbed_name": "Kingston Upon Hull",
+   "rule": "tokens",
+   "distance_m": 3214,
+   "point": "wpi",
+   "latitude": 53.738688,
+   "longitude": -0.268645,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 3,
+    "calls_wpi": 4
+   }
+  },
+  {
+   "port_id": "UN:GBLAH",
+   "name": "Lamlash",
+   "absorbs": "WPI:33310",
+   "absorbed_name": "Lamlash Harbor",
+   "rule": "tokens",
+   "distance_m": 2098,
+   "point": "unlocode",
+   "latitude": 55.53333333333333,
+   "longitude": -5.15,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBLBD",
+   "name": "Lochboisdale (Loch Baghasdail), South Uist",
+   "absorbs": "WPI:32990",
+   "absorbed_name": "Lochboisdale",
+   "rule": "tokens",
+   "distance_m": 1005,
+   "point": "unlocode",
+   "latitude": 57.15,
+   "longitude": -7.316666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBMLP",
+   "name": "Millport, Great Cumbrae",
+   "absorbs": "WPI:33520",
+   "absorbed_name": "Millport",
+   "rule": "tokens",
+   "distance_m": 2086,
+   "point": "unlocode",
+   "latitude": 55.75,
+   "longitude": -4.95,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBPIE",
+   "name": "Pierowall, Westray",
+   "absorbs": "WPI:32410",
+   "absorbed_name": "Pierowall",
+   "rule": "tokens",
+   "distance_m": 658,
+   "point": "unlocode",
+   "latitude": 59.31666666666667,
+   "longitude": -3.0,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBPRT",
+   "name": "Portree",
+   "absorbs": "WPI:32930",
+   "absorbed_name": "Portree Harbor",
+   "rule": "tokens",
+   "distance_m": 998,
+   "point": "unlocode",
+   "latitude": 57.416666666666664,
+   "longitude": -6.183333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBSCR",
+   "name": "Scrabster",
+   "absorbs": "WPI:32780",
+   "absorbed_name": "Scrabster Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 58.61666666666667,
+   "longitude": -3.55,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBSTO",
+   "name": "Stornoway",
+   "absorbs": "WPI:33020",
+   "absorbed_name": "Stornoway Harbor",
+   "rule": "tokens",
+   "distance_m": 3707,
+   "point": "unlocode",
+   "latitude": 58.21666666666667,
+   "longitude": -6.366666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBTAB",
+   "name": "Tarbert,Harris",
+   "absorbs": "WPI:33030",
+   "absorbed_name": "Tarbert",
+   "rule": "tokens",
+   "distance_m": 985,
+   "point": "unlocode",
+   "latitude": 57.9,
+   "longitude": -6.8,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBTNM",
+   "name": "Teignmouth",
+   "absorbs": "WPI:35415",
+   "absorbed_name": "Teignmouth Harbour",
+   "rule": "tokens",
+   "distance_m": 2355,
+   "point": "unlocode",
+   "latitude": 50.55,
+   "longitude": -3.466666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBTOR",
+   "name": "Torquay",
+   "absorbs": "WPI:35410",
+   "absorbed_name": "Torquay Harbour",
+   "rule": "tokens",
+   "distance_m": 3000,
+   "point": "unlocode",
+   "latitude": 50.45,
+   "longitude": -3.5,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBWHL",
+   "name": "Whitehall Village, Stronsay",
+   "absorbs": "WPI:32430",
+   "absorbed_name": "Whitehall",
+   "rule": "tokens",
+   "distance_m": 951,
+   "point": "unlocode",
+   "latitude": 59.13333333333333,
+   "longitude": -2.6166666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBWIC",
+   "name": "Wick Caithness",
+   "absorbs": "WPI:32380",
+   "absorbed_name": "Wick",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 58.43333333333333,
+   "longitude": -3.0833333333333335,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBWKO",
+   "name": "Warkworth",
+   "absorbs": "WPI:31830",
+   "absorbed_name": "Warkworth Harbour",
+   "rule": "tokens",
+   "distance_m": 2132,
+   "point": "unlocode",
+   "latitude": 55.35,
+   "longitude": -1.6,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GBYMO",
+   "name": "Yarmouth",
+   "absorbs": "WPI:35560",
+   "absorbed_name": "Yarmouth Harbour",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 50.7,
+   "longitude": -1.5,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 4,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GLGOH",
+   "name": "Nuuk (Godthaab)",
+   "absorbs": "WPI:640",
+   "absorbed_name": "Nuuk",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 64.18333333333334,
+   "longitude": -51.75,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GRADL",
+   "name": "Adamas Milos",
+   "absorbs": "WPI:43030",
+   "absorbed_name": "Milos",
+   "rule": "tokens",
+   "distance_m": 1486,
+   "point": "unlocode",
+   "latitude": 36.71666666666667,
+   "longitude": 24.433333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GRCFU",
+   "name": "Kérkira (Corfu)",
+   "absorbs": "WPI:41720",
+   "absorbed_name": "Kerkira",
+   "rule": "tokens",
+   "distance_m": 1428,
+   "point": "unlocode",
+   "latitude": 39.61666666666667,
+   "longitude": 19.916666666666668,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GRHER",
+   "name": "Iraklion (Heraklion)",
+   "absorbs": "WPI:43130",
+   "absorbed_name": "Iraklion",
+   "rule": "tokens",
+   "distance_m": 2392,
+   "point": "unlocode",
+   "latitude": 35.333333333333336,
+   "longitude": 25.166666666666668,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GRJNX",
+   "name": "Náxos",
+   "absorbs": "WPI:42980",
+   "absorbed_name": "Nisos Naxos",
+   "rule": "tokens",
+   "distance_m": 1478,
+   "point": "unlocode",
+   "latitude": 37.1,
+   "longitude": 25.383333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:GRPTL",
+   "name": "Lágos (Pórto-Lágo)",
+   "absorbs": "WPI:42620",
+   "absorbed_name": "Lagos",
+   "rule": "tokens",
+   "distance_m": 2322,
+   "point": "unlocode",
+   "latitude": 41.016666666666666,
+   "longitude": 25.116666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:HRRAS",
+   "name": "Rasa",
+   "absorbs": "WPI:40980",
+   "absorbed_name": "Zaliv Rasa",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 45.06666666666667,
+   "longitude": 14.066666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:HRRJK",
+   "name": "Rijeka",
+   "absorbs": "WPI:41010",
+   "absorbed_name": "Rijeka Luka",
+   "rule": "tokens",
+   "distance_m": 2606,
+   "point": "wpi",
+   "latitude": 45.333333,
+   "longitude": 14.433333,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 5
+   }
+  },
+  {
+   "port_id": "UN:IDCBN",
+   "name": "Cirebon (Tjeribon)",
+   "absorbs": "WPI:51010",
+   "absorbed_name": "Cirebon",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -6.733333333333333,
+   "longitude": 108.56666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDCXP",
+   "name": "Cilacap (Tjilatjap)",
+   "absorbs": "WPI:51220",
+   "absorbed_name": "Cilacap",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -7.733333333333333,
+   "longitude": 109.0,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDDAS",
+   "name": "Dabo, Singkep Isl",
+   "absorbs": "WPI:50100",
+   "absorbed_name": "Dabo",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -0.5,
+   "longitude": 104.55,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDDJJ",
+   "name": "Jayapura, Irian Jaya",
+   "absorbs": "WPI:53133",
+   "absorbed_name": "Jayapura",
+   "rule": "tokens",
+   "distance_m": 1851,
+   "point": "unlocode",
+   "latitude": -2.533333333333333,
+   "longitude": 140.7,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDGRE",
+   "name": "Gresik, Java",
+   "absorbs": "WPI:51120",
+   "absorbed_name": "Gresik",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -7.15,
+   "longitude": 112.65,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDJBT",
+   "name": "Jabung Terminal",
+   "absorbs": "WPI:50517",
+   "absorbed_name": "Jabung Batanghari Marine Terminal",
+   "rule": "tokens",
+   "distance_m": 3707,
+   "point": "unlocode",
+   "latitude": -0.8833333333333333,
+   "longitude": 104.06666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDLAH",
+   "name": "Labuha, Molucas",
+   "absorbs": "WPI:52523",
+   "absorbed_name": "Labuha",
+   "rule": "tokens",
+   "distance_m": 2621,
+   "point": "unlocode",
+   "latitude": -0.6166666666666667,
+   "longitude": 127.48333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDNPL",
+   "name": "North Pulau Laut",
+   "absorbs": "WPI:51855",
+   "absorbed_name": "North Pulau Laut Coal Terminal",
+   "rule": "tokens",
+   "distance_m": 2619,
+   "point": "unlocode",
+   "latitude": -3.216666666666667,
+   "longitude": 116.26666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDSWT",
+   "name": "Salawati Terminal",
+   "absorbs": "WPI:52695",
+   "absorbed_name": "Salawati",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -1.35,
+   "longitude": 131.0,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IDSZH",
+   "name": "Senipah",
+   "absorbs": "WPI:51830",
+   "absorbed_name": "Senipah Oil Terminal",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -0.95,
+   "longitude": 117.15,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:IEMTL",
+   "name": "Dublin-Marine Terminal",
+   "absorbs": "WPI:34480",
+   "absorbed_name": "Dublin",
+   "rule": "tokens",
+   "distance_m": 2158,
+   "point": "unlocode",
+   "latitude": 53.333333333333336,
+   "longitude": -6.233333333333333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 58,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:IETRP",
+   "name": "Tom Roes Point Terminal/Drogheda",
+   "absorbs": "WPI:34025",
+   "absorbed_name": "Drogheda",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "wpi",
+   "latitude": 53.716667,
+   "longitude": -6.3,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 4
+   }
+  },
+  {
+   "port_id": "UN:ILAST",
+   "name": "Ashdod Southport",
+   "absorbs": "WPI:45100",
+   "absorbed_name": "Ashdod",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "wpi",
+   "latitude": 31.816667,
+   "longitude": 34.65,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 13
+   }
+  },
+  {
+   "port_id": "UN:INCCJ",
+   "name": "Kozhikode (ex Calicut)",
+   "absorbs": "WPI:49100",
+   "absorbed_name": "Calicut (Kozhikode)",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 11.25,
+   "longitude": 75.76666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INCCU",
+   "name": "Kolkata (ex Calcutta)",
+   "absorbs": "WPI:49560",
+   "absorbed_name": "Calcutta",
+   "rule": "tokens",
+   "distance_m": 2523,
+   "point": "unlocode",
+   "latitude": 22.566666666666666,
+   "longitude": 88.35,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INCOK",
+   "name": "Kochi",
+   "absorbs": "WPI:49130",
+   "absorbed_name": "Kochi (Cochin)",
+   "rule": "tokens",
+   "distance_m": 3651,
+   "point": "unlocode",
+   "latitude": 9.966666666666667,
+   "longitude": 76.26666666666667,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INHZA",
+   "name": "Hazira Port/Surat",
+   "absorbs": "WPI:48790",
+   "absorbed_name": "Hazira",
+   "rule": "tokens",
+   "distance_m": 1729,
+   "point": "unlocode",
+   "latitude": 21.083333333333332,
+   "longitude": 72.61666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INMRM",
+   "name": "Marmugao (Marmagao)",
+   "absorbs": "WPI:48970",
+   "absorbed_name": "Marmagao",
+   "rule": "tokens",
+   "distance_m": 2313,
+   "point": "unlocode",
+   "latitude": 15.4,
+   "longitude": 73.78333333333333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INPPV",
+   "name": "Port Pipavav",
+   "absorbs": "WPI:48730",
+   "absorbed_name": "Pipavav Bandar",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 20.933333333333334,
+   "longitude": 71.51666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:INTRV",
+   "name": "Thiruvananthapuram (ex Trivandrum)",
+   "absorbs": "WPI:49170",
+   "absorbed_name": "Trivandrum",
+   "rule": "tokens",
+   "distance_m": 3666,
+   "point": "unlocode",
+   "latitude": 8.483333333333333,
+   "longitude": 76.91666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITANZ",
+   "name": "Anzio",
+   "absorbs": "WPI:39830",
+   "absorbed_name": "Anzio - Nettuno",
+   "rule": "tokens",
+   "distance_m": 1752,
+   "point": "unlocode",
+   "latitude": 41.45,
+   "longitude": 12.616666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITBLT",
+   "name": "Barletta",
+   "absorbs": "WPI:40580",
+   "absorbed_name": "Porto Di Barletta",
+   "rule": "tokens",
+   "distance_m": 2059,
+   "point": "unlocode",
+   "latitude": 41.31666666666667,
+   "longitude": 16.283333333333335,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITCHI",
+   "name": "Chioggia",
+   "absorbs": "WPI:40745",
+   "absorbed_name": "Porto Di Chioggia",
+   "rule": "tokens",
+   "distance_m": 1305,
+   "point": "unlocode",
+   "latitude": 45.233333333333334,
+   "longitude": 12.283333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 63,
+    "calls_wpi": 28
+   }
+  },
+  {
+   "port_id": "UN:ITFCO",
+   "name": "Fiumicino Apt/Roma",
+   "absorbs": "WPI:39820",
+   "absorbed_name": "Fiumicino",
+   "rule": "tokens",
+   "distance_m": 1710,
+   "point": "unlocode",
+   "latitude": 41.766666666666666,
+   "longitude": 12.233333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITIDG",
+   "name": "Isola del Giglio",
+   "absorbs": "WPI:39780",
+   "absorbed_name": "Giglio Porto",
+   "rule": "tokens",
+   "distance_m": 1802,
+   "point": "unlocode",
+   "latitude": 42.36666666666667,
+   "longitude": 10.9,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITLAW",
+   "name": "Lavagna",
+   "absorbs": "WPI:39500",
+   "absorbed_name": "Chiavari - Lavagna",
+   "rule": "tokens",
+   "distance_m": 806,
+   "point": "unlocode",
+   "latitude": 44.3,
+   "longitude": 9.333333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITPMO",
+   "name": "Palermo",
+   "absorbs": "WPI:40130",
+   "absorbed_name": "Porto Di Palermo",
+   "rule": "tokens",
+   "distance_m": 1195,
+   "point": "unlocode",
+   "latitude": 38.11666666666667,
+   "longitude": 13.366666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ITPVE",
+   "name": "Portoscuso (Porto Vesme)",
+   "absorbs": "WPI:39260",
+   "absorbed_name": "Porto Vesme",
+   "rule": "tokens",
+   "distance_m": 670,
+   "point": "unlocode",
+   "latitude": 39.2,
+   "longitude": 8.383333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:JPHKT",
+   "name": "Hakata/Fukuoka",
+   "absorbs": "WPI:62430",
+   "absorbed_name": "Hakata",
+   "rule": "tokens",
+   "distance_m": 1544,
+   "point": "wpi",
+   "latitude": 33.6,
+   "longitude": 130.4,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 2
+   }
+  },
+  {
+   "port_id": "UN:JPTBT",
+   "name": "Tobata/Kitakyushu",
+   "absorbs": "WPI:62115",
+   "absorbed_name": "Tobata",
+   "rule": "tokens",
+   "distance_m": 4013,
+   "point": "unlocode",
+   "latitude": 33.88333333333333,
+   "longitude": 130.83333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:JPWAM",
+   "name": "Wakamatsu/Kitakyushu",
+   "absorbs": "WPI:62120",
+   "absorbed_name": "Wakamatsu Ko",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 33.88333333333333,
+   "longitude": 130.81666666666666,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:KPRJN",
+   "name": "Rajin (Najin)",
+   "absorbs": "WPI:60510",
+   "absorbed_name": "Najin",
+   "rule": "tokens",
+   "distance_m": 2306,
+   "point": "unlocode",
+   "latitude": 42.21666666666667,
+   "longitude": 130.28333333333333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:KRMUK",
+   "name": "Mukho/Donghae",
+   "absorbs": "WPI:60430",
+   "absorbed_name": "Mukho",
+   "rule": "tokens",
+   "distance_m": 3987,
+   "point": "unlocode",
+   "latitude": 37.53333333333333,
+   "longitude": 129.1,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:KWDOH",
+   "name": "Doha",
+   "absorbs": "WPI:48374",
+   "absorbed_name": "Doha Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 29.383333333333333,
+   "longitude": 47.8,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:KYGEC",
+   "name": "Georgetown, Grand Cayman",
+   "absorbs": "WPI:10580",
+   "absorbed_name": "Georgetown",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 19.3,
+   "longitude": -81.38333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:LTMLM",
+   "name": "Malku ilankos juru uosto PVP/Klaipeda",
+   "absorbs": "WPI:28660",
+   "absorbed_name": "Klaipeda",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 55.71666666666667,
+   "longitude": 21.116666666666667,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 1,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MERSN",
+   "name": "Risan (Risano)",
+   "absorbs": "WPI:41590",
+   "absorbed_name": "Risan",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 42.516666666666666,
+   "longitude": 18.7,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MHMAJ",
+   "name": "Majuro",
+   "absorbs": "WPI:56400",
+   "absorbed_name": "Majuro Atoll",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 7.1,
+   "longitude": 171.38333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MTMLA",
+   "name": "Valletta",
+   "absorbs": "WPI:40330",
+   "absorbed_name": "Valletta Harbors",
+   "rule": "tokens",
+   "distance_m": 2385,
+   "point": "wpi",
+   "latitude": 35.9,
+   "longitude": 14.516667,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 3
+   }
+  },
+  {
+   "port_id": "UN:MXCZM",
+   "name": "Cozumel",
+   "absorbs": "WPI:9550",
+   "absorbed_name": "San Miguel De Cozumel",
+   "rule": "tokens",
+   "distance_m": 3935,
+   "point": "unlocode",
+   "latitude": 20.516666666666666,
+   "longitude": -86.93333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MXRST",
+   "name": "Rosarito Terminal",
+   "absorbs": "WPI:15995",
+   "absorbed_name": "Rosarito",
+   "rule": "tokens",
+   "distance_m": 3707,
+   "point": "unlocode",
+   "latitude": 32.333333333333336,
+   "longitude": -117.1,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MYPKG",
+   "name": "Port Klang (Pelabuhan Klang)",
+   "absorbs": "WPI:49930",
+   "absorbed_name": "Port Klang",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 3.0,
+   "longitude": 101.4,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:MYSUP",
+   "name": "Sungai Udang Port",
+   "absorbs": "WPI:49962",
+   "absorbed_name": "Pelabuhan Sungai Udang",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 2.25,
+   "longitude": 102.13333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NCKOU",
+   "name": "Kouaoua",
+   "absorbs": "WPI:57275",
+   "absorbed_name": "Baie De Kouaoua",
+   "rule": "tokens",
+   "distance_m": 2532,
+   "point": "unlocode",
+   "latitude": -21.4,
+   "longitude": 165.83333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NGANA",
+   "name": "Antan",
+   "absorbs": "WPI:46225",
+   "absorbed_name": "Antan Oil Terminal",
+   "rule": "tokens",
+   "distance_m": 1848,
+   "point": "unlocode",
+   "latitude": 4.216666666666667,
+   "longitude": 8.316666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NGOKN",
+   "name": "Okono",
+   "absorbs": "WPI:46238",
+   "absorbed_name": "Okono Terminal",
+   "rule": "tokens",
+   "distance_m": 4142,
+   "point": "unlocode",
+   "latitude": 4.016666666666667,
+   "longitude": 7.283333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NGOKW",
+   "name": "Okwori",
+   "absorbs": "WPI:46240",
+   "absorbed_name": "Okwori Terminal",
+   "rule": "tokens",
+   "distance_m": 1849,
+   "point": "unlocode",
+   "latitude": 3.85,
+   "longitude": 6.966666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NLHAN",
+   "name": "Hansweert/Schore",
+   "absorbs": "WPI:31215",
+   "absorbed_name": "Hansweert",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "wpi",
+   "latitude": 51.45,
+   "longitude": 4.0,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 16,
+    "calls_wpi": 195
+   }
+  },
+  {
+   "port_id": "UN:NLIJM",
+   "name": "IJmuiden/Velsen",
+   "absorbs": "WPI:31040",
+   "absorbed_name": "Ijmuiden",
+   "rule": "tokens",
+   "distance_m": 1129,
+   "point": "wpi",
+   "latitude": 52.466667,
+   "longitude": 4.583333,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 16,
+    "calls_wpi": 36
+   }
+  },
+  {
+   "port_id": "UN:NOSRO",
+   "name": "Skrova",
+   "absorbs": "WPI:21910",
+   "absorbed_name": "Skrova Havn",
+   "rule": "tokens",
+   "distance_m": 139,
+   "point": "unlocode",
+   "latitude": 68.16666666666667,
+   "longitude": 14.666666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 18,
+    "calls_wpi": 12
+   }
+  },
+  {
+   "port_id": "UN:NOTOF",
+   "name": "Tofte - Hurum",
+   "absorbs": "WPI:23823",
+   "absorbed_name": "Tofte",
+   "rule": "tokens",
+   "distance_m": 1224,
+   "point": "unlocode",
+   "latitude": 59.53333333333333,
+   "longitude": 10.566666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 11,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:NRINU",
+   "name": "Nauru Island",
+   "absorbs": "WPI:56500",
+   "absorbed_name": "Nauru",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": -0.55,
+   "longitude": 166.91666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:NZBLU",
+   "name": "Bluff",
+   "absorbs": "WPI:55400",
+   "absorbed_name": "Bluff Harbor",
+   "rule": "tokens",
+   "distance_m": 1273,
+   "point": "unlocode",
+   "latitude": -46.6,
+   "longitude": 168.31666666666666,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:OMQAL",
+   "name": "Qalhat",
+   "absorbs": "WPI:48240",
+   "absorbed_name": "Qalhat Lng Terminal",
+   "rule": "tokens",
+   "distance_m": 3890,
+   "point": "unlocode",
+   "latitude": 22.7,
+   "longitude": 59.36666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PACTB",
+   "name": "Cristóbal",
+   "absorbs": "WPI:9860",
+   "absorbed_name": "Puerto Cristobal",
+   "rule": "tokens",
+   "distance_m": 1829,
+   "point": "wpi",
+   "latitude": 9.35,
+   "longitude": -79.916667,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 88,
+    "calls_wpi": 170
+   }
+  },
+  {
+   "port_id": "UN:PAONX",
+   "name": "Colón",
+   "absorbs": "WPI:9865",
+   "absorbed_name": "Puerto Colon",
+   "rule": "tokens",
+   "distance_m": 2604,
+   "point": "wpi",
+   "latitude": 9.366667,
+   "longitude": -79.883333,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 4,
+    "calls_wpi": 128
+   }
+  },
+  {
+   "port_id": "UN:PEANC",
+   "name": "Ancón",
+   "absorbs": "WPI:14960",
+   "absorbed_name": "Bahia De Ancon",
+   "rule": "tokens",
+   "distance_m": 2594,
+   "point": "unlocode",
+   "latitude": -11.766666666666667,
+   "longitude": -77.16666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PECLL",
+   "name": "Callao",
+   "absorbs": "WPI:14950",
+   "absorbed_name": "Puerto Del Callao",
+   "rule": "tokens",
+   "distance_m": 1812,
+   "point": "unlocode",
+   "latitude": -12.05,
+   "longitude": -77.13333333333334,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PEPLO",
+   "name": "Punta Lobitos",
+   "absorbs": "WPI:15000",
+   "absorbed_name": "Punta Lobitos (Bahia De Huarmey)",
+   "rule": "tokens",
+   "distance_m": 2601,
+   "point": "unlocode",
+   "latitude": -10.083333333333334,
+   "longitude": -78.18333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PEPUB",
+   "name": "Bayovar",
+   "absorbs": "WPI:15140",
+   "absorbed_name": "Puerto Bayovar",
+   "rule": "tokens",
+   "distance_m": 2614,
+   "point": "unlocode",
+   "latitude": -5.85,
+   "longitude": -81.06666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PHNUG",
+   "name": "Nasugbu, Luzon",
+   "absorbs": "WPI:58350",
+   "absorbed_name": "Nasugbu",
+   "rule": "tokens",
+   "distance_m": 2582,
+   "point": "unlocode",
+   "latitude": 14.066666666666666,
+   "longitude": 120.63333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PHTBC",
+   "name": "Tabaco/Legaspi",
+   "absorbs": "WPI:58150",
+   "absorbed_name": "Tabaco",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 13.35,
+   "longitude": 123.73333333333333,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PLNOW",
+   "name": "Nowy Port/Gdansk",
+   "absorbs": "WPI:28720",
+   "absorbed_name": "Nowy Port",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 54.4,
+   "longitude": 18.666666666666668,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 20,
+    "calls_wpi": 3
+   }
+  },
+  {
+   "port_id": "UN:PRGUX",
+   "name": "Guanica",
+   "absorbs": "WPI:11280",
+   "absorbed_name": "Playa De Guanica",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 17.966666666666665,
+   "longitude": -66.91666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PRPJO",
+   "name": "Puerto de Jobos",
+   "absorbs": "WPI:11240",
+   "absorbed_name": "Bahia De Jobos",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 17.95,
+   "longitude": -66.18333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PTFNC",
+   "name": "Funchal, Madeira",
+   "absorbs": "WPI:38130",
+   "absorbed_name": "Funchal",
+   "rule": "tokens",
+   "distance_m": 1561,
+   "point": "unlocode",
+   "latitude": 32.63333333333333,
+   "longitude": -16.9,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:PTLEI",
+   "name": "Leixões",
+   "absorbs": "WPI:37950",
+   "absorbed_name": "Porto De Leixoes",
+   "rule": "tokens",
+   "distance_m": 1395,
+   "point": "unlocode",
+   "latitude": 41.18333333333333,
+   "longitude": -8.683333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 6,
+    "calls_wpi": 3
+   }
+  },
+  {
+   "port_id": "UN:PYASU",
+   "name": "Asunción",
+   "absorbs": "WPI:13250",
+   "absorbed_name": "Puerto De Asuncion",
+   "rule": "tokens",
+   "distance_m": 1676,
+   "point": "unlocode",
+   "latitude": -25.266666666666666,
+   "longitude": -57.666666666666664,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:QAHMD",
+   "name": "BGN/PCGN1956 - HAMAD",
+   "absorbs": "WPI:48288",
+   "absorbed_name": "Hamad",
+   "rule": "tokens",
+   "distance_m": 2501,
+   "point": "unlocode",
+   "latitude": 25.0,
+   "longitude": 51.61666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:ROSUL",
+   "name": "Sulina (Port et Zone Franche)",
+   "absorbs": "WPI:43570",
+   "absorbed_name": "Sulina",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 45.15,
+   "longitude": 29.666666666666668,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:RUDKS",
+   "name": "Dikson",
+   "absorbs": "WPI:62695",
+   "absorbed_name": "Port Dikson",
+   "rule": "tokens",
+   "distance_m": 736,
+   "point": "unlocode",
+   "latitude": 73.5,
+   "longitude": 80.5,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:RUOKA",
+   "name": "Okha, Sakhalin",
+   "absorbs": "WPI:60860",
+   "absorbed_name": "Okha",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 53.56666666666667,
+   "longitude": 143.0,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:RUVYS",
+   "name": "Vysotsk",
+   "absorbs": "WPI:28310",
+   "absorbed_name": "Gavan Vysotsk",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "wpi",
+   "latitude": 60.616667,
+   "longitude": 28.566667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 11,
+    "calls_wpi": 71
+   }
+  },
+  {
+   "port_id": "UN:SAJBI",
+   "name": "Al Jubayl Industrial City",
+   "absorbs": "WPI:48338",
+   "absorbed_name": "Al Jubayl",
+   "rule": "tokens",
+   "distance_m": 3300,
+   "point": "unlocode",
+   "latitude": 27.083333333333332,
+   "longitude": 49.7,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:SAYNB",
+   "name": "Yanbu commercial city",
+   "absorbs": "WPI:48120",
+   "absorbed_name": "Yanbu",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 24.066666666666666,
+   "longitude": 38.05,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:SBGZO",
+   "name": "Gizo",
+   "absorbs": "WPI:56970",
+   "absorbed_name": "Gizo Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": -8.1,
+   "longitude": 156.85,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:SBRIN",
+   "name": "Ringgi Cove, Kolombangara",
+   "absorbs": "WPI:57005",
+   "absorbed_name": "Ringgi Cove",
+   "rule": "tokens",
+   "distance_m": 1835,
+   "point": "unlocode",
+   "latitude": -8.116666666666667,
+   "longitude": 157.11666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:SBXYA",
+   "name": "Yandina, Russell Island",
+   "absorbs": "WPI:57070",
+   "absorbed_name": "Yandina",
+   "rule": "tokens",
+   "distance_m": 3707,
+   "point": "unlocode",
+   "latitude": -9.116666666666667,
+   "longitude": 159.21666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:SEKXV",
+   "name": "Karlsborg Axelvik",
+   "absorbs": "WPI:27280",
+   "absorbed_name": "Karlsborg",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 65.8,
+   "longitude": 23.283333333333335,
+   "radius_m": 5000.0,
+   "evidence": {
+    "calls_unlocode": 9,
+    "calls_wpi": 1
+   }
+  },
+  {
+   "port_id": "UN:SGSIN",
+   "name": "Singapore",
+   "absorbs": "WPI:50000",
+   "absorbed_name": "Keppel - (East Singapore)",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "wpi",
+   "latitude": 1.283333,
+   "longitude": 103.85,
+   "radius_m": 8000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 485
+   }
+  },
+  {
+   "port_id": "UN:THKAN",
+   "name": "Kantang",
+   "absorbs": "WPI:49790",
+   "absorbed_name": "Kantang Harbor",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 7.4,
+   "longitude": 99.51666666666667,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:THPKT",
+   "name": "Phuket Port",
+   "absorbs": "WPI:49770",
+   "absorbed_name": "Phuket",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 7.816666666666666,
+   "longitude": 98.4,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:THSGK",
+   "name": "Songkhla",
+   "absorbs": "WPI:57439",
+   "absorbed_name": "Songkhla Harbor",
+   "rule": "tokens",
+   "distance_m": 2610,
+   "point": "unlocode",
+   "latitude": 7.233333333333333,
+   "longitude": 100.56666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:TNDID",
+   "name": "Didon",
+   "absorbs": "WPI:45368",
+   "absorbed_name": "Didon Terminal",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 33.766666666666666,
+   "longitude": 11.9,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:TRTGT",
+   "name": "Toros Gubre Terminal, Gubre",
+   "absorbs": "WPI:44801",
+   "absorbed_name": "Toros Gubre",
+   "rule": "tokens",
+   "distance_m": 1482,
+   "point": "unlocode",
+   "latitude": 36.916666666666664,
+   "longitude": 35.983333333333334,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:UAUDY",
+   "name": "Ust-Dunaisk/Vylkove",
+   "absorbs": "WPI:43747",
+   "absorbed_name": "Ust-Dunaisk",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 45.46666666666667,
+   "longitude": 29.7,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:USFPT",
+   "name": "Fairport Harbor Village",
+   "absorbs": "WPI:3480",
+   "absorbed_name": "Fairport",
+   "rule": "tokens",
+   "distance_m": 3329,
+   "point": "unlocode",
+   "latitude": 41.75,
+   "longitude": -81.26666666666667,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:USKAB",
+   "name": "Kiska Harbour",
+   "absorbs": "WPI:20160",
+   "absorbed_name": "Kiska",
+   "rule": "tokens",
+   "distance_m": 1142,
+   "point": "unlocode",
+   "latitude": 51.96666666666667,
+   "longitude": 177.56666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:USKKV",
+   "name": "Miami River",
+   "absorbs": "WPI:8640",
+   "absorbed_name": "Miami",
+   "rule": "tokens",
+   "distance_m": 1853,
+   "point": "unlocode",
+   "latitude": 25.766666666666666,
+   "longitude": -80.18333333333334,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 3,
+    "calls_wpi": 2
+   }
+  },
+  {
+   "port_id": "UN:USOMU",
+   "name": "Solomons",
+   "absorbs": "WPI:8227",
+   "absorbed_name": "Solomons Island",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 38.31666666666667,
+   "longitude": -76.45,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:USTBW",
+   "name": "Point Barrow",
+   "absorbs": "WPI:20480",
+   "absorbed_name": "Barrow",
+   "rule": "tokens",
+   "distance_m": 4163,
+   "point": "unlocode",
+   "latitude": 71.28333333333333,
+   "longitude": -156.66666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:VESLV",
+   "name": "San Lorenzo/Maracaibo L",
+   "absorbs": "WPI:11980",
+   "absorbed_name": "San Lorenzo",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 9.783333333333333,
+   "longitude": -71.06666666666666,
+   "radius_m": 2000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
+   }
+  },
+  {
+   "port_id": "UN:VICZB",
+   "name": "Cruz Bay, Saint John",
+   "absorbs": "WPI:11320",
+   "absorbed_name": "Cruz Bay",
+   "rule": "tokens",
+   "distance_m": 0,
+   "point": "unlocode",
+   "latitude": 18.333333333333332,
+   "longitude": -64.8,
+   "radius_m": 3000.0,
+   "evidence": {
+    "calls_unlocode": 0,
+    "calls_wpi": 0
    }
   }
  ]

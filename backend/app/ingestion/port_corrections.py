@@ -133,23 +133,35 @@ def pair_duplicates(wpi: list[Port], locodes: list[Port]) -> list[DuplicatePair]
     return pairs
 
 
-def merged_port(wpi: Port, locode: Port, rule: str = "name") -> Port:
-    """The one row a WPI/UN/LOCODE pair becomes: the WPI row under the UN/LOCODE id. Names
-    that differ ('Keppel - (East Singapore)', 'Singapore') keep the UN/LOCODE name."""
+def merged_port(wpi: Port, locode: Port, rule: str = "name", choice: dict | None = None) -> Port:
+    """The one row a WPI/UN/LOCODE pair becomes: the WPI row under the UN/LOCODE id.
+
+    A pair matched by name words ('Keppel - (East Singapore)', 'Singapore') keeps the UN/LOCODE
+    name, and the point of the two around which more port calls were detected (``choice``, from
+    ``port_zones.json``; the UN/LOCODE point without one), with the larger of the two radii.
+    The seeder's original name rule keeps the WPI point as it always has, unless chosen.
+    """
     update = {"port_id": locode.port_id, "unlocode": locode.unlocode, "source": "WPI+UNLOCODE"}
     if rule == "tokens":
-        update["name"] = locode.name
+        update.update(name=locode.name, latitude=locode.latitude, longitude=locode.longitude,
+                      geofence_radius_m=max(wpi.geofence_radius_m, locode.geofence_radius_m))
+    if choice and choice["absorbs"] == wpi.port_id:
+        update.update(latitude=choice["latitude"], longitude=choice["longitude"],
+                      geofence_radius_m=choice["radius_m"])
     return wpi.model_copy(update=update)
 
 
-def merge_duplicates(ports: list[Port]) -> list[Port]:
-    """The registry as ``merge_registry_duplicates`` leaves it, in memory."""
+def merge_duplicates(ports: list[Port], inferred: Path | dict = INFERRED_FILE) -> list[Port]:
+    """The registry as ``merge_registry_duplicates`` leaves it, in memory. ``inferred`` gives
+    the merge choices: a file, or the choices themselves by UN/LOCODE port id."""
+    choices = inferred if isinstance(inferred, dict) else merge_choices(inferred)
     wpi = [p for p in ports if p.port_id.startswith("WPI:") and p.source == "WPI"]
     locodes = [p for p in ports if p.port_id.startswith("UN:") and p.wpi_number is None]
     by_id = {port.port_id: port for port in ports}
     for pair in pair_duplicates(wpi, locodes):
         del by_id[pair.wpi.port_id]
-        by_id[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule)
+        by_id[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule,
+                                                 choices.get(pair.locode.port_id))
     return active_ports(sorted(by_id.values(), key=lambda port: port.port_id))
 
 
@@ -167,10 +179,22 @@ def active_ports(ports: list[Port]) -> list[Port]:
 
 
 @cache
+def _inferred(path: Path) -> dict:
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def reload_inferred() -> None:
+    """Read port_zones.json again on next use (it is cached)."""
+    _inferred.cache_clear()
+
+
 def inferred_zones(path: Path = INFERRED_FILE) -> tuple[dict, ...]:
-    if not path.is_file():
-        return ()
-    return tuple(json.loads(path.read_text())["zones"])
+    return tuple(_inferred(path).get("zones", ()))
+
+
+def merge_choices(path: Path = INFERRED_FILE) -> dict[str, dict]:
+    """The point kept for each merged pair, by UN/LOCODE port id (see ``merged_port``)."""
+    return {merge["port_id"]: merge for merge in _inferred(path).get("merges", ())}
 
 
 def terminal_zones(path: Path = INFERRED_FILE) -> list[PortZone]:
@@ -259,15 +283,18 @@ def _write_if_changed(writer: BatchWriter, before: Port, after: Port) -> bool:
     return True
 
 
-def merge_registry_duplicates(writer: BatchWriter) -> list[DuplicatePair]:
+def merge_registry_duplicates(writer: BatchWriter,
+                              inferred: Path = INFERRED_FILE) -> list[DuplicatePair]:
     """Merge WPI-only rows into the UN/LOCODE-only rows they duplicate, as a reseed would."""
+    choices = merge_choices(inferred)
     rows = [Port.model_validate(row) for row in read_rows(
         writer.db, """SELECT * FROM ports WHERE (port_id LIKE 'WPI:%' AND source = 'WPI')
                       OR (port_id LIKE 'UN:%' AND wpi_number IS NULL)""")]
     pairs = pair_duplicates([p for p in rows if p.port_id.startswith("WPI:")],
                             [p for p in rows if p.port_id.startswith("UN:")])
     for pair in pairs:
-        if _write_if_changed(writer, pair.locode, merged_port(pair.wpi, pair.locode, pair.rule)):
+        merged = merged_port(pair.wpi, pair.locode, pair.rule, choices.get(pair.locode.port_id))
+        if _write_if_changed(writer, pair.locode, merged):
             logger.warning("Port registry: %s and %s are one port (%s, %.0f m)",
                            pair.locode.port_id, pair.wpi.port_id, pair.rule, pair.meters)
         _absorb(writer, pair.wpi, pair.locode.port_id)
@@ -277,7 +304,7 @@ def merge_registry_duplicates(writer: BatchWriter) -> list[DuplicatePair]:
 def correct_registry(writer: BatchWriter, inferred: Path = INFERRED_FILE) -> None:
     """Merge duplicates, then apply CORRECTIONS and the inferred reference points to the ports
     table; a no-op once applied."""
-    merge_registry_duplicates(writer)
+    merge_registry_duplicates(writer, inferred)
     for correction in CORRECTIONS:
         ids = [correction.port_id, *correction.absorbs]
         rows = {row["port_id"]: Port.model_validate(row) for row in read_rows(

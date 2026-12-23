@@ -211,6 +211,7 @@ export default function VesselDrawer({
                   <tbody>{portCallRows(detail.port_calls, now).map((row) => (
                     <tr key={row.id}>
                       <th scope="row">{row.port}
+                        {row.terminal && <span className="block text-[11px] font-normal text-slate-400">{t('Terminal: {name}', { name: row.terminal })}</span>}
                         {row.country && <span className="ml-1 text-[11px] font-normal text-slate-400">{row.country}</span>}</th>
                       <td><time dateTime={row.arrival}>{callTime(row.arrival)}</time></td>
                       <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-emerald-300">{t('In port')}</strong>}</td>

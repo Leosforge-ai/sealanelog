@@ -70,6 +70,11 @@ export interface Port extends Coordinates {
   unlocode: string | null
   country_code: string
   inferred?: PortInference[]
+  /** The main port a terminal-level port belongs to: 'hand' links are checked, 'inferred' are not registry data. */
+  parent_port_id?: string | null
+  parent_name?: string | null
+  parent_link?: 'hand' | 'inferred' | null
+  terminal_count?: number
 }
 
 export type TrackPoint = [longitude: number, latitude: number, ts: string, sog: number | null]

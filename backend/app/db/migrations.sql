@@ -189,3 +189,22 @@ CREATE TABLE IF NOT EXISTS voyage_port_areas (
     outside            INTEGER NOT NULL,     -- of them, outside both port areas
     classified_at      TIMESTAMP NOT NULL
 );
+
+-- 14. Main port of a terminal-level registry port (side table; ports unchanged). Rewritten from
+--     the registry at startup; see app/ingestion/port_parents.py.
+CREATE TABLE IF NOT EXISTS port_parents (
+    port_id            VARCHAR PRIMARY KEY,
+    parent_port_id     VARCHAR NOT NULL,
+    link               VARCHAR NOT NULL,     -- 'hand' or 'inferred'
+    distance_m         DOUBLE,
+    updated_at         TIMESTAMP NOT NULL
+);
+
+-- 15. Terminal and main port of each port call, as linked when the call was stored (side table;
+--     port_calls unchanged). parent_port_id = port_id for a call at a main port.
+CREATE TABLE IF NOT EXISTS port_call_parents (
+    call_id            VARCHAR PRIMARY KEY,
+    port_id            VARCHAR NOT NULL,     -- the terminal (port_calls.port_id)
+    parent_port_id     VARCHAR NOT NULL,
+    link               VARCHAR               -- 'hand', 'inferred', or NULL without a parent
+);

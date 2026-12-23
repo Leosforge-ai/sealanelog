@@ -5,13 +5,20 @@ import { useT } from '../i18n'
 export default function PortInferences({ port }: { port: Port }) {
   const t = useT()
   const inferred = port.inferred ?? []
-  if (!inferred.length) return null
+  const parent = port.parent_port_id ? port.parent_name || port.parent_port_id : null
+  if (!inferred.length && !parent && !port.terminal_count) return null
   const moved = inferred.find((zone) => zone.kind === 'reference')
   const terminals = inferred.filter((zone) => zone.kind === 'terminal')
   const days = (first: string, last: string) => first === last ? first : `${first} – ${last}`
   return (
     <div className="mx-4 mb-3 text-xs muted">
-      <p className="font-semibold">{t('Inferred from AIS, not registry data')}</p>
+      {parent && (
+        <p>{port.parent_link === 'inferred'
+          ? t('Terminal of {parent} (inferred: it lies inside the port of {parent}; not registry data).', { parent })
+          : t('Terminal of {parent}.', { parent })}</p>
+      )}
+      {!!port.terminal_count && <p>{t('{count} terminal ports belong to this port.', { count: port.terminal_count })}</p>}
+      {inferred.length > 0 && <p className="font-semibold">{t('Inferred from AIS, not registry data')}</p>}
       {moved && (
         <p>{t('Position moved to where ships berth: {stays} stays of {ships} ships, {days}. The registry puts it at {lat}, {lon}.', {
           stays: moved.stays, ships: moved.ships, days: days(moved.first_day, moved.last_day),

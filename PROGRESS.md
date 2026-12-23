@@ -275,3 +275,10 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - `/api/ports` returns `inferred` per port; the port panel discloses it (EN, DE). Method in `docs/DATA_SOURCES.md`.
 - Measurement (re-detection over Silver 2026-12-14 10:00 to 12-23 13:00, the only positions held locally): port calls 51,698 -> 64,882, 14,472 recovered, 77 lost (66 from three merges whose registry points are 1.3-2.1 km apart, 11 short calls in dense port clusters), voyages between different ports 17,395 -> 25,634. Full results outside the repo in `~/sealanelog-berthzones/RESULTS.md`.
 - Known limitations: lock waiting areas (Volkerak, Krammer) look like berths; terminal zones are not used by the leg shift classification (`app/db/legs.py`); calls before 12-14 were not re-detected.
+
+## Port zones polish and parent ports (2026-12-23, owner approval to merge and deploy)
+
+- Locks: inland vessels (no IMO; AIS type 69/79/89 or a barge hull) are no berth evidence; a cluster where at least 60% of 8+ stays pass straight through (bearing in and out of the stay within 60°, from Silver) is a lock or waiting berth and is left out. Removed the Volkerak, Krammer, Kreekrak, Zandvliet/Berendrecht, Kallo and Boudewijn lock approaches and the Dutch barge berths; listed in `docs/PORT_ZONES.md`.
+- Merges keep the point of the row with more port calls (stored in `port_zones.json` with the counts, so a reseed keeps it): 188 UN/LOCODE points, 29 WPI points. The losses at Vilanova i la Geltrú, Chioggia, Naantali and Skrova are gone.
+- Parent ports: `app/ingestion/port_parents.py` (hand links and inferred links inside a large port's geofence), side tables `port_parents` and `port_call_parents` (purged with the call), API fields, vessel panel and port panel, legs between terminals of one port are shifts.
+- Measurement on the copy (Silver 12-14 10:00 to 12-23 13:00): calls 51,698 -> 62,968, 12,437 recovered, 15 lost (3 Bruges, 12 short calls in dense port clusters), voyages between different ports 17,395 -> 23,597 at terminal level, 18,056 between different main ports, 9,215 arrivals gain an origin. Full results in `~/sealanelog-berthzones/RESULTS.md`.

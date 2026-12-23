@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from math import cos, radians
 
@@ -26,6 +27,7 @@ from app.ingestion.port_corrections import (
     correct_registry,
     merge_duplicates,
     pair_duplicates,
+    reload_inferred,
     terminal_zones,
 )
 from app.schemas import Port, VesselPosition
@@ -88,15 +90,15 @@ def test_a_port_with_no_berths_in_its_geofence_moves_to_them(tmp_path):
 
 def write(zones, path):
     path.write_text(json.dumps({"zones": zones}))
-    port_berths.inferred_zones.cache_clear()
+    reload_inferred()
     return path
 
 
 @pytest.fixture(autouse=True)
 def fresh_cache():
-    port_berths.inferred_zones.cache_clear()
+    reload_inferred()
     yield
-    port_berths.inferred_zones.cache_clear()
+    reload_inferred()
 
 
 def test_a_busy_port_keeps_its_point_and_gains_terminal_zones(tmp_path):
@@ -125,13 +127,18 @@ def test_load_evidence_keeps_only_ships_alongside(tmp_path):
     db = duckdb.connect(str(tmp_path / "test.duckdb"))
     migrate(db)
     db.execute(open(port_berths.ROOT / "backend/app/db/silver_gold.sql").read())
-    vessels = {1: 70, 2: 52, 3: 80, 4: 70, 5: 70, 6: 70}  # 52 is a tug
-    for mmsi, ship_type in vessels.items():
-        db.execute("INSERT INTO vessels (mmsi, ais_ship_type) VALUES (?, ?)", [mmsi, ship_type])
+    # mmsi: (ship type, IMO, length, beam); 52 is a tug, 7 and 8 are inland barges.
+    vessels = {1: (70, 9000001, 120, 20), 2: (52, None, 30, 9), 3: (80, None, None, None),
+               4: (70, None, None, None), 5: (70, None, None, None), 6: (70, None, None, None),
+               7: (79, None, None, None), 8: (70, None, 110, 11.4), 9: (70, None, 110, 18)}
+    for mmsi, (ship_type, imo, length, beam) in vessels.items():
+        db.execute("INSERT INTO vessels (mmsi, ais_ship_type, imo, length_m, beam_m)"
+                   " VALUES (?, ?, ?, ?, ?)", [mmsi, ship_type, imo, length, beam])
     db.execute("INSERT INTO mmsi_blocklist (mmsi) VALUES (6)")
     stays = {  # mmsi: (stay_type, hours, swing)
         1: ("berth", 5, 10), 2: ("berth", 5, 10), 3: ("anchorage", 5, 300),
         4: ("berth", 0.5, 10), 5: ("berth", 5, 140), 6: ("berth", 5, 10),
+        7: ("berth", 5, 10), 8: ("berth", 5, 10), 9: ("berth", 5, 10),
     }
     for mmsi, (kind, hours, swing) in stays.items():
         row = dict(mmsi=mmsi, entered_at=DAY, departed_at=DAY + timedelta(hours=hours),
@@ -141,8 +148,36 @@ def test_load_evidence_keeps_only_ships_alongside(tmp_path):
         db.execute(f"INSERT INTO gold_stationary_stays VALUES ({','.join('?' * 13)})",
                    [row[c] for c in GOLD_COLUMNS])
     found = load_evidence(db, BerthRules())
-    assert [s.mmsi for s in found.berths] == [1]
-    assert len(found.anchorage_points) == 1 and len(found.berth_points) == 3
+    assert [s.mmsi for s in found.berths] == [1, 9]
+    assert len(found.anchorage_points) == 1 and len(found.berth_points) == 6
+    assert all(s.through is None for s in found.berths)  # no Silver positions around them
+
+
+def test_ships_that_pass_through_mark_a_lock_not_a_berth(tmp_path):
+    db = duckdb.connect(str(tmp_path / "test.duckdb"))
+    migrate(db)
+    db.execute(open(port_berths.ROOT / "backend/app/db/silver_gold.sql").read())
+    stays = berth(*TERMINAL, n=4, ships=4)
+
+    def ping(mmsi, ts, north_m):
+        point = offset(*TERMINAL, 0, north_m)
+        db.execute("INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, source,"
+                   " record_kind) VALUES (?, ?, ?, ?, 'test', 'underway')", [mmsi, ts, *point])
+
+    for i, stay in enumerate(stays):
+        ping(stay.mmsi, stay.entered_at - timedelta(minutes=30), -3000)  # came from the south
+        ping(stay.mmsi, stay.departed_at + timedelta(minutes=30), 3000 if i < 3 else -3000)
+    through = port_berths.passes_through(db, stays, BerthRules())
+    assert [through[(s.mmsi, s.entered_at)] for s in stays] == [True, True, True, False]
+
+    def flagged(share):
+        n = len(BUSY_TOWN[40:])
+        return [replace(s, through=i < share * n) for i, s in enumerate(BUSY_TOWN[40:])]
+
+    zones, rejected = infer_zones([TOWN], evidence([*BUSY_TOWN[:40], *flagged(0.8)]))
+    assert zones == [] and rejected[0]["reason"].startswith("passage: 24 of 30 ships passed")
+    zones, _ = infer_zones([TOWN], evidence([*BUSY_TOWN[:40], *flagged(0.3)]))
+    assert [z["zone"] for z in zones] == ["T1"]
 
 
 def neighbour_at(east_of_terminal_m, radius_m):
@@ -239,7 +274,11 @@ def test_duplicates_by_distance_and_name_words():
                                                       CANDEIAS])}
     assert sorted(merged) == ["UN:BRARB", "UN:SGSIN", "WPI:99999"]
     assert merged["UN:BRARB"].wpi_number == 12772 and merged["UN:BRARB"].source == "WPI+UNLOCODE"
-    assert merged["UN:SGSIN"].name == "Singapore"  # differing names keep the UN/LOCODE one
+    # Differing names keep the UN/LOCODE name and point, with the larger radius.
+    singapore = merged["UN:SGSIN"]
+    assert (singapore.name, singapore.latitude, singapore.longitude) == ("Singapore", 1.283333,
+                                                                        103.85)
+    assert singapore.geofence_radius_m == 8000
     # Same words but 9 km apart, or a different place: not the same port.
     far = ARATU_WPI.model_copy(update={"latitude": -12.70})
     assert pair_duplicates([far], [ARATU_UN]) == []
@@ -290,7 +329,7 @@ def test_inference_and_correction_are_idempotent(writer, tmp_path):
     path = tmp_path / "zones.json"
     first = port_berths.run(writer.db, previous=path)
     path.write_text(json.dumps(first))
-    port_berths.inferred_zones.cache_clear()
+    reload_inferred()
     correct_registry(writer, inferred=path)
     moved = ports(writer)["UN:XXTWN"]
     assert distance_m(moved, TERMINAL) < 100
@@ -356,3 +395,29 @@ def test_the_api_discloses_inferred_values(tmp_path, monkeypatch):
         "reference", 10.0, 2000)
     assert (moved.stays, moved.ships, moved.first_day) == (30, 10, "2026-12-14")
     assert routes_ports._inferences("UN:OTHER") == []
+
+
+def test_a_merge_keeps_the_point_with_more_port_calls_and_a_rerun_keeps_it(writer, tmp_path):
+    far_wpi = ARATU_WPI.model_copy(update={"latitude": -12.783333 + 1500 / 111_195})
+    writer.write_ports([far_wpi, ARATU_UN])
+    writer.db.execute(open(port_berths.ROOT / "backend/app/db/silver_gold.sql").read())
+    for i in range(3):
+        writer.db.execute(
+            "INSERT INTO port_calls (call_id, mmsi, port_id, arrival_ts, detection_source)"
+            " VALUES (?, 1, 'WPI:12772', ?, 'LOCAL_GEOFENCE')",
+            [f"c{i}", DAY + timedelta(days=i)])
+    path = tmp_path / "zones.json"
+    first = port_berths.run(writer.db, previous=path)
+    (choice,) = first["merges"]
+    assert (choice["point"], choice["evidence"]) == ("wpi", {"calls_unlocode": 0, "calls_wpi": 3})
+    assert (choice["latitude"], choice["radius_m"]) == (far_wpi.latitude, 3000)
+    path.write_text(json.dumps(first, default=str))
+    reload_inferred()
+    correct_registry(writer, inferred=path)
+    merged = ports(writer)["UN:BRARB"]
+    assert (merged.latitude, merged.geofence_radius_m, merged.name) == (
+        far_wpi.latitude, 3000, "Aratu Pt / Candeias")
+    # Merged in the registry now, the pair is no longer found; the choice is carried over.
+    assert port_berths.run(writer.db, previous=path)["merges"] == first["merges"]
+    # Without calls either way the UN/LOCODE point stays.
+    assert merge_duplicates([far_wpi, ARATU_UN], {})[0].latitude == ARATU_UN.latitude

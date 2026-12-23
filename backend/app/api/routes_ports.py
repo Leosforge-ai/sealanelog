@@ -33,6 +33,12 @@ class PortInference(BaseModel):
 class PortSummary(Port):
     berthed_vessel_count: int = Field(ge=0)
     inferred: list[PortInference] = []
+    # The main port this terminal-level port belongs to (app/ingestion/port_parents.py); 'hand'
+    # links are checked by hand, 'inferred' ones are not registry data.
+    parent_port_id: str | None = None
+    parent_name: str | None = None
+    parent_link: Literal["hand", "inferred"] | None = None
+    terminal_count: int = Field(default=0, ge=0)
 
 
 def _inferences(port_id: str) -> list[PortInference]:
@@ -51,7 +57,8 @@ def _inferences(port_id: str) -> list[PortInference]:
 
 
 class PortCallResponse(PortCall):
-    pass
+    port_name: str | None = None  # the terminal, when the call was at one of the port's terminals
+    parent_port_id: str | None = None
 
 
 # The map asks for at most 500 ports per view. When more lie in the view, ports with port calls in
@@ -81,12 +88,17 @@ async def list_ports(
             (SELECT count(DISTINCT mmsi) FROM port_calls c
              WHERE c.port_id = p.port_id AND c.departure_ts IS NULL
                AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-               AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')) AS berthed_vessel_count
+               AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')) AS berthed_vessel_count,
+            pp.parent_port_id, parent.name AS parent_name, pp.link AS parent_link,
+            (SELECT count(*) FROM port_parents t WHERE t.parent_port_id = p.port_id)
+                AS terminal_count
         FROM ports p LEFT JOIN activity a USING (port_id)
-        WHERE latitude BETWEEN ? AND ?
-          AND CASE WHEN ? THEN longitude BETWEEN ? AND ? ELSE longitude >= ? OR longitude <= ?
+        LEFT JOIN port_parents pp USING (port_id)
+        LEFT JOIN ports parent ON parent.port_id = pp.parent_port_id
+        WHERE p.latitude BETWEEN ? AND ?
+          AND CASE WHEN ? THEN p.longitude BETWEEN ? AND ? ELSE p.longitude >= ? OR p.longitude <= ?
               END
-          AND (contains(lower(name), ?) OR contains(lower(coalesce(unlocode, '')), ?))
+          AND (contains(lower(p.name), ?) OR contains(lower(coalesce(p.unlocode, '')), ?))
         ORDER BY coalesce(a.recent_calls, 0) DESC,
             CASE p.harbor_size WHEN 'L' THEN 0 WHEN 'M' THEN 1 WHEN 'S' THEN 2
                 WHEN 'V' THEN 3 ELSE 4 END,
@@ -112,12 +124,15 @@ async def list_port_calls(
         read_rows,
         db,
         """
-        SELECT * FROM port_calls WHERE port_id = ?
-          AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
-        ORDER BY (departure_ts IS NULL) DESC, arrival_ts DESC, call_id
+        SELECT c.*, t.name AS port_name, coalesce(pp.parent_port_id, c.port_id) AS parent_port_id
+        FROM port_calls c JOIN ports t ON t.port_id = c.port_id
+        LEFT JOIN port_call_parents pp USING (call_id)
+        WHERE (c.port_id = ? OR pp.parent_port_id = ?)
+          AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+          AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
+        ORDER BY (c.departure_ts IS NULL) DESC, c.arrival_ts DESC, c.call_id
         LIMIT ?
         """,
-        [port_id, limit],
+        [port_id, port_id, limit],
     )
     return [PortCallResponse.model_validate(row) for row in rows]

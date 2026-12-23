@@ -96,14 +96,15 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
     calls = read_rows(
         db,
         """
-        SELECT * FROM port_calls WHERE mmsi = ?
-          AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
-        ORDER BY arrival_ts DESC LIMIT 20
+        SELECT c.*, coalesce(p.parent_port_id, c.port_id) AS parent_port_id, p.link AS parent_link
+        FROM port_calls c LEFT JOIN port_call_parents p USING (call_id) WHERE c.mmsi = ?
+          AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+          AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
+        ORDER BY c.arrival_ts DESC LIMIT 20
     """,
         [mmsi],
     )
-    port_ids = sorted({row["port_id"] for row in calls})
+    port_ids = sorted({row[key] for row in calls for key in ("port_id", "parent_port_id")})
     ports = {
         row["port_id"]: row
         for row in read_rows(
@@ -137,6 +138,11 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
                 **PortCall(**row).model_dump(mode="json"),
                 "port_name": ports.get(row["port_id"], {}).get("name"),
                 "port_country": ports.get(row["port_id"], {}).get("country_code"),
+                # The main port a terminal belongs to (app/ingestion/port_parents.py); the
+                # terminal itself when it has none.
+                "parent_port_id": row["parent_port_id"],
+                "parent_port_name": ports.get(row["parent_port_id"], {}).get("name"),
+                "parent_link": row["parent_link"],
             }
             for row in calls
         ],

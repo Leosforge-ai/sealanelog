@@ -11,7 +11,8 @@ export interface Leg {
   voyage_id: string
   /** 'shift': moved between overlapping port areas without leaving them; labelled with the bigger port. */
   kind: 'voyage' | 'round_trip' | 'shift'
-  shift_decided_by: 'positions' | 'distance' | null
+  /** 'parent_port': between two terminals of one main port. */
+  shift_decided_by: 'positions' | 'distance' | 'parent_port' | null
   from: LegPort
   to: LegPort
   /** The port of the port call itself, when the label is the bigger port it was merged into. */

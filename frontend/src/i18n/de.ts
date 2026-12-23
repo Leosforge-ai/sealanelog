@@ -27,6 +27,11 @@ export const de: Record<string, string> = {
   'Close': 'Schließen',
   'Close port details': 'Hafendetails schließen',
   'Inferred from AIS, not registry data': 'Aus AIS abgeleitet, keine Registerdaten',
+  'Terminal of {parent}.': 'Terminal von {parent}.',
+  'Terminal of {parent} (inferred: it lies inside the port of {parent}; not registry data).':
+    'Terminal von {parent} (abgeleitet: liegt im Hafen von {parent}; keine Registerdaten).',
+  '{count} terminal ports belong to this port.': '{count} Terminal-Häfen gehören zu diesem Hafen.',
+  'Terminal: {name}': 'Terminal: {name}',
   'Position moved to where ships berth: {stays} stays of {ships} ships, {days}. The registry puts it at {lat}, {lon}.':
     'Position dorthin verlegt, wo Schiffe festmachen: {stays} Liegezeiten von {ships} Schiffen, {days}. Laut Register liegt der Hafen bei {lat}, {lon}.',
   '{count} terminal areas added where ships berth outside the registry geofence: {stays} stays of {ships} ships, {days}.':

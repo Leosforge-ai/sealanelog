@@ -161,6 +161,7 @@ def _write(
                     dwell_hours = COALESCE(port_calls.dwell_hours, EXCLUDED.dwell_hours)""",
                 [calls],
             )
+            fill_call_parents(db, [call["call_id"] for call in calls])
         if anomalies := batch["anomalies"]:
             db.execute(
                 _insert_sql("vessel_anomalies", ANOMALY_COLUMNS) + " ON CONFLICT DO NOTHING",
@@ -182,8 +183,25 @@ def _write(
         raise
 
 
+def fill_call_parents(db: duckdb.DuckDBPyConnection, call_ids: list[str] | None = None) -> int:
+    """Store the terminal and main port (``port_parents``) of calls that have none yet, all or
+    only ``call_ids``, in the caller's transaction. A call at a port without a parent is its own
+    parent. See app/ingestion/port_parents.py."""
+    only = "AND c.call_id IN (SELECT unnest(?::VARCHAR[]))" if call_ids is not None else ""
+    return db.execute(
+        f"""INSERT INTO port_call_parents (call_id, port_id, parent_port_id, link)
+            SELECT c.call_id, c.port_id, coalesce(p.parent_port_id, c.port_id), p.link
+            FROM port_calls c LEFT JOIN port_parents p USING (port_id)
+            WHERE NOT EXISTS (SELECT 1 FROM port_call_parents x WHERE x.call_id = c.call_id)
+            {only}""",
+        [call_ids] if call_ids is not None else None,
+    ).fetchone()[0]
+
+
 PURGE_STATEMENTS = (
     "DELETE FROM port_call_provenance WHERE call_id IN "
+    "(SELECT call_id FROM port_calls WHERE mmsi IN (SELECT unnest(?)))",
+    "DELETE FROM port_call_parents WHERE call_id IN "
     "(SELECT call_id FROM port_calls WHERE mmsi IN (SELECT unnest(?)))",
     "DELETE FROM port_calls WHERE mmsi IN (SELECT unnest(?))",
     "DELETE FROM voyages WHERE mmsi IN (SELECT unnest(?))",
@@ -282,6 +300,7 @@ def prune_silver(
 # only when the period covers the present. See app/db/suppression.py.
 PURGE_TIME = (
     ("port_call_provenance", ("arrival_ts", "departure_ts")),
+    ("port_call_parents", ("arrival_ts", "departure_ts")),
     ("port_calls", ("arrival_ts", "departure_ts")),
     ("voyages", ("departure_ts", "arrival_ts")),
     ("vessel_anomalies", "detected_ts"),
@@ -351,7 +370,7 @@ def purge_mmsis(
             for table, column in (*PURGE_TIME, *SILVER_GOLD_TIME):
                 if not table_exists(db, table):
                     continue
-                if table == "port_call_provenance":
+                if table in ("port_call_provenance", "port_call_parents"):
                     condition = (
                         "call_id IN (SELECT t.call_id FROM port_calls t JOIN purge_windows w "
                         f"ON w.mmsi = t.mmsi WHERE {_in_window('t', column)})"
@@ -433,6 +452,7 @@ def write_backfilled_calls(
                 """,
                 [run_id, staged_parquet, inserted],
             )
+            fill_call_parents(db, inserted)
         if days:
             db.executemany(
                 "INSERT INTO port_call_backfill_days (source, day, backfill_run_id, calls_added) "
@@ -521,9 +541,8 @@ def write_imported_calls(
             """
         ).fetchall()]
         if removed:
-            db.execute(
-                "DELETE FROM port_call_provenance WHERE call_id IN (SELECT unnest(?))", [removed]
-            )
+            for table in ("port_call_provenance", "port_call_parents"):
+                db.execute(f"DELETE FROM {table} WHERE call_id IN (SELECT unnest(?))", [removed])
         updated = db.execute(
             """
             UPDATE port_calls c SET
@@ -561,6 +580,7 @@ def write_imported_calls(
                 """,
                 [inserted, source, source_file, licence, run_id],
             )
+            fill_call_parents(db, inserted)
         db.execute("DROP TABLE imported_calls")
         db.execute("DROP TABLE nearby_ports")
         if dry_run:

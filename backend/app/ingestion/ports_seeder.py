@@ -19,6 +19,7 @@ from app.db.writer import BatchWriter
 from app.ingestion.port_corrections import (
     INFERRED_FILE,
     apply_corrections,
+    merge_choices,
     merged_port,
     normalized_name,
     pair_duplicates,
@@ -190,13 +191,14 @@ def _parse_locode(path: Path, country_names: dict[str, str]) -> list[Port]:
     return ports
 
 
-def merge_ports(wpi: list[Port], locodes: list[Port]) -> list[Port]:
+def merge_ports(wpi: list[Port], locodes: list[Port], choices: dict | None = None) -> list[Port]:
     merged = {port.port_id: port for port in wpi}
     by_code = {port.port_id: port for port in locodes}
     for pair in pair_duplicates(wpi, locodes):
         merged.pop(pair.wpi.port_id)
         del by_code[pair.locode.port_id]
-        merged[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule)
+        merged[pair.locode.port_id] = merged_port(pair.wpi, pair.locode, pair.rule,
+                                                  (choices or {}).get(pair.locode.port_id))
     return sorted([*merged.values(), *by_code.values()], key=lambda port: port.port_id)
 
 
@@ -238,7 +240,7 @@ def load_ports(
             else:
                 logger.warning("Local WPI CSV absent at %s; using UN/LOCODE only", WPI_FILE)
                 wpi = []
-    return apply_corrections(merge_ports(wpi, locodes), inferred)
+    return apply_corrections(merge_ports(wpi, locodes, merge_choices(inferred)), inferred)
 
 
 def seed_sample_if_empty(writer: BatchWriter) -> None:
