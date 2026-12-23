@@ -29,11 +29,14 @@ import duckdb
 
 from app.config import Settings
 from app.db import bronze, suppression
+from app.db.analytics import attribute_stays, run_analysis
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
+from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import _copy
 from app.db.legs import classify_pending
 from app.db.writer import BatchWriter, prune_silver, silver_needs_snapshot, table_exists
 from app.engines.drift import STAY_RULES
+from app.engines.emissions import METHOD_VERSION
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -802,12 +805,24 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             writer.serialized(ensure_gold_views)
             changed = writer.serialized(record_vessel_changes)
             stubs = writer.serialized(ensure_stub_vessels)
+            # Stays get their port before they are published.
+            stays = writer.serialized(attribute_stays)
+            logger.info("Stays linked to port calls: %s", stays)
             published = writer.serialized(publish_events)
             aggregated = writer.serialized(aggregate_weeks)
             logger.info("Gold: %s vessel versions, %s stubs, published %s, aggregates %s",
                         changed, stubs, published, aggregated)
             classified = writer.serialized(classify_pending)
             logger.info("Legs checked against their port areas: %s", classified)
+            try:
+                if rescaled := apply_emission_method(writer.serialized):
+                    logger.info("Stored legs moved to emission method %s: %s",
+                                METHOD_VERSION, rescaled)
+            except Exception:
+                logger.exception("Emission method %s not applied; retrying next run",
+                                 METHOD_VERSION)
+            analysis = run_analysis(writer.serialized)
+            logger.info("Analysis aggregates rebuilt: %s", analysis["timings_s"])
             today = datetime.now(UTC).date()
             if writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(
