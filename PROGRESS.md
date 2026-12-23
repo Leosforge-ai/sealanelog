@@ -53,7 +53,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Tablet layout, About/Impressum/Datenschutz, port-call table, logo directions
 
-- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/`. Logo proposals: `docs/brand/` (not applied; the favicon is unchanged).
+- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/`. Logo proposals: `docs/brand/` (not applied; the favicon is unchanged; removed 2026-12-23 after direction C was chosen).
 - Tablet fix: the vessel drawer and the layer dock share one right-hand rail (`App.tsx`), so they cannot overlap at any size. The dock folds to zoom plus a layers button while a drawer is open on touch screens and windows under 820 px tall (`dockIsCollapsed`), and the user can expand it. The legend is three columns on touch screens. The replay bar moves under the header below 1280 px. Hover tooltips are off on `(hover: none)` screens. Seamarks dim to 40 % while a vessel is selected and its track gets a dark casing.
 - New static routes `/about`, `/impressum`, `/datenschutz` (`src/pages/`, `utils/routes.ts`): separate lazy chunks, no map libraries and no API or WebSocket calls, served by the `_redirects` SPA fallback and excluded from `_routes.json`, so the worker is not invoked. Links sit on the wordmark, the footer pill, the mobile Layers sheet and every page. Operator details are placeholders in `src/pages/operator.tsx`; a banner shows until they are filled.
 - Drawer: Port Calls is a compact scrolling table (port and country, arrived, departed or "In port", duration, newest first). A vessel whose last report is over 3 h old shows "Last seen N h ago" instead of Underway or Berthed (`utils/lastSeen.ts`); replay is exempt.
@@ -62,7 +62,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rebrand to Nautigraph
 
-- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
+- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, removed 2026-12-23; web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
 - Changed: header wordmark, `<title>`, meta description, About/Impressum/Datenschutz, tooltips, README (plus a data sources section).
 - Deliberately unchanged internal names: repo, domain, Pages project, systemd services, tunnel, Python package, env vars, `osw_*` localStorage keys, R2 bucket, API paths, backend User-Agent strings and FastAPI title.
 
@@ -97,7 +97,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rename to Sealanelog (2026-12-15)
 
-- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options are kept.
+- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options were kept until 2026-12-23, when they were removed as stale.
 - New host `sealanelog.leosforge.xyz`: CORS regex default, `.env.example` and the user unit allow both it and `openseawatch.leosforge.xyz` (transition). `frontend/.env.production` now uses same-origin API/WebSocket and `VITE_R2_PUBLIC_URL=https://sealanelog.leosforge.xyz`. `_worker.js` and `_routes.json` hold no host name.
 - Unchanged internal names: systemd units, Python package, env vars, R2 bucket, Pages project `openseawatch`, `osw_*` keys. GitHub repo renamed to `Leosforge-ai/sealanelog`.
 - If `CORS_ORIGIN_REGEX` is set in `.env`, it must also include `sealanelog\.leosforge\.xyz`.
