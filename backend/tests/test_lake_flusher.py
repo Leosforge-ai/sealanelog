@@ -439,9 +439,8 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
     with TestClient(create_app(settings)) as client:
         for origin in (
             "http://localhost:5173",
-            "https://openseawatch.pages.dev",
-            "https://preview.openseawatch.pages.dev",
-            "https://openseawatch.leosforge.xyz",
+            "https://sealanelog.pages.dev",
+            "https://preview.sealanelog.pages.dev",
             "https://sealanelog.leosforge.xyz",
         ):
             preflight = client.options("/api/voyages/context", headers={

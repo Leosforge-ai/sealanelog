@@ -7,7 +7,7 @@ WorkingDirectory=%h/lharaujo/openseawatch/openseawatch/backend
 Environment=API_HOST=127.0.0.1
 Environment=API_PORT=8007
 Environment=OPENWATERS_BBOX=[]
-Environment="CORS_ORIGIN_REGEX=https://([a-z0-9-]+\\.)?(openseawatch|sealanelog)\\.pages\\.dev|https://(openseawatch|sealanelog)\\.leosforge\\.xyz"
+Environment="CORS_ORIGIN_REGEX=https://([a-z0-9-]+\\.)?sealanelog\\.pages\\.dev|https://sealanelog\\.leosforge\\.xyz"
 Environment=SEALANELOG_PUBLIC_ORIGIN=https://sealanelog.leosforge.xyz
 Environment=SILVER_GOLD_ENABLED=true
 ExecStart=%h/lharaujo/openseawatch/openseawatch/backend/.venv/bin/python -c 'import logging, uvicorn; from app.main import app, create_app; settings=app.state.settings; origins=dict.fromkeys([*(part.strip() for part in settings.cors_origins.split(",") if part.strip()), settings.public_origin]); origins.pop(None, None); logging.disable(logging.CRITICAL); uvicorn.run(create_app(settings.model_copy(update={"cors_origins":",".join(origins)})), host=settings.api_host, port=settings.api_port, log_level="critical", access_log=False)'

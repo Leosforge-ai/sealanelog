@@ -46,14 +46,14 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## UX pass: mobile layout, accessibility, colour-vision modes
 
-- Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
+- Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after; removed 2026-12-23 once the findings were fixed and the screenshots no longer showed the current interface). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
 - Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull glyph and colour per vessel category.
 - Limitation: Performance score is unchanged (software WebGL in headless Chromium makes it TBT-bound); the `/api/replay` 403 console message remains when replay is unconfigured. No new `.env` keys.
 
 
 ## Tablet layout, About/Impressum/Datenschutz, port-call table, logo directions
 
-- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/`. Logo proposals: `docs/brand/` (not applied; the favicon is unchanged).
+- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/` (removed 2026-12-23 with the branch report). Logo proposals: `docs/brand/` (not applied; the favicon is unchanged; removed 2026-12-23 after direction C was chosen).
 - Tablet fix: the vessel drawer and the layer dock share one right-hand rail (`App.tsx`), so they cannot overlap at any size. The dock folds to zoom plus a layers button while a drawer is open on touch screens and windows under 820 px tall (`dockIsCollapsed`), and the user can expand it. The legend is three columns on touch screens. The replay bar moves under the header below 1280 px. Hover tooltips are off on `(hover: none)` screens. Seamarks dim to 40 % while a vessel is selected and its track gets a dark casing.
 - New static routes `/about`, `/impressum`, `/datenschutz` (`src/pages/`, `utils/routes.ts`): separate lazy chunks, no map libraries and no API or WebSocket calls, served by the `_redirects` SPA fallback and excluded from `_routes.json`, so the worker is not invoked. Links sit on the wordmark, the footer pill, the mobile Layers sheet and every page. Operator details are placeholders in `src/pages/operator.tsx`; a banner shows until they are filled.
 - Drawer: Port Calls is a compact scrolling table (port and country, arrived, departed or "In port", duration, newest first). A vessel whose last report is over 3 h old shows "Last seen N h ago" instead of Underway or Berthed (`utils/lastSeen.ts`); replay is exempt.
@@ -62,7 +62,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rebrand to Nautigraph
 
-- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
+- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, removed 2026-12-23; web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
 - Changed: header wordmark, `<title>`, meta description, About/Impressum/Datenschutz, tooltips, README (plus a data sources section).
 - Deliberately unchanged internal names: repo, domain, Pages project, systemd services, tunnel, Python package, env vars, `osw_*` localStorage keys, R2 bucket, API paths, backend User-Agent strings and FastAPI title.
 
@@ -97,14 +97,14 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rename to Sealanelog (2026-12-15)
 
-- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options are kept.
+- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options were kept until 2026-12-23, when they were removed as stale.
 - New host `sealanelog.leosforge.xyz`: CORS regex default, `.env.example` and the user unit allow both it and `openseawatch.leosforge.xyz` (transition). `frontend/.env.production` now uses same-origin API/WebSocket and `VITE_R2_PUBLIC_URL=https://sealanelog.leosforge.xyz`. `_worker.js` and `_routes.json` hold no host name.
 - Unchanged internal names: systemd units, Python package, env vars, R2 bucket, Pages project `openseawatch`, `osw_*` keys. GitHub repo renamed to `Leosforge-ai/sealanelog`.
 - If `CORS_ORIGIN_REGEX` is set in `.env`, it must also include `sealanelog\.leosforge\.xyz`.
 
 ## Rename switch, repo preparation and disclosures (2026-12-15)
 
-- Phase B switched: Pages project `sealanelog`, API host `sealanelog-api.leosforge.xyz` (tunnel `openseawatch-api`), R2 bucket `sealanelog-data` (copy verified, 50 objects, 104,827,603 bytes; API restart took about 9 s). Details and owner clean-up list in `docs/RENAME_PHASE_B.md`.
+- Phase B switched: Pages project `sealanelog`, API host `sealanelog-api.leosforge.xyz` (tunnel `openseawatch-api`), R2 bucket `sealanelog-data` (copy verified, 50 objects, 104,827,603 bytes; API restart took about 9 s). The phase B runbook was removed on 2026-12-23 after the switch. By then the old Pages project `openseawatch` was deleted and `openseawatch.leosforge.xyz` no longer resolved, so the `openseawatch` alternatives left the CORS regex (`backend/app/config.py`, the unit, `.env.example`); the installed unit keeps the old regex until it is reinstalled. Owner clean-up still open: the old Access entries, and the bucket `openseawatch-data` (no longer written to) with its entry in the R2 token if it still exists. Tell the Carbon-Agents owner the lake base is now `r2://sealanelog-data`.
 - Fix: the root `.env.production` still held the old hostnames (Vite `envDir` is the repo root), so the live websocket pointed at a dead host; now `sealanelog.leosforge.xyz`.
 - Legend and filters no longer list Pleasure or Military (never ingested); About page gained "Coverage and what is left out" (live positions stored since 13 December 2026, port calls since 1 December 2026, 30-day raw retention, exclusions) and an "AISHub planned, not connected" note.
 - AISHub terms read: no access without contributing a receiver feed; raw positions must not be passed on. No connector exists. See `docs/DATA_SOURCES.md`.
@@ -133,7 +133,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Code: `app/db/gold.py` (views `dim_vessel`, `dim_port`, `dim_source`, `fact_port_call`, `fact_stay`, `fact_voyage`; the optional periodic job), `prune_silver` and the extended `purge_mmsis` in `app/db/writer.py`, settings `SILVER_GOLD_ENABLED` (default false), `SILVER_RETENTION_DAYS` (90), `SILVER_GOLD_INTERVAL_MIN` (360). No existing table or column changed.
 - The removal purge now also deletes from Silver and Gold when those tables exist; `dim_vessel` omits `owner_name` (no code fills it anyway); `dim_source` carries `commercial_safe`.
 - Tests: `backend/tests/test_gold.py` (purge with and without Silver/Gold tables, 90-day prune that keeps Gold, view content without owner names, empty-buffer and normal job runs). `make test` exit 0, 256 backend tests.
-- Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` has the checklist and the notice text. Known gap: Gold lives only in the local DuckDB file until a lake export is added.
+- Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` had the checklist and the notice text (both removed 2026-12-23; enabled on 2026-12-16, the notice is in the Datenschutz page). Known gap: Gold lives only in the local DuckDB file until a lake export is added.
 
 ## Gold history, snapshots, prune guard and removal register (2026-12-15, branch `feature/gold-history-snapshots`)
 
@@ -250,3 +250,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - `app/ingestion/openwaters.py`: waits up to 10 s for the welcome frame before subscribing, logs role, feeder and limits (`app.ingestion.openwaters` at INFO), checks the box area against the welcome's `area` (absent means unlimited; 400 fallback on personal without a welcome) and stops the feed with an error if the boxes exceed it; `RateWatch` warns once a minute when seconds reach the welcome's `rate` (50 fallback on personal).
 - Tests: 406 backend tests pass (new: wide preset geometry, area, coverage and feed overlap, area claim, welcome logging without the subject, thinning warning, subscribe after welcome and fallback, stop on an over-claim), ruff clean; frontend typecheck, build and node tests pass (`VITE_ALLOW_PLACEHOLDER_OPERATOR=1` in the fresh worktree).
 - Step c (owner decision 2026-12-22: two connections, go live): `OPENWATERS_STREAMS=2` splits `global_ports_wide` by `GLOBAL_PORTS_WIDE_WEIGHTS` (half side-run events per box, assigned by each vessel's first fix; half the last 24 h of Open Waters positions; per mille). The split gives 69 and 71 boxes, weight 522 each, side-run events 97,700 vs 81,504, 24 h positions 1,138,089 vs 1,385,279, and areas 186.2 and 213.2 sq deg (399.38 together). Stream 1 reads the welcome first and decides the plan. The conns claim caps the stream count (fallback 2 on personal). The area claim covers all streams together. A shared 50,000-key dedupe applies with more than one stream. `/api/health` gains `openwaters_streams`. Tests: per-stream split, area across streams, conns cap, dedupe, two streams end to end, one stream when the welcome allows one, health.
+
+## Stale clean-up (2026-12-23, branch `lharaujo/stale-cleanup`, not merged)
+
+- Owner instruction: remove every stale document, backup and piece of code. Removed 178 files (145 images, about 8.2 MB): the finished phase B rename runbook, the OpenSeaWatch logo proposals and the Nautigraph set (`build_brand.py` keeps only the helpers `build_sealanelog.py` uses), the UX and tablet branch reports with their screenshots, an unreferenced backfill screenshot.
+- Code: the `OPENSEAWATCH_PUBLIC_ORIGIN` fallback (no deprecation warning in the journal since 2026-12-16), unused constants and helpers in `gold.py`, `suppression.py`, `historical_backfill.py`, `privacy.py` and the frontend i18n module, and the `openseawatch` hosts in the CORS regex (old Pages project deleted, old hosts no longer resolve).
+- Text: README, `config.py`, `.env.example` and the Silver/Gold runbook no longer say the job is off in production.
+- Kept: `CONTRACT_CARBON_AGENTS.md` (frozen; it still names OpenSeaWatch and `r2://openseawatch-data`), phase and wave reports in `docs/progress/`, CHANGELOG, past entries in this file, the installed systemd units.
+- Verification: `make test` (with `VITE_ALLOW_PLACEHOLDER_OPERATOR=1`, as in CI) exited 0 before every commit: 422 backend tests, Ruff clean, typecheck and build, 66 frontend tests.

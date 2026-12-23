@@ -21,9 +21,6 @@ export function detectLang(): Lang {
   return preferred.some((tag) => tag?.toLowerCase().startsWith('de')) ? 'de' : 'en'
 }
 
-let current: Lang = 'en'
-export const currentLang = () => current
-
 /** Translate `text` (the English wording) for `lang`; `{name}` placeholders are filled from `params`. */
 export function translate(lang: Lang, text: string, params?: Record<string, string | number>): string {
   const template = lang === 'de' ? de[text] ?? text : text
@@ -34,7 +31,6 @@ const LangContext = createContext<{ lang: Lang; setLang: (lang: Lang) => void }>
 
 export function LangProvider({ children, lang: fixed }: { children: ReactNode; lang?: Lang }) {
   const [lang, setLangState] = useState<Lang>(() => fixed ?? detectLang())
-  current = lang
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   const setLang = useCallback((next: Lang) => {
     setLangState(next)

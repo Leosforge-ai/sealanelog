@@ -35,8 +35,6 @@ NON_VESSEL_MMSI_PREFIXES = ("99", "98", "111", "970", "972", "974")
 DEDUPE_TOLERANCE = timedelta(minutes=30)
 CELL_DEGREES = 0.05
 KEEP_RADIUS_FACTOR = 3  # positions kept within this many geofence radii of a port
-EXCLUDED_SHIP_TYPES = frozenset({35, 36, 37})
-EXCLUDED_CATEGORIES = frozenset({"Military", "Pleasure"})
 EXCLUDED_DMA_TYPES = frozenset({"Military", "Pleasure", "Sailing"})
 DMA_NAV = {
     "Under way using engine": 0,
@@ -68,11 +66,6 @@ CREATE TABLE IF NOT EXISTS carry (source VARCHAR, mmsi BIGINT, payload VARCHAR);
 CREATE TABLE IF NOT EXISTS staged_static (
     source VARCHAR, day DATE, mmsi BIGINT, field VARCHAR, value VARCHAR, n BIGINT);
 """
-
-# Static fields counted per MMSI and value; the harvest keeps the most frequent value.
-STATIC_FIELDS = ("name", "callsign", "imo", "ship_type", "ais_ship_type", "width", "length",
-                 "draught")
-
 
 def _text(column: str) -> str:
     return f"nullif(trim({column}), '')"
