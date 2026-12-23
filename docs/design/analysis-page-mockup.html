@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analysis (mockup) · SeaLaneLog</title>
+<style>
+  :root { --bg:#020617; --panel:#0b1324; --line:rgb(255 255 255 / .14); --ink:#e2e8f0; --muted:#a8b5c8; --accent:#67e8f9;
+          --c1:#3987e5; --c2:#d95926; --c3:#199e70; --c4:#c98500; --c5:#d55181; --c6:#008300; --c7:#9085e9; --grid:rgb(255 255 255 / .08); }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 Inter, system-ui, sans-serif }
+  a { color:var(--accent) }
+  .bar { border-bottom:1px solid var(--line); position:sticky; top:0; background:rgb(2 6 23 / .95); z-index:2 }
+  .wrap { max-width:72rem; margin:0 auto; padding:0 1rem }
+  .bar .wrap { display:flex; justify-content:space-between; align-items:center; height:52px }
+  .brand { font-weight:700 } .nav a { margin-left:.6rem; padding:.35rem .8rem; border-radius:999px; text-decoration:none; color:var(--ink) }
+  .nav a.on { background:rgb(255 255 255 / .1) }
+  .proto { background:#3a2a00; color:#ffe08a; border:1px dashed #c98500; padding:.5rem .8rem; border-radius:8px; margin:1rem 0; font-size:13px }
+  h1 { font-size:1.6rem; margin:.6rem 0 .2rem } h2 { font-size:1.15rem; margin:0 0 .2rem } h3 { font-size:.95rem; margin:0 0 .4rem; font-weight:600 }
+  .sub { color:var(--muted); margin:0 0 1rem }
+  .filters { display:flex; flex-wrap:wrap; gap:.5rem; margin:.8rem 0 1rem }
+  .filters label { color:var(--muted); font-size:12px; display:flex; flex-direction:column; gap:2px }
+  select, .tog { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:.35rem .5rem; font:inherit }
+  .banner { border:1px solid #9085e9; background:rgb(144 133 233 / .1); border-radius:10px; padding:.6rem .8rem; margin-bottom:1rem; font-size:13px }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr)); gap:.6rem; margin-bottom:1.4rem }
+  .kpi { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.7rem .8rem }
+  .kpi b { display:block; font-size:1.45rem; font-variant-numeric:tabular-nums } .kpi span { color:var(--muted); font-size:12px }
+  .badge { display:inline-block; font-size:11px; border:1px solid var(--muted); color:var(--muted); border-radius:999px; padding:0 .45rem; margin-left:.3rem; vertical-align:middle }
+  .badge.model { border-color:#c98500; color:#ffd27a } .badge.inf { border-color:#9085e9; color:#c9c2ff }
+  section { border-top:1px solid var(--line); padding:1.3rem 0 }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(21rem,1fr)); gap:.9rem }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:.8rem .9rem }
+  .card .meta { color:var(--muted); font-size:11.5px; margin-top:.5rem; border-top:1px dashed var(--line); padding-top:.4rem }
+  .legend { display:flex; flex-wrap:wrap; gap:.7rem; font-size:12px; color:var(--muted); margin:.2rem 0 .4rem }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px }
+  svg text { fill:var(--muted); font-size:11px } svg .val { fill:var(--ink) }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums }
+  th, td { text-align:left; padding:.3rem .4rem; border-bottom:1px solid var(--line) } th { color:var(--muted); font-weight:500 } td.n, th.n { text-align:right }
+  details { margin-top:.6rem; color:var(--muted); font-size:12.5px } summary { cursor:pointer; color:var(--ink) }
+  .map { height:260px; border-radius:10px; background:radial-gradient(ellipse at 30% 40%, #0e2a47, #06101f); position:relative; overflow:hidden }
+  .muted { color:var(--muted) } footer { border-top:1px solid var(--line); color:var(--muted); font-size:12px; padding:1rem 0 2rem }
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap"><span class="brand">⚓ SeaLaneLog</span>
+  <nav class="nav"><a class="on" href="#">Analysis</a><a href="#">Docs</a><a href="#">← Map</a></nav></div></header>
+
+<main class="wrap">
+  <div class="proto"><b>Low-fidelity mockup, not the product.</b> Port-call counts, time in port, the top lane leg counts, ships by class and port calls come from a read-only copy of production taken on 23 Dec 2026. Everything else (ship counts per lane, flags, emissions, ranges, speeds, berth and waiting hours, leg coverage by region, maps) is made up for the layout. The page structure, labels and disclosures are the proposal.</div>
+
+  <h1>Shipping analysis</h1>
+  <p class="sub">Lanes, ports, the fleet we see and estimated tank-to-wheel CO₂, from AIS and port records since 1 December 2026. <a href="#methods">How this is computed</a> · <a href="#coverage">Where data is thin</a></p>
+
+  <div class="filters">
+    <label>Period<select><option>Last 30 days</option><option>Last 7 days</option><option>December 2026</option><option>All since 1 Dec</option></select></label>
+    <label>Region<select><option>All regions</option><option>Nordic feeds (Finland, Norway)</option><option>Open Waters port approaches</option></select></label>
+    <label>Vessel class<select><option>All classes</option><option>Container</option><option>Bulk carrier</option><option>Tankers</option><option>Ro-ro</option><option>General cargo</option><option>Passenger</option></select></label>
+    <label>Sources<select><option>All sources (labelled)</option><option>Cleared for commercial use only</option></select></label>
+  </div>
+
+  <div class="banner"><b>Includes data not cleared for commercial use.</b> 70 % of the legs in this period use Open Waters positions received under its personal-use terms. You may look at these figures; you may not reuse them commercially. Choose "Cleared for commercial use only" to see figures from Digitraffic, BarentsWatch, the Danish Maritime Authority and the Hong Kong Marine Department alone.</div>
+
+  <div class="kpis">
+    <div class="kpi"><b>23,518</b><span>legs between two different ports</span></div>
+    <div class="kpi"><b>83,730</b><span>port calls</span></div>
+    <div class="kpi"><b>27,000</b><span>ships seen at a port</span></div>
+    <div class="kpi"><b>468 kt</b><span>CO₂ at sea <span class="badge model">estimated ±30 %</span></span></div>
+    <div class="kpi"><b>95 kt</b><span>CO₂ at berth and anchor <span class="badge model">estimated 48–152 kt</span></span></div>
+  </div>
+
+  <!-- LANES -->
+  <section id="lanes">
+    <h2>Lanes</h2><p class="sub">Legs from one port call to the next. Moves inside one port and round trips are left out, and terminals count as their main port.</p>
+    <div class="grid">
+      <div class="card"><h3>Busiest port pairs (legs, both directions)</h3><div id="lanes-bar"></div>
+        <div class="meta">Source: legs from AIS (Digitraffic, BarentsWatch, Open Waters). Pairs with fewer than 5 different ships are hidden (3 this period). Refreshed every 6 h.</div></div>
+      <div class="card"><h3>Lane map</h3>
+        <div class="map" id="lanemap"></div>
+        <div class="legend"><span>Arc width = legs</span><span>Colour = median CO₂ per leg (light → dark)</span></div>
+        <div class="meta">Basemap © OpenStreetMap contributors, tiles by OpenFreeMap. Arcs are straight lines between ports, not the route sailed.</div></div>
+      <div class="card"><h3>Transit time per lane (median, 10th–90th percentile)</h3><div id="transit"></div>
+        <div class="meta">Departure from the first port area to arrival in the next. Includes waiting at anchor outside the port.</div></div>
+      <div class="card"><h3>Lane details</h3>
+        <table><thead><tr><th>Lane</th><th class="n">Legs</th><th class="n">Ships</th><th class="n">nm</th><th class="n">h</th><th class="n">t CO₂/leg <span class="badge model">est.</span></th><th class="n">Coverage</th></tr></thead>
+        <tbody>
+          <tr><td>Tanger Med ↔ Algeciras</td><td class="n">360</td><td class="n">14</td><td class="n">12</td><td class="n">1.4</td><td class="n">3.7 (2.6–4.8)</td><td class="n">0.98</td></tr>
+          <tr><td>Helsinki ↔ Tallinn</td><td class="n">226</td><td class="n">9</td><td class="n">39</td><td class="n">2.0</td><td class="n">21 (15–27)</td><td class="n">1.00</td></tr>
+          <tr><td>Kowloon ↔ Wan Chai</td><td class="n">221</td><td class="n">31</td><td class="n">25</td><td class="n">4.1</td><td class="n">3.2 (1.9–4.5)</td><td class="n">0.71</td></tr>
+          <tr><td>Keppel ↔ Sekupang</td><td class="n">203</td><td class="n">12</td><td class="n">11</td><td class="n">0.9</td><td class="n">2.9 (1.7–4.1)</td><td class="n">0.93</td></tr>
+          <tr><td>Moss ↔ Horten</td><td class="n">103</td><td class="n">5</td><td class="n">4</td><td class="n">0.5</td><td class="n">0.4 (0–0.6) ⚡</td><td class="n">1.00</td></tr>
+        </tbody></table>
+        <div class="meta">⚡ ferries on this lane may run on batteries or shore power; the estimate assumes oil fuel and may be far too high. Coverage = share of hours with at least one position.</div></div>
+    </div>
+  </section>
+
+  <!-- PORTS -->
+  <section id="ports">
+    <h2>Ports</h2><p class="sub">A port call is the time a ship spends slow inside a port's area (15 minutes or more). Terminals count as their main port; <span class="badge inf">inferred</span> marks port areas and parent ports derived from where ships berth.</p>
+    <div class="grid">
+      <div class="card"><h3>Port calls by main port</h3><div id="ports-bar"></div>
+        <div class="meta">Source: AIS port-call detection; Hong Kong also from the Marine Department's arrival lists (via DATA.GOV.HK). Port names: NGA World Port Index, UNECE UN/LOCODE.</div></div>
+      <div class="card"><h3>Time in port: median and 90th percentile (hours)</h3><div id="dwell"></div>
+        <div class="meta">Closed calls only. Time in port includes moves between berths inside the port.</div></div>
+      <div class="card"><h3>At berth vs. waiting at anchor before arrival (median hours per call)</h3>
+        <div class="legend"><span><i style="background:var(--c1)"></i>At berth</span><span><i style="background:var(--c2)"></i>At anchor before the call</span></div>
+        <div id="berthwait"></div>
+        <div class="meta">From stationary stays since 14 Dec. Waiting counts anchor stays of the same ship that end at most 6 h before arrival and lie within 30 km <span class="badge inf">inferred</span>.</div></div>
+      <div class="card"><h3>Ship mix, Rotterdam (share of calls)</h3>
+        <div class="legend" id="mix-legend"></div><div id="mix"></div>
+        <div class="meta">Vessel class inferred from AIS ship type and size <span class="badge inf">inferred</span>. Classes with fewer than 5 ships are folded into "other".</div></div>
+    </div>
+  </section>
+
+  <!-- FLEET -->
+  <section id="fleet">
+    <h2>Fleet</h2><p class="sub">Ships with at least one port call or leg in the period. Leisure craft, military vessels and Class B transponders are never collected.</p>
+    <div class="grid">
+      <div class="card"><h3>Ships by class</h3><div id="classes"></div><div class="meta">AIS static data; class inferred.</div></div>
+      <div class="card"><h3>Flag (top 10)</h3><div id="flags"></div><div class="meta">Flag derived from the MMSI country code (ITU MID table), not from a ship registry <span class="badge inf">inferred</span>.</div></div>
+      <div class="card"><h3>Speed profile under way (share of hours by speed)</h3>
+        <div class="legend"><span><i style="background:var(--c1)"></i>Container</span><span><i style="background:var(--c2)"></i>Bulk carrier</span><span><i style="background:var(--c3)"></i>Tankers</span></div>
+        <div id="speed"></div><div class="meta">Nordic feeds only (full tracks). Open Waters boxes cover port approaches, where ships are slow, and would skew the profile.</div></div>
+    </div>
+  </section>
+
+  <!-- EMISSIONS -->
+  <section id="emissions">
+    <h2>Estimated emissions (tank-to-wheel CO₂)</h2>
+    <p class="sub">CO₂ from fuel burnt on board, <b>modelled</b> from AIS activity, ship class and size. Calibrated on the ship's 2025 EU MRV report where one exists. Bars show the central estimate; whiskers show the low–high range.</p>
+    <div class="grid">
+      <div class="card"><h3>At sea, at anchor, at berth (kt CO₂)</h3>
+        <div id="phase"></div><div class="meta">At berth = auxiliary engines and boilers while moored: the ship's hotel load and its own cargo pumps, cranes and reefer power. Shore cranes, trucks and terminal equipment are not ship emissions and are not included. AIS cannot show whether a ship is loading, unloading or just waiting.</div></div>
+      <div class="card"><h3>By vessel class (kt CO₂, all phases)</h3>
+        <div class="legend"><span><i style="background:var(--c1)"></i>At sea</span><span><i style="background:var(--c2)"></i>At berth and anchor</span></div>
+        <div id="em-class"></div><div class="meta">Share calibrated on EU MRV: container 64 %, bulk 41 %, general cargo 18 %.</div></div>
+      <div class="card"><h3>At berth by port (t CO₂, top 8)</h3><div id="em-port"></div>
+        <div class="meta">IMO Fourth GHG Study auxiliary and boiler loads at berth by type and size, multiplied by observed time at berth. ⚡ ports with shore power for some berths: the estimate may be too high.</div></div>
+      <div class="card"><h3>CO₂ per tonne-nautical mile, as reported to the EU (2025)</h3><div id="tw"></div>
+        <div class="meta">Annual values each ship reported to EMSA THETIS-MRV, for ships seen this period. Not computed by us and not per leg: we have no cargo data.</div></div>
+    </div>
+  </section>
+
+  <!-- COVERAGE -->
+  <section id="coverage">
+    <h2>Coverage: where data is thin</h2>
+    <div class="grid">
+      <div class="card"><h3>What we hold, from when</h3>
+        <table><tbody>
+          <tr><td>1 Dec 2026</td><td>Port calls in Norway and Denmark (from historic AIS, positions not kept)</td></tr>
+          <tr><td>3 Dec</td><td>Hong Kong calls from Marine Department lists</td></tr>
+          <tr><td>12–13 Dec</td><td>Live AIS: Finland and the Baltic, Norway, Open Waters port approaches worldwide</td></tr>
+          <tr><td>14 Dec</td><td>Cleaned tracks; berth and anchor stays</td></tr>
+          <tr><td>Always</td><td>Raw positions kept 30 days, cleaned tracks 90 days, port calls and legs without a fixed end</td></tr>
+        </tbody></table></div>
+      <div class="card"><h3>Ships seen per day by area</h3><div class="map" id="covmap"></div>
+        <div class="meta">Full tracks only in Finnish and Norwegian waters. Elsewhere we see boxes around port approaches; legs between them have gaps, and their distance is a straight line across the gap.</div></div>
+      <div class="card"><h3>Leg coverage (median share of hours with a position)</h3><div id="cov"></div></div>
+    </div>
+  </section>
+
+  <!-- METHODS -->
+  <section id="methods">
+    <h2>Methods and sources</h2>
+    <details open><summary>CO₂ at sea</summary>Per pair of positions: engine power from the ship class's design power, the speed ratio cubed and the ship's length; plus auxiliary and boiler loads (IMO Fourth GHG Study). Fuel × CO₂ factor. If the ship filed a 2025 EU MRV report, its reported CO₂ per nautical mile scaled by the speed ratio squared. Range about ±20 % (MRV) and ±40 % (physics). Not included: methane, nitrous oxide, black carbon, fuel production. Assumes oil fuel for every ship.</details>
+    <details><summary>CO₂ at berth and at anchor</summary>Auxiliary engine and boiler power at berth and at anchor by ship type and size (IMO Fourth GHG Study 2020), cross-checked against EMEP/EEA and US EPA port inventory guidance, multiplied by observed time. Marine gas oil assumed in EU/EEA, UK and Norwegian ports. Range: low ≈ half, high ≈ 1.6× the central value; tankers lower when not discharging. Shore power and batteries cannot be seen.</details>
+    <details><summary>Inferred values</summary>Vessel class, flag (from the MMSI), port areas and terminal zones from berth stays, parent ports of terminals, moves inside a port (shifts), waiting at anchor.</details>
+    <details><summary>Sources</summary>Fintraffic / digitraffic.fi (CC BY 4.0) · BarentsWatch, data owner the Norwegian Coastal Administration (NLOD) · Kystverket / BarentsWatch Historic AIS (NLOD 2.0) · Danish Maritime Authority (Danish public data conditions) · Marine Department, HKSAR Government, via DATA.GOV.HK (the HKSAR Government owns the data) · Open Waters (personal-use terms) · NGA World Port Index (Pub. 150) · UNECE UN/LOCODE · EMSA THETIS-MRV · © OpenStreetMap contributors, OpenFreeMap.</details>
+  </section>
+</main>
+<footer><div class="wrap">Method version a1 · data through 23 Dec 2026 18:00 UTC · Impressum · Datenschutz · Docs</div></footer>
+
+<script>
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const fmt=n=>n>=1000?Math.round(n).toLocaleString('en'):String(Math.round(n*10)/10);
+// Horizontal bars with optional stacked parts and a low-high whisker; native <title> as the hover layer.
+function hbar(id,rows,{parts=null,colors=['var(--c1)'],unit='',w=340,label=110}={}){
+  const h=rows.length*22+14, svg=el('svg',{viewBox:`0 0 ${w} ${h}`,width:'100%',role:'img'});
+  const max=Math.max(...rows.map(r=>r.hi??(Array.isArray(r.v)?r.v.reduce((a,b)=>a+b,0):r.v)));
+  const sx=v=>v/max*(w-label-56);
+  rows.forEach((r,i)=>{const y=i*22+4, vs=Array.isArray(r.v)?r.v:[r.v];
+    el('text',{x:label-6,y:y+12,'text-anchor':'end'},svg).textContent=r.k;
+    let x=label; vs.forEach((v,j)=>{const g=el('rect',{x,y:y+2,width:Math.max(1,sx(v)-2),height:13,rx:3,fill:colors[j%colors.length]},svg);
+      el('title',{},g).textContent=`${r.k}${parts?' · '+parts[j]:''}: ${fmt(v)}${unit}`; x+=sx(v);});
+    if(r.lo!=null){el('line',{x1:label+sx(r.lo),x2:label+sx(r.hi),y1:y+8.5,y2:y+8.5,stroke:'var(--ink)','stroke-width':1.5},svg);
+      [r.lo,r.hi].forEach(b=>el('line',{x1:label+sx(b),x2:label+sx(b),y1:y+4,y2:y+13,stroke:'var(--ink)','stroke-width':1.5},svg));}
+    const tot=vs.reduce((a,b)=>a+b,0); const t=el('text',{x:label+sx(r.hi??tot)+5,y:y+12,class:'val'},svg); t.textContent=r.t??fmt(tot)+unit;});
+  document.getElementById(id).appendChild(svg);
+}
+function range(id,rows,{w=340,label=130,unit=' h'}={}){ // median dot + p10–p90 or p50–p90 bar
+  const h=rows.length*22+24, svg=el('svg',{viewBox:`0 0 ${w} ${h}`,width:'100%'}); const max=Math.max(...rows.map(r=>r.hi));
+  const sx=v=>label+v/max*(w-label-40);
+  [0,max/2,max].forEach(v=>{el('line',{x1:sx(v),x2:sx(v),y1:0,y2:h-16,stroke:'var(--grid)'},svg);el('text',{x:sx(v),y:h-3,'text-anchor':'middle'},svg).textContent=Math.round(v)+unit});
+  rows.forEach((r,i)=>{const y=i*22+10; el('text',{x:label-6,y:y+4,'text-anchor':'end'},svg).textContent=r.k;
+    el('line',{x1:sx(r.lo),x2:sx(r.hi),y1:y,y2:y,stroke:'var(--c1)','stroke-width':4,'stroke-linecap':'round',opacity:.55},svg);
+    const c=el('circle',{cx:sx(r.m),cy:y,r:5,fill:'var(--c1)',stroke:'var(--panel)','stroke-width':2},svg);
+    el('title',{},c).textContent=`${r.k}: median ${r.m}${unit}, range ${r.lo}–${r.hi}${unit}`;});
+  document.getElementById(id).appendChild(svg);
+}
+function hist(id,series,colors,bins){ // grouped line histogram
+  const w=340,h=150,svg=el('svg',{viewBox:`0 0 ${w} ${h}`,width:'100%'}),max=Math.max(...series.flat());
+  const sx=i=>30+i/(bins.length-1)*(w-40), sy=v=>h-20-v/max*(h-30);
+  [0,max].forEach(v=>el('line',{x1:30,x2:w-10,y1:sy(v),y2:sy(v),stroke:'var(--grid)'},svg));
+  bins.forEach((b,i)=>{if(i%4===0)el('text',{x:sx(i),y:h-5,'text-anchor':'middle'},svg).textContent=b+' kn'});
+  series.forEach((s,j)=>{el('path',{d:s.map((v,i)=>(i?'L':'M')+sx(i)+' '+sy(v)).join(''),fill:'none',stroke:colors[j],'stroke-width':2},svg);
+    s.forEach((v,i)=>{const c=el('circle',{cx:sx(i),cy:sy(v),r:6,fill:'transparent'},svg);el('title',{},c).textContent=`${bins[i]} kn: ${v} % of hours`;});});
+  document.getElementById(id).appendChild(svg);
+}
+// Leg counts: production copy, both directions summed. CO2 and other shapes are illustrative.
+hbar('lanes-bar',[{k:'Tanger Med–Algeciras',v:360},{k:'Helsinki–Tallinn',v:226},{k:'Kowloon–Wan Chai',v:221},{k:'Keppel–Sekupang',v:203},{k:'Moss–Horten',v:103}],{label:130});
+range('transit',[{k:'Tanger Med–Algeciras',m:1.4,lo:0.9,hi:3.1},{k:'Helsinki–Tallinn',m:2.0,lo:1.8,hi:2.6},{k:'Kowloon–Wan Chai',m:4.1,lo:1.1,hi:11},{k:'Keppel–Sekupang',m:0.9,lo:0.7,hi:1.6}]);
+// Port calls and dwell: production copy (calls 1–23 Dec, main port incl. terminals).
+hbar('ports-bar',[{k:'Rotterdam',v:4073},{k:'Antwerpen',v:2345},{k:'Hong Kong',v:2178},{k:'Singapore',v:1554},{k:'Terneuzen',v:803},{k:'Dordrecht',v:745},{k:'Pulau Bukom',v:734},{k:'Horten',v:597}]);
+range('dwell',[{k:'Rotterdam',m:12.1,lo:12.1,hi:46.6},{k:'Antwerpen',m:8.8,lo:8.8,hi:42.3},{k:'Hong Kong',m:3.6,lo:3.6,hi:19.3},{k:'Singapore',m:2.3,lo:2.3,hi:18.7},{k:'Houston',m:11.7,lo:11.7,hi:41.0},{k:'Piraeus',m:13.1,lo:13.1,hi:42.4}]);
+hbar('berthwait',[{k:'Rotterdam',v:[10.2,3.1]},{k:'Antwerpen',v:[7.9,2.4]},{k:'Singapore',v:[2.0,9.5]},{k:'Houston',v:[9.8,14.2]},{k:'Piraeus',v:[11.0,4.0]}],{parts:['at berth','at anchor before'],colors:['var(--c1)','var(--c2)'],unit:' h',t:''});
+const mixC=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)','var(--c7)'], mixK=['Container','Bulk','Tanker','General cargo','Passenger','Ro-ro','Other'];
+document.getElementById('mix-legend').innerHTML=mixK.map((k,i)=>`<span><i style="background:${mixC[i]}"></i>${k}</span>`).join('');
+hbar('mix',[{k:'Rotterdam',v:[18,9,34,22,3,8,6],t:'100 %'}],{parts:mixK,colors:mixC,unit:' %',label:70});
+hbar('classes',[{k:'General cargo',v:10176},{k:'Oil tanker',v:6597},{k:'Bulk carrier',v:4322},{k:'Passenger',v:3182},{k:'Container',v:3054},{k:'Chemical tanker',v:928},{k:'Ro-ro',v:543},{k:'LNG carrier',v:165}]);
+hbar('flags',[{k:'Panama',v:3610},{k:'Liberia',v:3420},{k:'Marshall Is.',v:2980},{k:'Norway',v:2410},{k:'Malta',v:1720},{k:'Singapore',v:1650},{k:'Netherlands',v:1390},{k:'Hong Kong',v:1310},{k:'Bahamas',v:860},{k:'Cyprus',v:790}]);
+hist('speed',[[2,3,3,4,5,6,8,10,12,13,12,9,6,4,2,1,0],[3,3,4,6,9,13,16,17,14,8,4,2,1,0,0,0,0],[3,4,4,6,8,12,15,16,13,9,5,3,1,1,0,0,0]],['var(--c1)','var(--c2)','var(--c3)'],[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]);
+hbar('phase',[{k:'At sea',v:468,lo:330,hi:610},{k:'At anchor',v:28,lo:14,hi:45},{k:'At berth',v:67,lo:34,hi:107}],{unit:' kt',label:70});
+hbar('em-class',[{k:'Container',v:[121,22]},{k:'Oil tanker',v:[74,29]},{k:'Bulk carrier',v:[66,9]},{k:'Passenger',v:[58,14]},{k:'General cargo',v:[52,8]},{k:'Ro-ro',v:[41,6]},{k:'Chemical tanker',v:[30,7]}],{parts:['at sea','at berth and anchor'],colors:['var(--c1)','var(--c2)'],unit:' kt'});
+hbar('em-port',[{k:'Rotterdam',v:9800,lo:4900,hi:15600},{k:'Singapore',v:7100,lo:3600,hi:11400},{k:'Antwerpen',v:5200,lo:2600,hi:8300},{k:'Houston',v:4300,lo:2100,hi:6900},{k:'Hong Kong',v:2900,lo:1500,hi:4600},{k:'Oslo ⚡',v:900,lo:0,hi:1400}],{unit:' t'});
+range('tw',[{k:'Container',m:9.8,lo:6.1,hi:17},{k:'Bulk carrier',m:3.1,lo:2.0,hi:5.6},{k:'Oil tanker',m:4.4,lo:2.5,hi:9.9},{k:'Chemical tanker',m:9.0,lo:5.5,hi:17},{k:'Ro-ro',m:31,lo:14,hi:68}],{unit:' g',w:340,label:110});
+hbar('cov',[{k:'Finland, Baltic',v:100,t:'1.00'},{k:'Norway',v:100,t:'1.00'},{k:'Open Waters',v:51,t:'0.51'}],{unit:'',label:100});
+// Map placeholders: dots and arcs sketched by hand.
+for(const [id,arcs] of [['lanemap',true],['covmap',false]]){const s=el('svg',{viewBox:'0 0 400 260',width:'100%',height:'100%'},document.getElementById(id));
+  const pts=[[175,70],[190,58],[160,95],[150,118],[120,165],[300,150],[320,165],[350,120],[60,110],[180,90],[205,45]];
+  if(arcs)[[0,1,6],[2,3,3],[4,4,5],[5,6,4],[1,10,2],[9,0,2]].forEach(([a,b,wd])=>{const [x1,y1]=pts[a],[x2,y2]=pts[b];
+    el('path',{d:`M${x1} ${y1} Q${(x1+x2)/2} ${Math.min(y1,y2)-25} ${x2} ${y2}`,fill:'none',stroke:'var(--c1)','stroke-width':wd,opacity:.8,'stroke-linecap':'round'},s);});
+  else [[150,40,70,60,.9],[110,70,70,40,.5],[290,130,50,40,.35],[40,90,40,35,.25],[330,170,40,30,.2]].forEach(([x,y,w,h,o])=>el('rect',{x,y,width:w,height:h,rx:6,fill:'var(--c1)',opacity:o},s));
+  pts.forEach(([x,y])=>el('circle',{cx:x,cy:y,r:3,fill:'var(--ink)'},s));
+  el('text',{x:8,y:252},s).textContent=arcs?'Sketch: MapLibre basemap + Deck.gl ArcLayer':'Sketch: 1° grid, darker = more ships per day';}
+</script>
+</body>
+</html>
