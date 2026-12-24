@@ -1191,7 +1191,9 @@ def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
         if prior and prior[4] and prior[:3] == (revision, cutoff, METHOD_VERSION):
             return revision, json.loads(prior[3])
         db.execute("UPDATE analysis_publication SET valid = FALSE WHERE singleton")
-        if not prior or prior[0] != revision:
+        # A routine purge marks the publication stale (rebuild, keep history); a change of the
+        # suppression register withdraws history that cannot be rebuilt.
+        if not prior or prior[0] not in (revision, f"{revision}:stale"):
             # Anonymous totals cannot be adjusted by ship. Invalidate past days
             # and their windows, including months outside Silver retention.
             for table in ("agg_an_heat_day", "agg_an_speed_day", "agg_an_coverage_day"):
