@@ -19,7 +19,7 @@ writer. Each run:
    Calls without stays (before cleaned tracks started, Hong Kong lists) count their whole time
    at berth loads with a wider band.
 4. **Aggregates** per fixed window (last 7 and 30 days, every calendar month, everything) and
-   per variant (all sources, or cleared sources only), rebuilt every run. A cell with fewer
+   per variant (all sources, or cleared sources only), ending at UTC midnight. A cell with fewer
    than ``MIN_SHIPS`` distinct ships is folded into "other" or left out, and counted. A class
    row is withheld too when its total minus the published class rows would leave one to four
    ships (``_protect_remainders``).
@@ -28,9 +28,9 @@ writer. Each run:
    still covers the window (90 days), and kept after. A 1° cell is withheld when its hidden
    0.2° cells together hold one to four ships.
 
-No aggregate holds an MMSI, IMO or name. Every table here is rebuilt from the source tables on
-the next run (heat-map windows older than the cleaned track excepted), so a removal request
-reaches them within one run.
+No aggregate holds an MMSI, IMO or name. Reuse the same publication between UTC midnights
+unless a removal changes the inputs. On removal, rebuild from retained sources and withdraw
+frozen cells whose source tracks have expired.
 """
 
 import json
@@ -155,6 +155,12 @@ CREATE TABLE IF NOT EXISTS agg_an_coverage_day (
     ships       INTEGER NOT NULL,
     PRIMARY KEY (day, source, lat_i, lon_i)
 );
+CREATE TABLE IF NOT EXISTS analysis_publication (
+    singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+    built_at TIMESTAMP NOT NULL,
+    revision VARCHAR NOT NULL,
+    valid BOOLEAN NOT NULL
+);
 CREATE TABLE IF NOT EXISTS analysis_runs (
     built_at     TIMESTAMP PRIMARY KEY,
     data_through TIMESTAMP,
@@ -181,14 +187,15 @@ def _call_windows(db: duckdb.DuckDBPyConnection, now: datetime) -> None:
         f"""CREATE OR REPLACE TEMP TABLE an_call_windows AS
             SELECT c.call_id, c.mmsi, c.port_id,
                    coalesce(pp.parent_port_id, c.port_id) AS main_port_id,
-                   c.arrival_ts, c.departure_ts, c.detection_source,
-                   CASE WHEN c.departure_ts IS NOT NULL THEN c.departure_ts
+                   c.arrival_ts, CASE WHEN c.departure_ts <= $now THEN c.departure_ts END
+                       AS departure_ts, c.detection_source,
+                   CASE WHEN c.departure_ts IS NOT NULL THEN least(c.departure_ts, $now)
                         ELSE greatest(c.arrival_ts, least($now, coalesce(ls.ts, c.arrival_ts)))
                    END AS end_ts
             FROM port_calls c
             LEFT JOIN port_call_parents pp USING (call_id)
             LEFT JOIN vessel_latest_state ls ON ls.mmsi = c.mmsi
-            WHERE c.arrival_ts <= $now
+            WHERE c.arrival_ts < $now
               AND NOT {suppression.interval_suppressed("c.mmsi", "c.arrival_ts", "c.departure_ts")}
         """,
         {"now": now},
@@ -385,17 +392,25 @@ def compute_call_emissions(db: duckdb.DuckDBPyConnection, now: datetime | None =
 # --- 4. aggregates --------------------------------------------------------------------------------
 
 
+def _midnight(now: datetime) -> datetime:
+    if now.tzinfo is not None:
+        now = now.astimezone(UTC).replace(tzinfo=None)
+    return datetime.combine(now.date(), datetime.min.time())
+
+
 def windows(
     db: duckdb.DuckDBPyConnection, now: datetime
 ) -> list[tuple[str, str, datetime, datetime]]:
     """(window_id, kind, start, end): last 7 and 30 days, each calendar month, all."""
-    first = db.execute("SELECT min(arrival_ts) FROM port_calls").fetchone()[0]
+    now = _midnight(now)
+    first = db.execute("SELECT min(arrival_ts) FROM port_calls WHERE arrival_ts < ?", [now])
+    first = first.fetchone()[0]
     first = min(first, now) if first else now
     out = [("7d", "rolling", now - timedelta(days=7), now),
            ("30d", "rolling", now - timedelta(days=30), now),
            ("all", "all", datetime(first.year, first.month, 1), now)]  # fmt: skip
     month = date(first.year, first.month, 1)
-    while month <= now.date():
+    while month < now.date():
         following = date(month.year + month.month // 12, month.month % 12 + 1, 1)
         out.append((month.strftime("%Y-%m"), "month",
                     datetime(month.year, month.month, 1),
@@ -847,7 +862,7 @@ def _protect_remainders(
 
 def build_aggregates(db: duckdb.DuckDBPyConnection, now: datetime | None = None) -> dict:
     """Rebuild every window aggregate; returns rows kept and cells hidden per table."""
-    now = now or _now()
+    now = _midnight(now or _now())
     _base_tables(db, now)
     _windows_table(db, now)
     result = {}
@@ -944,7 +959,7 @@ def _segments_sql(day_start: str, day_end: str) -> str:
                    source,
                    least(coalesce(epoch(lead(ts) OVER (
                        PARTITION BY mmsi ORDER BY ts, record_kind DESC) - ts), 0),
-                         {HEAT_GAP_S}) AS dt
+                         {HEAT_GAP_S}, epoch({day_end} - ts)) AS dt
             FROM silver_ais_positions
             WHERE ts >= {day_start} - INTERVAL {HEAT_GAP_S} SECOND
               AND ts < {day_end} + INTERVAL {HEAT_GAP_S} SECOND
@@ -1046,7 +1061,7 @@ def build_heat_days(db: duckdb.DuckDBPyConnection, now: datetime | None = None) 
 def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = None) -> dict:
     """Window cells with distinct ships per cell, recomputed while the cleaned track covers the
     window; cells with fewer than MIN_SHIPS ships are left out."""
-    now = now or _now()
+    now = _midnight(now or _now())
     if not table_exists(db, "silver_ais_positions"):
         return {}
     first, last = db.execute("SELECT min(ts), max(ts) FROM silver_ais_positions").fetchone()
@@ -1064,7 +1079,7 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
         ).fetchone():
             continue  # freeze only after the final day of the month was incorporated
         day_end = min(end.date(), last.date())
-        if day_end <= days_start and kind == "month":
+        if day_end <= days_start:
             continue
         span = {"d0": datetime.combine(days_start, datetime.min.time()),
                 "d1": datetime.combine(day_end, datetime.min.time())}
@@ -1160,30 +1175,59 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
 
 
 def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
-    """One analysis run, step by step through the single writer."""
-    now = now or _now()
+    """Publish at most once per UTC day, except for privacy corrections."""
+    built = now or _now()
+    if built.tzinfo is not None:
+        built = built.astimezone(UTC).replace(tzinfo=None)
+    cutoff = _midnight(built)
+
+    def prepare(db):
+        ensure_schema(db)
+        revision = suppression.revision(db)
+        prior = db.execute(
+            "SELECT p.revision, r.data_through, r.method_version, r.summary, p.valid "
+            "FROM analysis_publication p JOIN analysis_runs r USING (built_at)"
+        ).fetchone()
+        if prior and prior[4] and prior[:3] == (revision, cutoff, METHOD_VERSION):
+            return revision, json.loads(prior[3])
+        db.execute("UPDATE analysis_publication SET valid = FALSE WHERE singleton")
+        if not prior or prior[0] != revision:
+            # Anonymous totals cannot be adjusted by ship. Invalidate past days
+            # and their windows, including months outside Silver retention.
+            for table in ("agg_an_heat_day", "agg_an_speed_day", "agg_an_coverage_day"):
+                db.execute(f"DELETE FROM {table} WHERE day < ?", [cutoff.date()])
+            db.execute("DELETE FROM agg_an_heat WHERE window_id IN "
+                       "(SELECT window_id FROM agg_an_heat_windows WHERE start_ts < ?)", [cutoff])
+            db.execute("DELETE FROM agg_an_heat_windows WHERE start_ts < ?", [cutoff])
+        return revision, None
+
+    revision, previous = serialized(prepare)
+    if previous is not None:
+        return {**previous, "reused": True}
     timings, summary = {}, {}
     steps = (
-        ("schema", ensure_schema),
-        ("stays", lambda db: attribute_stays(db, now)),
-        ("call_sources", lambda db: decide_call_sources(db, now)),
-        ("call_emissions", lambda db: compute_call_emissions(db, now)),
-        ("aggregates", lambda db: build_aggregates(db, now)),
-        ("heat_days", lambda db: build_heat_days(db, now)),
-        ("heat_windows", lambda db: build_heat_windows(db, now)),
+        ("stays", attribute_stays),
+        ("call_sources", decide_call_sources),
+        ("call_emissions", compute_call_emissions),
+        ("aggregates", build_aggregates),
+        ("heat_days", build_heat_days),
+        ("heat_windows", build_heat_windows),
     )
     for name, step in steps:
         started = time.monotonic()
-        summary[name] = serialized(step)
+        summary[name] = serialized(lambda db, fn=step: fn(db, cutoff))
         timings[name] = round(time.monotonic() - started, 2)
 
     def record(db):
-        through = db.execute("SELECT max(arrival_ts) FROM port_calls").fetchone()[0]
+        if suppression.revision(db) != revision:
+            raise RuntimeError("Suppression changed during the analysis build")
         db.execute(
             "INSERT OR REPLACE INTO analysis_runs VALUES (?, ?, ?, ?)",
-            [now, through, METHOD_VERSION,
+            [built, cutoff, METHOD_VERSION,
              json.dumps({"timings_s": timings, **summary}, default=str)],
-        )  # fmt: skip
+        )
+        db.execute("INSERT OR REPLACE INTO analysis_publication VALUES (TRUE, ?, ?, TRUE)",
+                   [built, revision])
 
     serialized(record)
     return {"timings_s": timings, **summary}

@@ -20,6 +20,7 @@ Rules built on the windows:
 * a window with neither ``since`` nor ``until`` covers the whole vessel: its registry rows go too.
 """
 
+import hashlib
 from datetime import datetime
 
 import duckdb
@@ -69,6 +70,11 @@ def suppression_rows(db: duckdb.DuckDBPyConnection) -> list[tuple[int, datetime 
             if mmsi not in covered:
                 rows.add((mmsi, None, None))
     return sorted(rows, key=lambda row: (row[0], str(row[1]), str(row[2])))
+
+
+def revision(db: duckdb.DuckDBPyConnection) -> str:
+    """One change token for the resolved register and plain blocks, without storing IDs."""
+    return hashlib.sha256(repr(suppression_rows(db)).encode()).hexdigest()
 
 
 def windows_by_mmsi(db: duckdb.DuckDBPyConnection) -> dict[int, list[Window]]:

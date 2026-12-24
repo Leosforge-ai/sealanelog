@@ -79,7 +79,7 @@ Route `/analysis` (link in the page bar next to Docs). Filters sit in one row at
 
 Legend for "Today": ✅ computable now from stored data · 🟡 needs a new aggregate or side table from existing data · 🔴 needs new data or a new method.
 
-Refresh: all aggregates are rebuilt by one job after the Silver/Gold run (every 6 h, `SILVER_GOLD_INTERVAL_MIN=360`). Rolling windows are rebuilt on every run, so a removal request reaches them within 6 h. A calendar month is frozen 14 days after it ends, like `agg_weeks`.
+The Silver/Gold job checks analysis every 6 h (`SILVER_GOLD_INTERVAL_MIN=360`). Windows cover whole UTC days and exclude the current day. Checks reuse the same publication until the next UTC day unless a removal or block requires a rebuild. Heat-map months freeze after their last complete day. Weekly Gold aggregates have a 14-day grace period.
 
 ### 2.0 Header
 - KPI tiles: legs, port calls, distinct ships, ports with calls, TTW CO₂ at sea (t), at berth (t, modelled, with range). ✅/🟡
@@ -211,7 +211,7 @@ New side tables only. No existing column changes (schema freeze).
 | `agg_coverage_day` | day, source, 1° cell | distinct ships, positions (from Silver, before expiry) |
 
 - Small cells: as in `agg_port_activity`, a cell with fewer than **5 distinct ships** is folded into "other" or hidden, and the hidden count is published. A real ferry lane served by two ships would vanish under this rule (owner choice, see 6).
-- No vessel keys in the aggregates. Rolling windows are rebuilt every run, so removals reach them within 6 h. Closed months are frozen after 14 days, and a removal rebuilds the months it touches.
+- No vessel keys in the aggregates. Removals and blocks invalidate the published windows. Rebuild frozen months from retained data and withdraw anonymous totals where the track has expired. Recount weekly Gold totals in the database and in dated snapshots.
 - Cost estimate at 4 threads: all window aggregates come from about 130 k legs and calls plus 230 k stays, a few seconds per run. `agg_speed_day` and `agg_coverage_day` scan one day of Silver (about 3 M rows), a few seconds per day. Measure on a copy in phase 2 before merging, as for the earlier features.
 - Lake: the aggregate tables are written as Parquet next to the Gold snapshot (`analytics/…`), same R2 secret and local fallback.
 

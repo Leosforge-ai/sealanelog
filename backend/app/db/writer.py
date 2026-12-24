@@ -429,6 +429,11 @@ def purge_mmsis(
                 " OR NOT EXISTS (SELECT 1 FROM gold_stationary_stays s"
                 " WHERE s.mmsi = t.mmsi AND s.entered_at = t.entered_at)"
             ).fetchone()[0]
+        if table_exists(db, "analysis_publication"):
+            # A request can cover a frozen month even when no Silver rows remain.
+            db.execute("UPDATE analysis_publication SET valid = FALSE, revision = '' "
+                       "WHERE revision <> ? OR ?",
+                       [suppression.revision(db), any(deleted.values())])
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.commit()
     except Exception:

@@ -81,7 +81,7 @@ function SourceLine({ names, refresh, extra }: { names: string[]; refresh?: bool
   const t = useT()
   return (
     <>
-      {t('Source')}: {names.join(', ')}.{refresh !== false && <> {t('Rebuilt every 6 hours.')}</>}{extra && <> {extra}</>}
+      {t('Source')}: {names.join(', ')}.{refresh !== false && <> {t('Complete UTC days. Checked every 6 hours.')}</>}{extra && <> {extra}</>}
     </>
   )
 }
@@ -189,6 +189,7 @@ export default function Analysis() {
           extra={<><Badge kind="modelled" /><small>{formatRange(null, (num(s ?? {}, 'berth_t_low') ?? 0) + (num(s ?? {}, 'leg_berthed_t_low') ?? 0),
             (num(s ?? {}, 'berth_t_high') ?? 0) + (num(s ?? {}, 'leg_berthed_t_high') ?? 0), lang).replace(/^–\s*/, '')}</small></>} />
       </div>}
+      {s && <p className="notice">{text.emissionsCaveat}</p>}
       <p className="an-note">{text.kpiNote}</p>
 
       {/* LANES */}

@@ -34,3 +34,12 @@ test('units and missing values stay distinct in both languages', () => {
   assert.equal(formatTonnes(0), '0 t')
   assert.match(formatShare(0.25), /^25\s*%$/)
 })
+
+test('both languages warn about likely overestimation and compare berth shares', async () => {
+  const { copy } = await load('copy')
+  assert.match(copy.en.emissionsCaveat, /likely overestimated/)
+  assert.match(copy.de.emissionsCaveat, /wahrscheinlich überschätzt/)
+  for (const { emissionsCaveat } of Object.values(copy)) {
+    assert.match(emissionsCaveat, /17–58 ?%.*5–12 ?%/)
+  }
+})

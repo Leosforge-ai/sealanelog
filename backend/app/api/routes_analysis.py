@@ -94,8 +94,8 @@ def _sources(variant: str, extra: tuple[str, ...] = ()) -> list[dict]:
 def _run(db) -> dict | None:
     rows = read_rows(
         db, "SELECT built_at, data_through, method_version FROM analysis_runs"
-            " ORDER BY built_at DESC LIMIT 1"
-    ) if read_rows(db, "SELECT 1 FROM duckdb_tables() WHERE table_name = 'analysis_runs'") \
+            " JOIN analysis_publication USING (built_at) WHERE valid"
+    ) if read_rows(db, "SELECT 1 FROM duckdb_tables() WHERE table_name = 'analysis_publication'") \
         else []  # fmt: skip
     return rows[0] if rows else None
 
@@ -467,10 +467,10 @@ async def coverage(
                       bool_or(source IN ('digitraffic', 'barentswatch')) AS full_track_feed
                FROM agg_an_coverage_day WHERE day >= ?::DATE AND day < ?::DATE AND source IN ?
                GROUP BY ALL HAVING max(ships) >= ? ORDER BY ALL""", [*span, MIN_SHIPS])
-        first = read_rows(db, "SELECT min(arrival_ts) AS calls_from FROM port_calls")[0]
+        first = _window(db, "all")
         return {"window": {"id": window_row["window_id"], "start": window_row["start_ts"],
                            "end": window_row["end_ts"]},
-                "by_source": by_source, "cells_5deg": cells, "calls_from": first["calls_from"],
+                "by_source": by_source, "cells_5deg": cells, "calls_from": first["start_ts"],
                 "sources": _sources(variant), "variant": variant}  # fmt: skip
 
     return await _respond(request, response, build)

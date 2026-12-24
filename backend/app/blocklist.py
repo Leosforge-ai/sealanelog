@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 import duckdb
 
 from app.config import Settings
-from app.db.gold import ensure_gold_schema
+from app.db.gold import ensure_gold_schema, refresh_blocked_aggregates
 from app.db.lake_flusher import LakeFlusher
 from app.db.removal import (
     JUSTIFICATION_CATEGORIES,
@@ -122,6 +122,11 @@ def run_purge(writer: BatchWriter, settings: Settings, *, lake: bool = True) -> 
     """Delete stored rows of every blocklisted MMSI; rewrite lake partitions that hold them."""
     blocked = writer.blocklisted()
     result = {"blocklisted": len(blocked), "deleted": writer.purge_blocklist()}
+    if blocked:
+        try:
+            writer.serialized(lambda db: refresh_blocked_aggregates(db, settings.lake_base_uri))
+        except (duckdb.Error, OSError):
+            logger.exception("Weekly aggregate correction failed; Gold will retry")
     if lake and blocked:
         windows = writer.serialized(lambda db: removal_windows(db, blocked)) or None
         result["lake_partitions_rewritten"] = LakeFlusher(writer, settings).purge_mmsis(
@@ -232,7 +237,8 @@ def _add(settings: Settings, args) -> str:
     try:
         if "removal" not in entry:
             writer.add_blocklist(blocklist_rows([entry]))
-            return f"Blocked. Rows deleted: {writer.purge_blocklist()}"
+            deleted = run_purge(writer, settings, lake=False)["deleted"]
+            return f"Blocked. Rows deleted: {deleted}"
         prep = writer.serialized(lambda db: prepare_removal(db, entry))
         rows = removal_blocklist_rows(entry, prep)
         if rows:

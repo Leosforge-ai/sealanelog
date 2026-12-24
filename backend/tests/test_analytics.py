@@ -511,7 +511,7 @@ def test_partial_first_month_grows_and_unmatched_fixes_do_not_count(db):
         silver(db, ship, end + timedelta(hours=13), 41, 10, 10, "digitraffic",
                "underway" if i < 4 else "arrival")
     silver(db, SHIPS[0], end + timedelta(days=1), 40, 10, 10, "digitraffic")
-    run(db)
+    analytics.run_analysis(lambda fn: fn(db), NOW + timedelta(days=1))
     assert one(db, query) == (end + timedelta(days=1), before + 1)
 
 
@@ -539,3 +539,71 @@ def test_reassembled_stored_leg_keeps_its_old_version(db, monkeypatch):
     ).fetchall())  # fmt: skip
     # The stored leg was not replaced, so it stays pending for the method change.
     assert versions == {fresh.voyage_id: 2}
+
+
+def test_completed_days_are_identical_across_six_hour_builds(db):
+    cutoff = datetime(2027, 1, 1)
+    ship = SHIPS[0]
+    call = add_call(db, ship, "UN:NLAAA", cutoff - timedelta(hours=2),
+                    cutoff + timedelta(hours=5), source="DIGITRAFFIC")
+    add_call(db, ship, "UN:BEBBB", cutoff, cutoff + timedelta(hours=1))
+    first = cutoff + timedelta(hours=1)
+    analytics.run_analysis(lambda fn: fn(db), first)
+    assert one(db, "SELECT dwell_h FROM call_emissions WHERE call_id = ?", [call]) == (2,)
+    assert one(db, "SELECT count(*) FROM an_calls WHERE arrival_ts >= ?", [cutoff]) == (0,)
+    spans = {w: (s, e) for w, _, s, e in analytics.windows(db, first)}
+    assert spans == {
+        "7d": (cutoff - timedelta(days=7), cutoff),
+        "30d": (cutoff - timedelta(days=30), cutoff),
+        "all": (datetime(2026, 12, 1), cutoff),
+        "2026-12": (datetime(2026, 12, 1), cutoff),
+    }
+    query = "SELECT calls FROM agg_an_summary WHERE window_id='all' AND variant='all'"
+    before = one(db, query)[0]
+    # Even a late arrival in a prior day cannot leak between intraday builds.
+    add_call(db, SHIPS[1], "UN:NLAAA", cutoff - timedelta(hours=4), cutoff)
+    for hour in (7, 13, 19):
+        result = analytics.run_analysis(lambda fn: fn(db), cutoff + timedelta(hours=hour))
+        assert result["reused"]
+        assert one(db, query) == (before,)
+        assert one(db, "SELECT built_at, data_through FROM analysis_runs") == (first, cutoff)
+    analytics.run_analysis(lambda fn: fn(db), first + timedelta(days=1))
+    assert one(db, query) == (before + 2,)
+    assert one(db, "SELECT end_ts FROM analysis_windows WHERE window_id='2027-01'") == (
+        cutoff + timedelta(days=1),)
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_removal_refreshes_frozen_heat_speed_and_coverage_even_within_one_day(db, registered):
+    from app.db.removal import prepare_removal, purge_request
+    from app.db.writer import prune_silver
+
+    jan = datetime(2027, 1, 2)
+    silver(db, SHIPS[0], jan, 60, 10, 0, "digitraffic")
+    analytics.run_analysis(lambda fn: fn(db), jan)
+    query = ("SELECT sum(positions), max(ships) FROM agg_an_heat "
+             "WHERE window_id='2026-12' AND variant='all' AND cell_deg=0.2")
+    before = one(db, query)
+    assert before[1] == 7
+    speed = "SELECT sum(hours) FROM agg_an_speed_day"
+    coverage = "SELECT sum(positions) FROM agg_an_coverage_day WHERE source='digitraffic'"
+    hours, fixes = one(db, speed)[0], one(db, coverage)[0]
+    if registered:
+        prep = prepare_removal(db, {"mmsi": SHIPS[0], "removal": {
+            "justification_category": "owner_request"}}, jan)
+        purge_request(db, prep, jan)
+        assert one(db, "SELECT valid FROM analysis_publication") == (False,)
+    else:
+        db.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'test')", [SHIPS[0]])
+    analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=6))
+    assert one(db, query)[1] == 6 and one(db, query)[0] < before[0]
+    assert one(db, speed)[0] < hours
+    assert one(db, coverage)[0] < fixes
+    # After expiry there is no track from which to rebuild a month. Withdraw it.
+    prune_silver(db, retention_days=1, now=jan + timedelta(days=1))
+    db.execute("INSERT INTO mmsi_blocklist (mmsi, reason) VALUES (?, 'test')", [SHIPS[1]])
+    analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=12))
+    assert one(db, query) == (None, None)
+    assert one(db, "SELECT count(*) FROM agg_an_heat_windows WHERE window_id='2026-12'") == (0,)
+    for table in ("agg_an_speed_day", "agg_an_coverage_day", "agg_an_heat_day"):
+        assert one(db, f"SELECT count(*) FROM {table}") == (0,)

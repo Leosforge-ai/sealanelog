@@ -98,4 +98,10 @@ Analysis uses cleaned Fintraffic/Digitraffic and BarentsWatch tracks, historic D
 
 Method 2 uses the Fourth IMO GHG Study 2020, tables 16, 17, 19 and 21 and IMO MEPC.308(73) for the light fuel oil factor. VLSFO uses 3.151 kg CO₂/kg, auxiliary 195 g/kWh and boiler 340 g/kWh. EU/EEA and UK berth calls assume marine gas oil at 3.206 kg CO₂/kg, 185 and 320 g/kWh. The methods panel shows class defaults and the sensitivity ranges. These estimates cover onboard combustion only. The heat map uses the class model without MRV calibration and VLSFO throughout. It counts motion up to the next position or arrival, capped at 30 minutes per interval, plus stationary hours at the stay centroid. Values are totals per angular cell. Cell area varies by latitude. Dates cover complete UTC days of retained Silver tracks.
 
+**Berth CO₂ is likely overestimated.** By ship type, the model puts 17–58% of a ship’s CO₂ at berth versus roughly 5–12% in published [EU MRV reports](https://mrv.emsa.europa.eu/). These are ratios of group totals for matched ships. The partial December 2026 sample misses sea activity and may overstate boiler use and berth time on calls without confirmed stays. The published figures cover all of 2025. This comparison does not provide a correction factor.
+
+The six-hour job uses complete UTC days. A 7-day or 30-day window ends at 00:00 UTC today, excluding today. The current month starts appearing after its first complete day. Intraday checks reuse the same publication unless a removal or block requires correction. Aligning the windows prevents intraday comparisons of partial days. Differences between distinct days can still reveal changes involving fewer than five ships.
+
+After removals or blocks, frozen totals are rebuilt from retained data. Historical heat, speed and coverage values can disappear where the cleaned tracks have expired.
+
 [Observable Plot](https://observablehq.com/plot/) (ISC) loads on the analysis page. The separate heat map uses MapLibre, Deck.gl and OpenFreeMap with OpenStreetMap data. Numbers and tables accompany the seven cividis lightness steps.

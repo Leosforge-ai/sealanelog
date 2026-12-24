@@ -236,7 +236,7 @@ export const de: Record<string, string> = {
   '7d': '7 T',
   '30d': '30 T',
   'Source': 'Quelle',
-  'Rebuilt every 6 hours.': 'Alle 6 Stunden neu berechnet.',
+  'Complete UTC days. Checked every 6 hours.': 'Vollständige UTC-Tage. Alle 6 Stunden geprüft.',
   'Everything since 1 December 2026': 'Alles seit dem 1. Dezember 2026',
   'Analysis': 'Analyse',
   'Shipping analysis': 'Schifffahrtsanalyse',

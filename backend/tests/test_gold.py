@@ -883,7 +883,7 @@ def fleet_calls(db, n, week_monday, port_id="UN:FIHEL", category="Cargo", length
              + timedelta(days=1, hours=i), port_id=port_id)
 
 
-def test_aggregates_keep_only_cells_with_five_vessels_and_are_append_only(db, tmp_path):
+def test_weekly_cells_are_suppressed_again_after_a_removal(db, tmp_path):
     port(db)
     port(db, "UN:SESTO")
     monday = date(2026, 11, 2)
@@ -897,10 +897,33 @@ def test_aggregates_keep_only_cells_with_five_vessels_and_are_append_only(db, tm
                      "dwell_hours FROM agg_port_activity").fetchone()
     assert row == (monday, "Cargo", "100-200 m", 5, 5, 15.0)
     assert db.execute("SELECT cells, suppressed_cells FROM agg_weeks").fetchone() == (1, 1)
-    # A later removal changes facts, not the stored week.
+    day = date(2026, 12, 14)
+    build_snapshot(db, str(tmp_path), day)
+    uri = snapshot_uri(str(tmp_path), day, "agg_port_activity")
     remove(db, str(tmp_path), mmsi=231000000, imo=None)
     assert aggregate_weeks(db, today=date(2026, 12, 22), now=NOW)["weeks"] == 0
-    assert db.execute("SELECT vessels FROM agg_port_activity").fetchone() == (5,)
+    assert count(db, "agg_port_activity") == 0
+    assert db.execute("SELECT cells, suppressed_cells FROM agg_weeks").fetchone() == (0, 2)
+    assert db.execute("SELECT count(*) FROM read_parquet(?)", [uri]).fetchone() == (0,)
+
+
+def test_plain_block_updates_week_and_snapshot_even_when_cell_count_is_unchanged(writer, tmp_path):
+    db = writer.db
+    settings = settings_for(tmp_path)
+    port(db)
+    fleet_calls(db, 6, date(2026, 11, 2))
+    record_vessel_changes(db, datetime(2026, 10, 1))
+    publish_events(db, datetime(2026, 11, 20))
+    aggregate_weeks(db, today=date(2026, 12, 15))
+    day = date(2026, 12, 14)
+    build_snapshot(db, settings.lake_base_uri, day)
+    uri = snapshot_uri(settings.lake_base_uri, day, "agg_port_activity")
+    writer.add_blocklist([blocklist.make_entry(231000000, "test", "test")])
+    for _ in range(2):
+        blocklist.run_purge(writer, settings, lake=False)
+        fields = "SELECT vessels, port_calls, dwell_hours FROM "
+        assert db.execute(fields + "agg_port_activity").fetchall() == [(5, 5, 15)]
+        assert db.execute(fields + "read_parquet(?)", [uri]).fetchall() == [(5, 5, 15)]
 
 
 def test_a_week_is_aggregated_only_after_the_grace_period(db):
