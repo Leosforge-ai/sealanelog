@@ -35,7 +35,8 @@ def settings(tmp_path):
     scenario(db)
     analytics.run_analysis(lambda operation: operation(db), NOW)
     db.close()
-    return Settings(duckdb_path=path, lake_path=tmp_path / "lake", r2_account_id="",
+    return Settings(analysis_all_sources=True,
+                    duckdb_path=path, lake_path=tmp_path / "lake", r2_account_id="",
                     enable_digitraffic=False)  # fmt: skip
 
 
@@ -105,6 +106,11 @@ async def test_all_sources_view_can_be_switched_off(settings):
         assert meta["variants"] == ["cleared"] and meta["default_variant"] == "cleared"
         response = await client.get("/api/analysis/summary", params={"variant": "all"})
         assert response.status_code == 404
+        assert (await get(client, "/summary"))["variant"] == "cleared"
+        coverage = await get(client, "/coverage")
+        assert "openwaters_personal" not in json.dumps(coverage)
+        assert not coverage["cells_5deg"]  # only three Nordic ships
+        assert not coverage["by_source"]
 
 
 @sync

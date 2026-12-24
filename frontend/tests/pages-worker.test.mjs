@@ -53,7 +53,7 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
   assert.equal(upstream.mock.callCount(), 10)
   const context = request('/api/voyages/context')
   assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: true })).status, 403)
-  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 204)
+  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 403)
   assert.equal((await worker.fetch(request('/api/health'), {})).status, 503)
 
   const response = await worker.fetch(request('/ws/live?bbox=1,2,3,4', {

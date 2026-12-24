@@ -73,6 +73,8 @@ def _settings(request: Request):
 
 def _variant(request: Request, variant: Variant | None) -> Variant:
     settings = _settings(request)
+    if variant is None and not settings.analysis_all_sources:
+        return "cleared"
     chosen = variant or settings.analysis_default_variant
     if chosen == "all" and not settings.analysis_all_sources:
         raise HTTPException(status_code=404, detail="The all-sources view is not offered")
@@ -326,12 +328,12 @@ async def fleet(
         )
         kept = {}
         for row in speed:
-            kept.setdefault(row["vessel_class"], []).append(row)
+            if row["max_daily_ships"] >= MIN_SHIPS:
+                kept.setdefault(row["vessel_class"], []).append(row)
         speed_out = [
             {"vessel_class": key, "bins": [{"knots": r["sog_bin"], "hours": r["hours"]}
                                            for r in items]}
             for key, items in kept.items()
-            if max(r["max_daily_ships"] for r in items) >= MIN_SHIPS
         ]  # fmt: skip
         return {**_header(db, window, variant),
                 "class": grouped.get("class", []), "length_band": grouped.get("length_band", []),
@@ -392,27 +394,34 @@ async def daily(request: Request, response: Response, variant: VariantQuery = No
 
 
 @router.get("/coverage")
-async def coverage(request: Request, response: Response, window: WindowQuery = "30d") -> dict:
+async def coverage(
+    request: Request, response: Response, window: WindowQuery = "30d", variant: VariantQuery = None,
+) -> dict:
+    variant = _variant(request, variant)
+
+
     def build(db, run):
         window_row = _window(db, window)
-        span = [window_row["start_ts"], window_row["end_ts"]]
+        span = [window_row["start_ts"], window_row["end_ts"],
+                [s["key"] for s in _sources(variant)]]
         by_source = read_rows(
             db,
             """SELECT source, count(DISTINCT day) AS days, sum(positions) AS positions
-               FROM agg_an_coverage_day WHERE day >= ?::DATE AND day < ?::DATE
-               GROUP BY source ORDER BY positions DESC""", span)
+               FROM agg_an_coverage_day WHERE day >= ?::DATE AND day < ?::DATE AND source IN ?
+               GROUP BY source HAVING max(ships) >= ? ORDER BY positions DESC""",
+            [*span, MIN_SHIPS])
         cells = read_rows(
             db,
             """SELECT lat_i * 5 AS lat, lon_i * 5 AS lon,
                       sum(positions) AS positions, max(ships) AS max_daily_ships,
                       bool_or(source IN ('digitraffic', 'barentswatch')) AS full_track_feed
-               FROM agg_an_coverage_day WHERE day >= ?::DATE AND day < ?::DATE
+               FROM agg_an_coverage_day WHERE day >= ?::DATE AND day < ?::DATE AND source IN ?
                GROUP BY ALL HAVING max(ships) >= ? ORDER BY ALL""", [*span, MIN_SHIPS])
         first = read_rows(db, "SELECT min(arrival_ts) AS calls_from FROM port_calls")[0]
         return {"window": {"id": window_row["window_id"], "start": window_row["start_ts"],
                            "end": window_row["end_ts"]},
                 "by_source": by_source, "cells_5deg": cells, "calls_from": first["calls_from"],
-                "sources": _sources("all")}  # fmt: skip
+                "sources": _sources(variant), "variant": variant}  # fmt: skip
 
     return await _respond(request, response, build)
 
@@ -490,7 +499,7 @@ async def methods(request: Request, response: Response) -> dict:
                 "IMO 2018 Guidelines on the EEDI, MEPC.308(73): CO2 factor of light fuel oil",
                 "Directive (EU) 2016/802, article 7: 0.1 % sulphur fuel at berth",
             ],
-            "sources": _sources("all"),
+            "sources": _sources("all" if _settings(request).analysis_all_sources else "cleared"),
         }  # fmt: skip
 
     return await _respond(request, response, build)

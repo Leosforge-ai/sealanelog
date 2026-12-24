@@ -94,7 +94,6 @@ export default {
       const isAnalysis = analysisPath.test(pathname)
       const allowedApi = apiPaths.has(pathname) || isAnalysis
         || /^\/api\/(vessels|ports)\/[a-z\d_./-]+$/i.test(pathname)
-        || (pathname === '/api/voyages/context' && env.ALLOW_PUBLIC_VOYAGES_CONTEXT === 'true')
       if (request.method !== 'GET' || (isSocket ? !isUpgrade : !allowedApi || isUpgrade)) {
         return Response.json({ error: 'Forbidden' }, { status: 403 })
       }
