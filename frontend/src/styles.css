@@ -164,3 +164,54 @@ button { touch-action: manipulation; }
 .doc .toc { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: 14px; }
 .doc .lang { color: var(--muted); font-size: 13px; }
 @media (pointer: coarse) { .doc a { padding-block: .15rem; } .doc .toc a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0; } }
+
+/* Analysis pages (/analysis, /analysis/heatmap) */
+.doc.doc-wide { max-width: 76rem; }
+.an-filters { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin: 1rem 0; }
+.an-filters label { display: flex; flex-direction: column; gap: .2rem; font-size: 13px; color: var(--muted); }
+.an-filters label.an-check { flex-direction: row; align-items: center; gap: .4rem; min-height: 44px; color: #e2e8f0; }
+.an-filters select { background: #0b1a2e; color: #f1f5f9; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; min-height: 44px; font-size: 14px; }
+.an-banner { border: 1px solid #9085e9; background: rgb(144 133 233 / .12); border-radius: 12px; padding: .7rem .9rem; font-size: 14px; margin: .8rem 0; }
+.an-banner-cleared { border-color: rgb(103 232 249 / .5); background: rgb(103 232 249 / .08); }
+.an-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; margin: 1rem 0 .4rem; }
+.an-kpi { background: #0b1a2e; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .85rem; }
+.an-kpi b { display: block; font-size: 1.45rem; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.an-kpi span { color: var(--muted); font-size: 12.5px; display: block; }
+.an-kpi small { display: block; color: #cbd5e1; font-size: 12px; }
+.an-note { color: var(--muted); font-size: 13px; }
+.an-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr)); gap: 1rem; }
+.an-card { background: #0b1a2e; border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; margin: 0; min-width: 0; }
+.an-card-head { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
+.an-card-head h3 { margin: 0; }
+.an-definition { color: #cbd5e1; font-size: 13.5px; }
+.doc .an-definition { max-width: none; }
+.an-source { color: var(--muted); font-size: 12px; border-top: 1px dashed var(--line); padding-top: .4rem; margin-top: .5rem; }
+.an-switch { border: 1px solid var(--line); border-radius: 999px; padding: .25rem .7rem; font-size: 12.5px; color: #e2e8f0; white-space: nowrap; min-height: 36px; }
+.an-switch:hover { background: rgb(255 255 255 / .08); }
+.an-badge { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 .45rem; margin-left: .4rem; vertical-align: middle; border: 1px solid; }
+.an-badge-modelled { border-color: #c98500; color: #ffd27a; }
+.an-badge-inferred { border-color: #9085e9; color: #c9c2ff; }
+.an-badge-reported { border-color: #67e8f9; color: #a5f3fc; }
+.an-empty { color: var(--muted); font-style: italic; }
+.an-chart { width: 100%; min-height: 60px; }
+.an-chart svg { max-width: 100%; height: auto; }
+.an-table td.num, .an-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.doc .an-table tbody th { width: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.an-map-wrap { position: relative; }
+.an-map { height: min(70vh, 640px); border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+.an-legend { position: absolute; left: .6rem; bottom: .6rem; background: rgb(7 21 38 / .92); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; font-size: 12px; max-width: 15rem; }
+.an-legend ol { list-style: none; padding: 0; margin: .3rem 0; }
+.an-legend li { display: flex; align-items: center; gap: .45rem; margin: .1rem 0; font-variant-numeric: tabular-nums; }
+.an-swatch { display: inline-grid; place-items: center; width: 1.4rem; height: 1rem; border-radius: 3px; font-size: 10px; font-weight: 700; color: #0b1220; }
+.an-legend li:nth-child(-n+4) .an-swatch { color: #f8fafc; }
+.an-kpi .an-badge { display: inline-block; }
+.an-card { overflow-wrap: anywhere; }
+.an-chart { overflow-x: auto; }
+.an-chart svg { min-width: 430px; }
+@media (max-width: 600px) {
+  .an-legend { position: static; max-width: none; }
+  .an-legend ol { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .an-map { height: 54vh; }
+  .an-filters label, .an-filters select { max-width: 100%; }
+}
