@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     silver_retention_days: int = Field(default=90, gt=0, le=90)
     gold_snapshot_interval_days: int = Field(default=7, gt=0)
     silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
+    # Analysis pages: the source variant shown first, and whether the variant with every source
+    # (Open Waters personal-tier data included, not cleared for commercial use) is offered.
+    analysis_default_variant: Literal["cleared", "all"] = "cleared"
+    analysis_all_sources: bool = False
     blocklist_spool_dir: Path = Path("data/blocklist_spool")
     lake_flush_interval_min: float = Field(default=15, gt=0, allow_inf_nan=False)
     # Daily compaction of Bronze hourly files; a pass is a no-op until a day leaves the hot

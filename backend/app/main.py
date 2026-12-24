@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import TypeAdapter
 
+from app.api.routes_analysis import router as analysis_router
 from app.api.routes_events import router as events_router
 from app.api.routes_ports import router as ports_router
 from app.api.routes_recognize import router as recognize_router
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(recognize_router)
     app.include_router(replay_router)
     app.include_router(live_router)
+    app.include_router(analysis_router)
 
     @app.get("/api/health")
     async def health(request: Request) -> dict:

@@ -8,8 +8,8 @@ Facts hold no MMSI or IMO; they point at a ``vessel_key``, a version row of ``ve
 (``dim_vessel``). Only closed events enter the facts, and a published row never changes. A
 granted removal request erases: the vessel's facts that overlap the request period are deleted,
 and for a whole-vessel request its versions too (see ``app/db/suppression.py`` for the rules and
-``app/db/removal.py`` for the flow). Nothing is blanked or kept as an unlinked row; what survives
-for analysis are the anonymous weekly aggregates in ``agg_port_activity``, whose cells hold at
+``app/db/removal.py`` for the flow). Nothing is blanked or kept as an unlinked row; removals also
+recompute the anonymous weekly aggregates in ``agg_port_activity``, whose cells hold at
 least ``AGG_MIN_VESSELS`` distinct vessels.
 
 Each week the dimensions, facts and aggregates are written as a dated Parquet snapshot
@@ -29,11 +29,14 @@ import duckdb
 
 from app.config import Settings
 from app.db import bronze, suppression
+from app.db.analytics import attribute_stays, run_analysis
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
+from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import _copy
 from app.db.legs import classify_pending
 from app.db.writer import BatchWriter, prune_silver, silver_needs_snapshot, table_exists
 from app.engines.drift import STAY_RULES
+from app.engines.emissions import METHOD_VERSION
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -163,8 +166,8 @@ CREATE TABLE IF NOT EXISTS removal_actions (
 );
 
 -- Anonymous weekly port activity: one row per ISO week, port, vessel category and length band,
--- only for cells with at least AGG_MIN_VESSELS distinct vessels. Append-only: a week is computed
--- once, after it has been closed for AGG_GRACE_DAYS, and never changes afterwards.
+-- only for cells with at least AGG_MIN_VESSELS distinct vessels. Weeks close after
+-- AGG_GRACE_DAYS and are corrected on removal.
 CREATE TABLE IF NOT EXISTS agg_port_activity (
     week_start      DATE NOT NULL,
     port_key        VARCHAR NOT NULL,
@@ -461,20 +464,9 @@ LENGTH_BAND = """CASE WHEN d.length_m IS NULL OR d.length_m <= 0 THEN 'unknown'
                       WHEN d.length_m < 200 THEN '100-200 m' ELSE '>=200 m' END"""
 
 
-def aggregate_weeks(
-    db: duckdb.DuckDBPyConnection, today: date | None = None, now: datetime | None = None
-) -> dict[str, int]:
-    """Aggregate every closed week not aggregated yet; a week is computed once and kept.
-
-    One cell is an ISO week (Monday), a port, a vessel category and a length band. Distinct
-    vessels are counted by IMO, else MMSI, else version key. Cells under ``AGG_MIN_VESSELS`` are
-    dropped and only counted in ``agg_weeks``. Later removals do not touch stored weeks: no cell
-    can single out a vessel.
-    """
-    today = today or datetime.now(UTC).date()
-    built_at = now or datetime.now(UTC).replace(tzinfo=None)
-    cutoff = date.fromordinal(today.toordinal() - today.weekday()) - timedelta(days=AGG_GRACE_DAYS)
-    cells = f"""
+def _week_query(facts: str, dimension: str, predicate: str) -> str:
+    hidden = suppression.interval_suppressed("d.mmsi", "f.arrival_ts", "f.departure_ts")
+    return f"""
         SELECT date_trunc('week', f.arrival_ts)::DATE AS week_start, f.port_key,
                coalesce(d.vessel_category, 'unknown') AS vessel_category,
                {LENGTH_BAND} AS length_band,
@@ -482,11 +474,51 @@ def aggregate_weeks(
                    AS vessels,
                count(*) AS port_calls,
                sum(epoch(f.departure_ts) - epoch(f.arrival_ts)) / 3600.0 AS dwell_hours
-        FROM fact_port_call f LEFT JOIN dim_vessel d USING (vessel_key)
-        WHERE date_trunc('week', f.arrival_ts)::DATE + INTERVAL 7 DAY <= $cutoff
-          AND date_trunc('week', f.arrival_ts)::DATE NOT IN (SELECT week_start FROM agg_weeks)
+        FROM {facts} f LEFT JOIN {dimension} d USING (vessel_key)
+        WHERE ({predicate}) AND NOT {hidden}
         GROUP BY ALL
     """
+
+
+def refresh_weeks(db: duckdb.DuckDBPyConnection) -> None:
+    """Recount previously closed weeks inside the caller's removal transaction."""
+    cells = _week_query(
+        "fact_port_call", "dim_vessel",
+        "date_trunc('week', f.arrival_ts)::DATE IN (SELECT week_start FROM agg_weeks)",
+    )
+    db.execute(f"CREATE OR REPLACE TEMP TABLE refreshed_weeks AS {cells}")
+    db.execute("DELETE FROM agg_port_activity WHERE week_start IN "
+               "(SELECT week_start FROM agg_weeks)")
+    db.execute("INSERT INTO agg_port_activity SELECT * FROM refreshed_weeks WHERE vessels >= ?",
+               [AGG_MIN_VESSELS])
+    db.execute(
+        """UPDATE agg_weeks w SET cells = c.kept, suppressed_cells = c.hidden
+           FROM (SELECT a.week_start, count(*) FILTER (vessels >= $k) AS kept,
+                        count(*) FILTER (vessels < $k) AS hidden
+                 FROM agg_weeks a LEFT JOIN refreshed_weeks USING (week_start)
+                 GROUP BY a.week_start) c WHERE w.week_start = c.week_start""",
+        {"k": AGG_MIN_VESSELS},
+    )
+
+
+def aggregate_weeks(
+    db: duckdb.DuckDBPyConnection, today: date | None = None, now: datetime | None = None
+) -> dict[str, int]:
+    """Aggregate every closed week not aggregated yet; removals refresh closed weeks.
+
+    One cell is an ISO week (Monday), a port, a vessel category and a length band. Distinct
+    vessels are counted by IMO, else MMSI, else version key. Cells under ``AGG_MIN_VESSELS`` are
+    dropped and only counted in ``agg_weeks``.
+    """
+    today = today or datetime.now(UTC).date()
+    built_at = now or datetime.now(UTC).replace(tzinfo=None)
+    cutoff = date.fromordinal(today.toordinal() - today.weekday()) - timedelta(days=AGG_GRACE_DAYS)
+    suppression.materialize(db)
+    cells = _week_query(
+        "fact_port_call", "dim_vessel",
+        "date_trunc('week', f.arrival_ts)::DATE + INTERVAL 7 DAY <= $cutoff "
+        "AND date_trunc('week', f.arrival_ts)::DATE NOT IN (SELECT week_start FROM agg_weeks)",
+    )
     db.execute(f"CREATE OR REPLACE TEMP TABLE agg_cells AS {cells}", {"cutoff": cutoff})
     try:
         db.begin()
@@ -575,15 +607,17 @@ def build_snapshot(
     return counts
 
 
-def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
+def rewrite_snapshots(
+    db: duckdb.DuckDBPyConnection, base: str, *, aggregates_only: bool = False,
+) -> list[dict]:
     """Apply every suppression window to every stored snapshot file; one outcome per file.
 
     Facts are mapped to vessels through the snapshot's own ``dim_vessel`` file, so a removal also
     reaches versions that are no longer in the database. That file is rewritten last, and only
     when every fact file of the snapshot succeeded, so a retry can still map the facts. A file
     without anything to remove is not rewritten (``unchanged``); a missing or failing file is
-    ``failed`` and the caller keeps the request incomplete. Aggregates are never rewritten (no cell
-    can single out a vessel).
+    ``failed`` and the caller keeps the request incomplete.
+    Weekly cells use the snapshot’s own facts and dimension.
     """
     suppression.materialize(db)
     outcomes = []
@@ -593,11 +627,12 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
         dim_uri = snapshot_uri(base, day, "dim_vessel")
         try:
             db.execute(
-                "CREATE OR REPLACE TEMP TABLE snap_dim AS SELECT vessel_key, mmsi "
+                "CREATE OR REPLACE TEMP TABLE snap_dim AS SELECT "
+                "vessel_key, mmsi, imo, vessel_category, length_m "
                 "FROM read_parquet($uri)", {"uri": dim_uri},
             )
         except (duckdb.Error, OSError) as error:
-            for name in ("dim_vessel", *FACTS):
+            for name in (AGGREGATES if aggregates_only else ("dim_vessel", *FACTS, *AGGREGATES)):
                 outcomes.append({"target": snapshot_uri(base, day, name), "status": "failed",
                                  "rows_deleted": None, "detail": type(error).__name__})
             continue
@@ -610,6 +645,14 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
                 f"SELECT f.* FROM read_parquet($uri) f LEFT JOIN snap_dim m USING (vessel_key) "
                 f"WHERE m.mmsi IS NULL OR NOT {hidden}",
             )
+        weekly = _week_query("read_parquet($calls)", "snap_dim", "TRUE")
+        # Only republish keys already in this snapshot. A retry may see an
+        # already-corrected fact file, so compare totals as well as row counts.
+        targets["agg_port_activity"] = (
+            snapshot_uri(base, day, "agg_port_activity"),
+            f"SELECT c.* FROM ({weekly}) c SEMI JOIN read_parquet($uri) a "
+            f"USING ({AGGREGATES['agg_port_activity']}) WHERE c.vessels >= {AGG_MIN_VESSELS}",
+        )
         targets["dim_vessel"] = (
             dim_uri,
             "SELECT * FROM read_parquet($uri) d WHERE d.mmsi IS NULL OR NOT "
@@ -617,6 +660,10 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
         )
         day_failed = False
         for name, (uri, query) in targets.items():
+            if aggregates_only and name not in AGGREGATES:
+                continue
+            if name in AGGREGATES and day_failed:
+                continue  # retain the dimension and retry after the failed fact
             if name == "dim_vessel" and day_failed:
                 outcomes.append({"target": uri, "status": "failed", "rows_deleted": None,
                                  "detail": "deferred until the snapshot's fact files are done"})
@@ -624,13 +671,19 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
             try:
                 before = db.execute(
                     "SELECT count(*) FROM read_parquet($uri)", {"uri": uri}).fetchone()[0]
-                db.execute(f"CREATE OR REPLACE TEMP TABLE kept_rows AS {query}", {"uri": uri})
+                params = {"uri": uri}
+                if name in AGGREGATES:
+                    params["calls"] = snapshot_uri(base, day, "fact_port_call")
+                db.execute(f"CREATE OR REPLACE TEMP TABLE kept_rows AS {query}", params)
                 kept = db.execute("SELECT count(*) FROM kept_rows").fetchone()[0]
-                if kept == before:
+                if kept == before and (name not in AGGREGATES or not db.execute(
+                    "SELECT * FROM kept_rows EXCEPT SELECT * FROM "
+                    "read_parquet(?, hive_partitioning=false) LIMIT 1", [uri]
+                ).fetchone()):
                     outcomes.append({"target": uri, "status": "unchanged", "rows_deleted": 0,
                                      "detail": None})
                     continue
-                order = DIMENSION_ORDER.get(name) or FACT_KEY[name]
+                order = DIMENSION_ORDER.get(name) or AGGREGATES.get(name) or FACT_KEY[name]
                 written = _copy(db, uri, f"SELECT * FROM kept_rows ORDER BY {order}", [])
                 check = db.execute(
                     "SELECT count(*) FROM read_parquet($uri)", {"uri": uri}).fetchone()[0]
@@ -646,6 +699,32 @@ def rewrite_snapshots(db: duckdb.DuckDBPyConnection, base: str) -> list[dict]:
                 db.execute("DROP TABLE IF EXISTS kept_rows")
         db.execute("DROP TABLE IF EXISTS snap_dim")
     return outcomes
+
+
+def refresh_blocked_aggregates(db: duckdb.DuckDBPyConnection, base: str) -> None:
+    """Plain blocks have no removal_actions retry queue. Retry at the next Gold run."""
+    if not table_exists(db, "agg_weeks") or not db.execute(
+        "SELECT 1 FROM mmsi_blocklist LIMIT 1"
+    ).fetchone():
+        return
+    db.execute("CREATE TABLE IF NOT EXISTS gold_aggregate_revision "
+               "(singleton BOOLEAN PRIMARY KEY CHECK (singleton), revision VARCHAR)")
+    revision = suppression.revision(db)
+    if db.execute("SELECT revision FROM gold_aggregate_revision").fetchone() == (revision,):
+        return
+    ensure_gold_views(db)
+    suppression.materialize(db)
+    db.begin()
+    try:
+        refresh_weeks(db)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    results = rewrite_snapshots(db, base, aggregates_only=True)
+    if any(row["status"] == "failed" for row in results):
+        raise OSError("Weekly snapshot correction incomplete")
+    db.execute("INSERT OR REPLACE INTO gold_aggregate_revision VALUES (TRUE, ?)", [revision])
 
 
 # --- stay rule corrections ----------------------------------------------------------------------
@@ -802,12 +881,39 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             writer.serialized(ensure_gold_views)
             changed = writer.serialized(record_vessel_changes)
             stubs = writer.serialized(ensure_stub_vessels)
+            # Stays get their port before they are published.
+            stays = writer.serialized(attribute_stays)
+            logger.info("Stays linked to port calls: %s", stays)
             published = writer.serialized(publish_events)
             aggregated = writer.serialized(aggregate_weeks)
+            try:
+                writer.serialized(lambda db: refresh_blocked_aggregates(db, settings.lake_base_uri))
+            except (duckdb.Error, OSError):
+                logger.exception("Weekly aggregate correction failed; retrying next run")
             logger.info("Gold: %s vessel versions, %s stubs, published %s, aggregates %s",
                         changed, stubs, published, aggregated)
             classified = writer.serialized(classify_pending)
             logger.info("Legs checked against their port areas: %s", classified)
+            try:
+                if rescaled := apply_emission_method(writer.serialized):
+                    logger.info("Stored legs moved to emission method %s: %s",
+                                METHOD_VERSION, rescaled)
+                method_done = True
+            except Exception:
+                method_done = False
+                logger.exception("Emission method %s not applied; retrying next run",
+                                 METHOD_VERSION)
+            if method_done:
+                try:  # a failed rebuild must not cost the snapshot below
+                    analysis = run_analysis(writer.serialized)
+                    logger.info("Analysis aggregates rebuilt: %s", analysis["timings_s"])
+                except Exception:
+                    logger.exception("Analysis aggregates not rebuilt; retrying next run")
+            else:
+                # Legs under two method versions would be summed as one; the last complete
+                # build (if any) stays published.
+                logger.warning("Analysis aggregates not rebuilt until method %s is applied",
+                               METHOD_VERSION)
             today = datetime.now(UTC).date()
             if writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(

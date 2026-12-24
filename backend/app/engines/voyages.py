@@ -1,6 +1,8 @@
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import pairwise
+from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from statistics import mean
 
@@ -8,9 +10,8 @@ import duckdb
 
 from app.db.bronze import daily_files
 from app.db.connection import read_rows
-from app.engines.emissions import estimate_ttw
+from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1, phase_for
 from app.engines.recognition import infer_glec_vessel_class
-from app.geo import distance_m
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY, COMMERCIAL_SAFE_SOURCES
 from app.schemas import AISPosition, PortCall, VesselEmissionsMRV, VesselStatic, Voyage, as_utc
 
@@ -128,11 +129,85 @@ def ais_sources(db, legs: list[dict], lake: str) -> set[str]:
     return sources or {"AIS"}
 
 
+Fix = tuple  # (ts, latitude, longitude, sog_knots, nav_status)
+EARTH_RADIUS_M = 6_371_008.8
+
+
+@dataclass
+class LegEmissions:
+    """CO2 of a leg, split by phase (kg and hours per UNDERWAY, MANEUVERING, ANCHORED, BERTHED)."""
+
+    nm: float = 0.0
+    co2_kg: float = 0.0
+    calibrated: bool = False
+    phase_kg: dict[str, float] = field(default_factory=dict)
+    phase_h: dict[str, float] = field(default_factory=dict)
+    method_version: int = METHOD_VERSION
+
+
+def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    lat1, lat2 = radians(lat1), radians(lat2)
+    h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin(radians(lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_M * asin(min(1, sqrt(h))) / (1000 * KM_PER_NM)
+
+
+def leg_emissions(
+    fixes: list[Fix],
+    vessel: VesselStatic,
+    mrv: VesselEmissionsMRV | None,
+    version: int = METHOD_VERSION,
+    *,
+    count_stationary: bool = True,
+) -> LegEmissions:
+    """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
+
+    Each segment takes the speed of its first fix (or its own mean speed when SOG is missing)
+    and that fix's phase. Version 2 counts a segment without distance by its hours: a ship at
+    anchor whose fixes repeat the same point still burns fuel. Version 1 skipped such segments;
+    ``count_stationary`` counts them in version 1 too, for fixes whose stationary periods were
+    compressed to a few points (Silver), so that both versions see the same activity.
+    """
+    result = LegEmissions(method_version=version)
+    for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
+        segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
+        result.nm += segment_nm
+        hours = (ts2 - ts1).total_seconds() / 3600
+        if hours <= 0 or (not segment_nm and not count_stationary):
+            continue
+        speed = sog1 if sog1 is not None else segment_nm / hours
+        if version == 1:
+            mode = "MANEUVERING" if speed <= 1 or nav1 in (1, 5) else "UNDERWAY"
+            rate = estimate_ttw_v1(vessel, speed, mode, mrv)
+        else:
+            mode = phase_for(speed, nav1)
+            rate = estimate_ttw(vessel, speed, mode, mrv)
+        kg = (
+            rate.kg_per_nm * segment_nm
+            if rate.kg_per_nm is not None and segment_nm
+            else rate.kg_per_hour * hours
+        )
+        result.co2_kg += kg
+        result.phase_kg[mode] = result.phase_kg.get(mode, 0.0) + kg
+        result.phase_h[mode] = result.phase_h.get(mode, 0.0) + hours
+        result.calibrated |= rate.basis == "MRV_CALIBRATED"
+    return result
+
+
 def assemble_voyage(
     db: duckdb.DuckDBPyConnection,
     arrival: PortCall,
     lake: str | None = None,
 ) -> Voyage | None:
+    assembled = assemble_leg(db, arrival, lake)
+    return assembled[0] if assembled else None
+
+
+def assemble_leg(
+    db: duckdb.DuckDBPyConnection,
+    arrival: PortCall,
+    lake: str | None = None,
+) -> "tuple[Voyage, LegEmissions] | None":
+    """The leg that ends with this arrival, and its CO2 by phase."""
     # Use this transaction's connection so first and second berths can share one flush.
     db.execute(
         """
@@ -209,30 +284,15 @@ def assemble_voyage(
                     )}
                 )
 
-    nm = 0.0
-    co2_kg = 0.0
-    calibrated = False
-    for first, last in pairwise(points):
-        segment_nm = distance_m(first, last) / (1000 * KM_PER_NM)
-        nm += segment_nm
-        if not segment_nm:
-            continue
-        elapsed_hours = (last.ts - first.ts).total_seconds() / 3600
-        speed = first.sog_knots if first.sog_knots is not None else segment_nm / elapsed_hours
-        mode = "MANEUVERING" if speed <= 1 or first.nav_status in (1, 5) else "UNDERWAY"
-        rate = estimate_ttw(vessel, speed, mode, mrv)
-        co2_kg += (
-            rate.kg_per_nm * segment_nm
-            if rate.kg_per_nm is not None
-            else rate.kg_per_hour * elapsed_hours
-        )
-        calibrated |= rate.basis == "MRV_CALIBRATED"
-
+    emissions = leg_emissions(
+        [(p.ts, p.latitude, p.longitude, p.sog_knots, p.nav_status) for p in points], vessel, mrv,
+    )
+    nm, co2_kg, calibrated = emissions.nm, emissions.co2_kg, emissions.calibrated
     if not nm:
         return None
     speeds = [point.sog_knots for point in points if point.sog_knots is not None]
     hours_seen = {int((point.ts - origin.departure_ts).total_seconds() / 3600) for point in points}
-    return Voyage(
+    voyage = Voyage(
         voyage_id=f"{origin.call_id}>{arrival.call_id}",
         mmsi=arrival.mmsi,
         imo=imo,
@@ -253,6 +313,7 @@ def assemble_voyage(
         mrv_reporting_year=mrv.reporting_year if calibrated else None,
         commercial_safe=commercial_safe,
     )
+    return voyage, emissions
 
 
 def utc_string(value: datetime) -> str:

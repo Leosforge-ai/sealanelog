@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => {
             : id.includes('node_modules/maplibre-gl') ? 'maplibre'
             : id.includes('node_modules/@deck.gl') || id.includes('node_modules/@luma.gl')
               || id.includes('node_modules/@math.gl') || id.includes('node_modules/@loaders.gl') ? 'deck'
+              : id.includes('node_modules/@observablehq') || /node_modules\/(d3-|internmap|isoformat|interval-tree)/.test(id) ? 'plot'
               : id.includes('node_modules/react') ? 'react' : undefined,
         },
       },

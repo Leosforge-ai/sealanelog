@@ -4,4 +4,3 @@ pages_build_output_dir = "dist"
 # Configure these runtime bindings in Pages Settings → Variables and secrets.
 # API_ORIGIN: HTTPS origin for FastAPI behind Cloudflare Access.
 # CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET: Access service token secrets.
-# ALLOW_PUBLIC_VOYAGES_CONTEXT: optional. Only "true" enables the public route.

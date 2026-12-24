@@ -11,7 +11,16 @@ from app.config import Settings
 from app.db.connection import read_rows
 from app.db.lake_flusher import MRV_QUERY, LakeFlusher
 from app.db.writer import BatchWriter
-from app.engines.emissions import estimate_ttw
+from app.engines.emissions import (
+    FACTORS,
+    berth_fuel,
+    estimate_ttw,
+    estimate_ttw_v1,
+    factors_for,
+    phase_for,
+    stationary_band,
+)
+from app.engines.voyages import leg_emissions
 from app.geo import distance_m
 from app.ingestion.enrichment import apply_sanctions
 from app.ingestion.thetis_mrv import read_mrv
@@ -87,36 +96,119 @@ def settings(tmp_path):
 
 
 def test_physics_cubic_load_modes_length_scaling_and_units():
+    # General cargo, 250 m: main engine 5,000 kW x 250/125 m; Table 17 bin 20,000+ dwt.
     ship = VesselStatic(mmsi=MMSI, vessel_category="Cargo", length_m=250)
+    cf, aux, boil = 3.151, 0.195, 0.340  # VLSFO; Table 19 g/kWh as kg/kWh
     slow = estimate_ttw(ship, 7, "UNDERWAY")
-    assert slow.kg_per_hour == pytest.approx((10_000 * 0.125 + 180) * 0.2 * 3.114)
+    assert slow.kg_per_hour == pytest.approx(10_000 * 0.125 * 0.2 * cf + 520 * aux * cf)
     assert slow.kg_per_nm == pytest.approx(slow.kg_per_hour / 7)
+    assert slow.main_kg_per_hour == pytest.approx(10_000 * 0.125 * 0.2 * cf)
     assert estimate_ttw(ship, 28, "UNDERWAY").kg_per_hour == pytest.approx(
-        (10_000 + 180) * 0.2 * 3.114,
+        10_000 * 0.2 * cf + 520 * aux * cf,
     )
-    assert estimate_ttw(ship, 1.5, "UNDERWAY").kg_per_hour == pytest.approx(
-        (10_000 * 0.02 + 180) * 0.2 * 3.114,
+    assert estimate_ttw(ship, 1.5, "ANCHORED").kg_per_hour == pytest.approx(
+        10_000 * 0.02 * 0.2 * cf + 370 * aux * cf + 150 * boil * cf,
     )
     assert estimate_ttw(ship, 4, "MANEUVERING").kg_per_hour == pytest.approx(
-        (10_000 * (4 / 14) ** 3 + 490 + 100) * 0.2 * 3.114,
+        10_000 * (4 / 14) ** 3 * 0.2 * cf + 1450 * aux * cf + 130 * boil * cf,
     )
     berthed = estimate_ttw(ship, 0, "BERTHED")
-    assert berthed.kg_per_hour == pytest.approx((240 + 110) * 0.2 * 3.114)
+    assert berthed.kg_per_hour == pytest.approx((720 * aux + 150 * boil) * cf)
     assert berthed.kg_per_nm is None
-    assert estimate_ttw(ship, 1, "UNDERWAY").kg_per_nm == pytest.approx(180 * 0.2 * 3.114)
+    assert berthed.main_kg_per_hour == 0
+    on_gas_oil = estimate_ttw(ship, 0, "BERTHED", fuel="MGO")
+    assert on_gas_oil.kg_per_hour == pytest.approx((720 * 0.185 + 150 * 0.320) * 3.206)
+    # Unknown length: the class reference length (125 m) picks the 10,000-19,999 dwt bin.
+    unknown = VesselStatic(mmsi=MMSI, vessel_category="Cargo")
+    assert estimate_ttw(unknown, 0, "BERTHED").kg_per_hour == pytest.approx(
+        (720 * aux + 150 * boil) * cf
+    )
+    small = VesselStatic(mmsi=MMSI, vessel_category="Cargo", length_m=80)
+    assert estimate_ttw(small, 0, "BERTHED").kg_per_hour == pytest.approx(90 * aux * cf)
 
 
-def test_mrv_underway_squared_speed_override():
+def test_size_bins_follow_ais_length():
+    tanker = FACTORS["oil_tanker"]
+    assert tanker.size_bin(330)[0].label == "200,000+ dwt"
+    assert tanker.size_bin(183)[0].label == "20,000-59,999 dwt"
+    assert tanker.size_bin(None) == (tanker.size_bin(245)[0], False)
+    assert FACTORS["container_gt_8000_teu"].size_bin(400)[0].label == "20,000+ TEU"
+    assert factors_for(VesselStatic(mmsi=MMSI, vessel_category="Military")) is FACTORS["other"]
+
+
+@pytest.mark.parametrize(("speed", "nav", "phase"), [
+    (0, 5, "BERTHED"), (0.8, 5, "BERTHED"), (0.5, 1, "ANCHORED"), (0.2, None, "ANCHORED"),
+    (2.5, 5, "ANCHORED"), (3, 0, "ANCHORED"), (4, 0, "MANEUVERING"), (5, 1, "MANEUVERING"),
+    (5.1, 0, "UNDERWAY"),
+])
+def test_phase_from_speed_after_table_16(speed, nav, phase):
+    assert phase_for(speed, nav) == phase
+
+
+def test_berth_fuel_and_stationary_bands():
+    assert berth_fuel("NL") == berth_fuel("NO") == berth_fuel("GB") == "MGO"
+    assert berth_fuel("SG") == berth_fuel(None) == "VLSFO"
+    low, central, high = stationary_band("bulk_carrier", "BERTHED", 100, 50, "stays")
+    assert central == 150
+    assert low == pytest.approx((50 + 25) * 0.9 * 0.95)
+    assert high == pytest.approx((150 + 75) * 1.1 * 1.05)
+    low, _, high = stationary_band("oil_tanker", "BERTHED", 100, 1000, "dwell_only")
+    assert low == pytest.approx((50 + 200) * 0.7 * 0.95)
+    assert high == pytest.approx((150 + 1300) * 1.3 * 1.05)
+    tanker_at_anchor = stationary_band("oil_tanker", "ANCHORED", 100, 1000, "stays")
+    assert tanker_at_anchor[0] == pytest.approx((50 + 500) * 0.9 * 0.95)
+
+
+def test_mrv_squared_speed_override_above_three_knots():
     ship = VesselStatic(mmsi=MMSI, glec_vessel_class="general_cargo")
     mrv = VesselEmissionsMRV(imo=IMO, reporting_year=2025, ttw_kg_co2_per_nm=200)
     calibrated = estimate_ttw(ship, 7, "UNDERWAY", mrv)
     assert calibrated.basis == "MRV_CALIBRATED"
     assert calibrated.kg_per_nm == 50
+    assert estimate_ttw(ship, 102, "UNDERWAY", mrv).kg_per_nm == 450
     assert calibrated.kg_per_hour == 350
-    assert estimate_ttw(ship, 7, "MANEUVERING", mrv).basis == "AIS_PHYSICS"
+    assert estimate_ttw(ship, 4, "MANEUVERING", mrv).basis == "MRV_CALIBRATED"
+    assert estimate_ttw(ship, 2.5, "ANCHORED", mrv).basis == "AIS_PHYSICS"
     assert estimate_ttw(ship, 0, "BERTHED", mrv).basis == "AIS_PHYSICS"
     mrv.ttw_kg_co2_per_nm = 0
     assert estimate_ttw(ship, 7, "UNDERWAY", mrv).basis == "AIS_PHYSICS"
+
+
+def test_version_1_kept_for_rescaling():
+    ship = VesselStatic(mmsi=MMSI, vessel_category="Cargo", length_m=250)
+    assert estimate_ttw_v1(ship, 7, "UNDERWAY").kg_per_hour == pytest.approx(
+        (10_000 * 0.125 + 180) * 0.2 * 3.114
+    )
+    assert estimate_ttw_v1(ship, 0, "BERTHED").kg_per_hour == pytest.approx(
+        (240 + 110) * 0.2 * 3.114
+    )
+
+
+def test_leg_emissions_split_by_phase_and_stationary_segments():
+    ship = VesselStatic(mmsi=MMSI, vessel_category="Cargo", length_m=250)
+    t0 = datetime(2026, 12, 15)
+    fixes = [
+        (t0, 60.0, 25.0, 0.0, 1),                         # anchored, same point for 2 h
+        (t0 + timedelta(hours=2), 60.0, 25.0, 12.0, 0),   # then 12 kn for 1 h
+        (t0 + timedelta(hours=3), 60.2, 25.0, 0.5, 5),    # moored for 1 h
+        (t0 + timedelta(hours=4), 60.2, 25.0, 0.5, 5),
+    ]
+    v2 = leg_emissions(fixes, ship, None)
+    anchored = estimate_ttw(ship, 0, "ANCHORED").kg_per_hour * 2
+    sea_nm = 12.0  # 0.2 degrees of latitude is about 12 nm
+    sea = estimate_ttw(ship, 12, "UNDERWAY").kg_per_nm * v2.nm
+    berthed = estimate_ttw(ship, 0.5, "BERTHED").kg_per_hour
+    assert v2.nm == pytest.approx(sea_nm, rel=0.01)
+    assert v2.phase_kg == pytest.approx({"ANCHORED": anchored, "UNDERWAY": sea, "BERTHED": berthed})
+    assert v2.phase_h == pytest.approx({"ANCHORED": 2, "UNDERWAY": 1, "BERTHED": 1})
+    assert v2.co2_kg == pytest.approx(anchored + sea + berthed)
+    # Version 1 skipped segments without distance; counted on request (compressed stays).
+    v1 = leg_emissions(fixes, ship, None, 1, count_stationary=False)
+    assert v1.phase_kg.keys() == {"UNDERWAY"}
+    v1_all = leg_emissions(fixes, ship, None, 1, count_stationary=True)
+    assert v1_all.phase_kg["MANEUVERING"] == pytest.approx(
+        estimate_ttw_v1(ship, 0, "MANEUVERING").kg_per_hour * 3
+    )
 
 
 def assert_parquet(db, file, columns, rows):
@@ -156,6 +248,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
         "CO₂ emissions per transport work (mass) on laden voyages [g CO₂ / m tonnes · n miles]",
         f"{prefix}CO₂ emissions per transport work (mass) [g CO₂ / m tonnes · n miles]",
         "Time spent at sea [hours]",
+        "CO₂ emissions which occurred within ports under a MS jurisdiction at berth [m tonnes]",
+        "CO₂eq emissions which occurred within ports under a MS jurisdiction at berth [m tonnes]",
     ]
     for sheet in (partial, full):
         sheet.append(["EU MRV Publication of information"])
@@ -177,6 +271,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
             999,
             8.9,
             400,
+            42,
+            55,
         ]
     )
     partial.append(
@@ -201,7 +297,9 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
     path = tmp_path / "EU-publication.xlsx"
     workbook.save(path)
 
-    [record] = read_mrv(path, year)
+    berth = {}
+    [record] = read_mrv(path, year, berth=berth)
+    assert berth == {IMO: 42}
     with pytest.raises(ValueError, match="reporting year"):
         read_mrv(path, year + 1)
     assert record.imo == IMO
@@ -231,7 +329,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
 
     writer = BatchWriter.open(settings)
     try:
-        writer.write_mrv([record])
+        writer.write_mrv([record], berth=berth)
+        assert writer.db.execute("SELECT * FROM mrv_berth").fetchall() == [(IMO, year, 42)]
         writer.write_mrv([record.model_copy(update={"ttw_kg_co2_per_nm": 220})])
         writer.write_mrv(
             [

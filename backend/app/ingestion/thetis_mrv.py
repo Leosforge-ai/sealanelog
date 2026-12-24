@@ -23,6 +23,7 @@ HEADERS = {
     "technical_efficiency_raw": r"^technical efficiency\b",
     "total_fuel_tonnes": r"^total (?:annual )?fuel (?:consumption|consumed)\b",
     "total_co2_tonnes": r"^total (?:annual )?co2 emissions?(?! eq| equivalent)\b",
+    "berth": r"^co2 emissions? which occurred within ports .* at berth m tonnes$",
     "total_ch4_tonnes": r"^total (?:annual )?(?:ch4|methane) emissions?\b",
     "total_n2o_tonnes": r"^total (?:annual )?(?:n2o|nitrous oxide) emissions?\b",
     "total_co2eq_tonnes": r"^total (?:annual )?(?:co2\s*(?:eq|equivalent)|ghg) emissions?\b",
@@ -62,7 +63,9 @@ def transport_unit(header: str) -> str:
     return "other"
 
 
-def read_mrv(path: Path, year: int) -> list[VesselEmissionsMRV]:
+def read_mrv(
+    path: Path, year: int, *, berth: dict[int, float | None] | None = None,
+) -> list[VesselEmissionsMRV]:
     book = load_workbook(path, read_only=True, data_only=True)
     records = {}
     try:
@@ -100,6 +103,9 @@ def read_mrv(path: Path, year: int) -> list[VesselEmissionsMRV]:
                 declared_year = number(values.pop("year", None))
                 if declared_year is not None and declared_year != year:
                     raise ValueError(f"{path.name} contains reporting year {declared_year:g}")
+                at_berth = number(values.pop("berth", None))
+                if berth is not None and "berth" in columns:
+                    berth[int(imo)] = at_berth
                 fields = {
                     field: clean(value)
                     if field in {"mrv_ship_type", "technical_efficiency_raw"}
@@ -132,10 +138,11 @@ def main() -> None:
     parser.add_argument("--year", type=int, required=True)
     args = parser.parse_args()
     settings = Settings()
-    records = read_mrv(args.file, args.year)
+    berth = {}
+    records = read_mrv(args.file, args.year, berth=berth)
     writer = BatchWriter.open(settings)
     try:
-        writer.write_mrv(records)
+        writer.write_mrv(records, berth=berth)
         LakeFlusher(writer, settings).export(
             "thetis_mrv", "reference/thetis_mrv.parquet", MRV_QUERY
         )

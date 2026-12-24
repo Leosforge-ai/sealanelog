@@ -10,7 +10,7 @@ from app.config import Settings
 from app.db import suppression
 from app.db.connection import connect, migrate
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.voyages import assemble_voyage
+from app.engines.voyages import LegEmissions, assemble_leg
 from app.ingestion.source_licenses import COMMERCIAL_SAFE_SOURCES
 from app.schemas import (
     AISPosition,
@@ -167,20 +167,49 @@ def _write(
                 _insert_sql("vessel_anomalies", ANOMALY_COLUMNS) + " ON CONFLICT DO NOTHING",
                 [anomalies],
             )
-        voyages = []
+        voyages, phases = [], []
         for arrival in batch["arrivals"]:
-            voyage = assemble_voyage(db, PortCall.model_validate(arrival), lake)
-            if voyage:
-                voyages.append(voyage)
+            assembled = assemble_leg(db, PortCall.model_validate(arrival), lake)
+            if assembled:
+                voyages.append(assembled[0])
+                phases.append(phase_row(assembled[0].voyage_id, assembled[1], "assembled"))
         if voyages:
-            db.execute(
-                _insert_sql("voyages", VOYAGE_COLUMNS) + " ON CONFLICT DO NOTHING",
+            inserted = {row[0] for row in db.execute(
+                _insert_sql("voyages", VOYAGE_COLUMNS) + " ON CONFLICT DO NOTHING"
+                " RETURNING voyage_id",
                 [_records(voyages, VOYAGE_COLUMNS)],
-            )
+            ).fetchall()}  # fmt: skip
+            # A leg already stored keeps its CO2 and its method version: marking it with the
+            # current version would exempt an older value from the method change.
+            phases = [row for row in phases if row["voyage_id"] in inserted]
+            if phases:
+                db.execute(
+                    "INSERT INTO voyage_emissions BY NAME SELECT unnest(?, recursive := true)"
+                    " ON CONFLICT DO NOTHING",
+                    [phases],
+                )
         db.commit()
     except Exception:
         db.rollback()
         raise
+
+
+def phase_row(
+    voyage_id: str, emissions: LegEmissions, basis: str, *, scale: float = 1.0,
+    previous_t_co2: float | None = None,
+) -> dict:
+    """A ``voyage_emissions`` row; ``scale`` rescales the phase kg to a stored total."""
+    kg, hours = emissions.phase_kg, emissions.phase_h
+    return {
+        "voyage_id": voyage_id, "method_version": emissions.method_version, "basis": basis,
+        "sea_kg": kg.get("UNDERWAY", 0.0) * scale,
+        "manoeuvring_kg": kg.get("MANEUVERING", 0.0) * scale,
+        "anchored_kg": kg.get("ANCHORED", 0.0) * scale,
+        "berthed_kg": kg.get("BERTHED", 0.0) * scale,
+        "anchored_h": hours.get("ANCHORED", 0.0), "berthed_h": hours.get("BERTHED", 0.0),
+        "previous_t_co2": previous_t_co2,
+        "computed_at": datetime.now(UTC).replace(tzinfo=None),
+    }  # fmt: skip
 
 
 def fill_call_parents(db: duckdb.DuckDBPyConnection, call_ids: list[str] | None = None) -> int:
@@ -385,6 +414,26 @@ def purge_mmsis(
                     sql, {"now": now} if "$now" in sql else None
                 ).fetchone()[0]
             db.execute("DROP TABLE purge_windows")
+        deleted["voyage_emissions"] = db.execute(
+            "DELETE FROM voyage_emissions WHERE voyage_id NOT IN (SELECT voyage_id FROM voyages)"
+        ).fetchone()[0]
+        # Analysis side tables keyed by call (app/db/analytics.py), rebuilt every run anyway.
+        for table in ("call_sources", "call_emissions"):
+            if table_exists(db, table):
+                deleted[table] = db.execute(
+                    f"DELETE FROM {table} WHERE call_id NOT IN (SELECT call_id FROM port_calls)"
+                ).fetchone()[0]
+        if table_exists(db, "stay_ports"):
+            deleted["stay_ports"] = db.execute(
+                "DELETE FROM stay_ports t WHERE call_id NOT IN (SELECT call_id FROM port_calls)"
+                " OR NOT EXISTS (SELECT 1 FROM gold_stationary_stays s"
+                " WHERE s.mmsi = t.mmsi AND s.entered_at = t.entered_at)"
+            ).fetchone()[0]
+        if table_exists(db, "analysis_publication"):
+            # A request can cover a frozen month even when no Silver rows remain.
+            db.execute("UPDATE analysis_publication SET valid = FALSE, revision = '' "
+                       "WHERE revision <> ? OR ?",
+                       [suppression.revision(db), any(deleted.values())])
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.commit()
     except Exception:
@@ -618,12 +667,12 @@ class BatchWriter:
             raise
         return cls(db, settings)
 
-    def write_mrv(self, records: list[VesselEmissionsMRV]) -> None:
+    def write_mrv(self, records: list[VesselEmissionsMRV], *, berth=None) -> None:
         if not records:
             return
-        self.serialized(lambda _: self._write_mrv(records))
+        self.serialized(lambda _: self._write_mrv(records, berth))
 
-    def _write_mrv(self, records: list[VesselEmissionsMRV]) -> None:
+    def _write_mrv(self, records: list[VesselEmissionsMRV], berth) -> None:
         self.db.begin()
         try:
             updates = ", ".join(
@@ -636,6 +685,15 @@ class BatchWriter:
                 + f"{updates}, ingested_at = now()",
                 [_records(records, MRV_COLUMNS)],
             )
+            if berth:
+                if len({r.reporting_year for r in records}) != 1:
+                    raise ValueError("Berth import requires one reporting year")
+                self.db.execute(
+                    "INSERT OR REPLACE INTO mrv_berth SELECT r.imo, r.year, r.tonnes "
+                    "FROM (SELECT unnest(?) AS r)",
+                    [[{"imo": r.imo, "year": r.reporting_year, "tonnes": berth[r.imo]}
+                      for r in records if r.imo in berth]],
+                )
             vessels = self.db.execute(
                 """
                 SELECT v.mmsi, v.ais_ship_type, v.length_m, v.beam_m, mrv.mrv_ship_type
