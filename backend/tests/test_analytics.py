@@ -259,9 +259,12 @@ def test_summary_counts_and_phases(db):
     assert sea_t == pytest.approx(len(SHIPS) * 8 + 5 + 0.1)
     assert anchored_t == pytest.approx(len(SHIPS) * 2)
     assert low < berth_t < high
-    cleared_row = db.execute(
-        "SELECT calls, legs FROM agg_an_summary WHERE window_id = '7d' AND variant = 'cleared'"
-    ).fetchone()
+    # Three cleared ships: the cleared summary is withheld, not merely hidden by the API.
+    assert one(db, "SELECT count(*) FROM agg_an_summary WHERE variant = 'cleared'") == (0,)
+    cleared_row = one(
+        db, "SELECT (SELECT count(*) FROM an_calls WHERE cleared),"
+            " (SELECT count(*) FROM an_legs WHERE cleared AND kind = 'voyage')",
+    )  # fmt: skip
     # Ship 0's terminal and second Alpha calls have no positions around them: not cleared.
     assert cleared_row == (CLEARED_SHIPS * 2 + 1, CLEARED_SHIPS + 1)
     assert 0 < cleared < 1
@@ -358,6 +361,45 @@ def test_heat_map_ship_hours_co2_and_small_cells(db):
     assert speeds == [(10, pytest.approx(CLEARED_SHIPS * moving), CLEARED_SHIPS)]
     # Built once per closed day.
     assert analytics.build_heat_days(db, NOW) == 0
+
+
+def test_coarse_heat_cell_minus_its_fine_cells_never_isolates_a_ship(db):
+    # The tug crosses the 1 degree cell of the container track alone, in 0.2 degree cells of
+    # its own: those are hidden, so the 1 degree cell would give the tug's hours by subtraction.
+    for minutes in (0, 10, 20):
+        silver(db, TUG, T0 + timedelta(hours=12, minutes=minutes), 51.5, 4.9, 8, "digitraffic")
+    run(db)
+    coarse = {row[0] for row in db.execute(
+        "SELECT lat_i FROM agg_an_heat WHERE window_id = '7d' AND variant = 'all'"
+        " AND cell_deg = 1.0 AND lon_i = 4"
+    ).fetchall()}  # fmt: skip
+    assert coarse == {52}  # 52 holds one fine cell of seven ships; 51 also holds the tug's
+    fine = one(db, "SELECT count(*) FROM agg_an_heat WHERE window_id = '7d' AND variant = 'all'"
+                   " AND cell_deg = 0.2 AND lat_i BETWEEN 255 AND 259 AND lon_i BETWEEN 20 AND 24")
+    assert fine[0] > 0  # the container cells inside it stay published
+    cells, hidden = one(db, "SELECT cells, suppressed FROM agg_an_heat_windows"
+                            " WHERE window_id = '7d' AND variant = 'all' AND cell_deg = 1.0")
+    published = one(db, "SELECT count(*) FROM agg_an_heat WHERE window_id = '7d'"
+                        " AND variant = 'all' AND cell_deg = 1.0")[0]
+    assert (cells, hidden) == (published, 1)  # the withheld coarse cell is counted
+
+
+def test_class_rows_never_leave_a_remainder_of_one_to_four_ships():
+    db = duckdb.connect(":memory:")
+    db.execute("CREATE TABLE t (window_id VARCHAR, port VARCHAR, ships INTEGER, t_co2 DOUBLE)")
+    db.executemany("INSERT INTO t VALUES (?, ?, ?, ?)", [
+        # 15 ships at port P: classes a 5, b 7 and c 3 (c already below five and dropped).
+        ("30d", "P", 15, 150.0), ("30d:a", "P", 5, 50.0), ("30d:b", "P", 7, 70.0),
+        # Port Q: classes add up exactly, nothing to withhold.
+        ("30d", "Q", 10, 100.0), ("30d:a", "Q", 5, 50.0), ("30d:b", "Q", 5, 50.0),
+        # Port R: the remainder is six ships already.
+        ("30d", "R", 11, 110.0), ("30d:a", "R", 5, 50.0),
+    ])  # fmt: skip
+    assert analytics._protect_remainders(db, "t") == 1
+    kept = db.execute("SELECT window_id, port FROM t ORDER BY port, window_id").fetchall()
+    # P minus b alone leaves eight ships; a (the smallest) went, as 15 - 5 - 7 = 3.
+    assert kept == [("30d", "P"), ("30d:b", "P"), ("30d", "Q"), ("30d:a", "Q"), ("30d:b", "Q"),
+                    ("30d", "R"), ("30d:a", "R")]  # fmt: skip
 
 
 def test_rerun_is_stable(db):
@@ -471,3 +513,29 @@ def test_partial_first_month_grows_and_unmatched_fixes_do_not_count(db):
     silver(db, SHIPS[0], end + timedelta(days=1), 40, 10, 10, "digitraffic")
     run(db)
     assert one(db, query) == (end + timedelta(days=1), before + 1)
+
+
+def test_reassembled_stored_leg_keeps_its_old_version(db, monkeypatch):
+    from app.db import writer
+    from app.engines.voyages import LegEmissions
+    from app.schemas import PortCall, Voyage
+
+    rows = db.execute("SELECT * FROM voyages WHERE voyage_id NOT IN"
+                      " (SELECT voyage_id FROM voyage_emissions) ORDER BY voyage_id LIMIT 1")
+    columns = [column[0] for column in rows.description]
+    stored = Voyage.model_validate(dict(zip(columns, rows.fetchone(), strict=True)))
+    fresh = stored.model_copy(update={"voyage_id": stored.voyage_id + "x"})
+    queue = [stored, fresh]
+    monkeypatch.setattr(writer, "assemble_leg", lambda *_: (
+        queue.pop(0), LegEmissions(co2_kg=1.0, phase_kg={"UNDERWAY": 1.0})))
+    rows = db.execute("SELECT * FROM port_calls LIMIT 1")
+    columns = [column[0] for column in rows.description]
+    arrival = PortCall.model_validate(dict(zip(columns, rows.fetchone(), strict=True)))
+    batch = {key: [] for key in ("positions", "latest", "vessels", "calls", "anomalies")}
+    writer._write(db, {**batch, "arrivals": [arrival.model_dump()] * 2}, None)
+    versions = dict(db.execute(
+        "SELECT voyage_id, method_version FROM voyage_emissions WHERE voyage_id IN (?, ?)",
+        [stored.voyage_id, fresh.voyage_id],
+    ).fetchall())  # fmt: skip
+    # The stored leg was not replaced, so it stays pending for the method change.
+    assert versions == {fresh.voyage_id: 2}

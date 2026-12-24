@@ -47,6 +47,7 @@ from app.db.writer import (
     purge_mmsis,
     removal_windows,
     silver_needs_snapshot,
+    table_exists,
 )
 from app.engines.drift import STAY_RULES
 from app.schemas import AISPosition
@@ -1077,6 +1078,31 @@ def test_job_runs_every_gold_step_and_snapshots_once(writer, tmp_path):
     assert count(writer.db, "fact_port_call") == 2
     assert count(writer.db, "gold_snapshot") == 1
     make_silver_gold_job(writer, settings)()  # not due again, nothing is rewritten
+    assert count(writer.db, "gold_snapshot") == 1
+
+
+def test_job_publishes_analysis_only_once_the_method_change_is_complete(
+    writer, tmp_path, monkeypatch,
+):
+    from app.db import gold
+
+    def unfinished(serialized):
+        raise ValueError("No reference legs yet for the method migration")
+
+    settings = settings_for(tmp_path)
+    monkeypatch.setattr(gold, "apply_emission_method", unfinished)
+    make_silver_gold_job(writer, settings)()
+    assert not table_exists(writer.db, "analysis_runs") or count(writer.db, "analysis_runs") == 0
+    monkeypatch.setattr(gold, "apply_emission_method", lambda serialized: None)
+    make_silver_gold_job(writer, settings)()
+    assert count(writer.db, "analysis_runs") == 1
+
+
+def test_failed_analysis_rebuild_still_writes_the_gold_snapshot(writer, tmp_path, monkeypatch):
+    from app.db import gold
+
+    monkeypatch.setattr(gold, "run_analysis", lambda serialized: 1 / 0)
+    make_silver_gold_job(writer, settings_for(tmp_path, gold_snapshot_interval_days=7))()
     assert count(writer.db, "gold_snapshot") == 1
 
 

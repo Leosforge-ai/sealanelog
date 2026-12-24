@@ -20,10 +20,13 @@ writer. Each run:
    at berth loads with a wider band.
 4. **Aggregates** per fixed window (last 7 and 30 days, every calendar month, everything) and
    per variant (all sources, or cleared sources only), rebuilt every run. A cell with fewer
-   than ``MIN_SHIPS`` distinct ships is folded into "other" or left out, and counted.
+   than ``MIN_SHIPS`` distinct ships is folded into "other" or left out, and counted. A class
+   row is withheld too when its total minus the published class rows would leave one to four
+   ships (``_protect_remainders``).
 5. **Heat map**: ship-hours, positions and modelled CO2 per grid cell, from the cleaned track.
    Day rows are added for every closed day; window cells are recomputed while the cleaned track
-   still covers the window (90 days), and kept after.
+   still covers the window (90 days), and kept after. A 1° cell is withheld when its hidden
+   0.2° cells together hold one to four ships.
 
 No aggregate holds an MMSI, IMO or name. Every table here is rebuilt from the source tables on
 the next run (heat-map windows older than the cleaned track excepted), so a removal request
@@ -736,6 +739,7 @@ AGGREGATES = {
 }
 # Cells under MIN_SHIPS: folded into "other" (key column) or dropped. table -> (key, mode).
 SMALL_CELLS = {
+    "agg_an_summary": (None, "drop"),
     "agg_an_lane_day": (None, "drop"),
     "agg_an_port_day": (None, "drop"),
     "agg_an_lanes": (None, "drop"),
@@ -784,6 +788,63 @@ def _apply_small_cells(db: duckdb.DuckDBPyConnection, table: str) -> int:
     return hidden
 
 
+def _protect_remainders(
+    db: duckdb.DuckDBPyConnection, table: str, scope: str = "window_id",
+    is_total: str = "{a}.window_id NOT LIKE '%:%'",
+    total_id: str = "split_part({a}.window_id, ':', 1)",
+) -> int:
+    """Withhold class rows whose published total leaves 1 to 4 ships unaccounted for.
+
+    Every ship has one class, so a total row minus its published class rows gives the figures
+    of the ships in the remaining classes. When those are fewer than MIN_SHIPS, the smallest
+    published class row of that total is withheld too, until the remainder is zero or at least
+    MIN_SHIPS. ``scope`` is the column telling class rows apart; ``is_total`` (true for total
+    rows) and ``total_id`` (the total a row belongs to) are SQL with ``{a}`` for the table alias.
+    The defaults fit the window tables, whose class rows have window ids like ``30d:roro``.
+    Returns the rows withheld.
+    """
+    keys = [
+        name for name, kind in db.execute(
+            f"SELECT column_name, column_type FROM (DESCRIBE {table})"
+        ).fetchall()
+        if name != scope and kind in ("VARCHAR", "DATE", "BOOLEAN")
+    ]  # fmt: skip
+    same = "".join(f" AND p.{key} IS NOT DISTINCT FROM t.{key}" for key in keys)
+    total_keys = "".join(f", t.{key}" for key in keys)
+    withheld = 0
+    while True:
+        db.execute(
+            f"""CREATE OR REPLACE TEMP TABLE remainder_rows AS
+                WITH totals AS (
+                    SELECT {total_id.format(a="t")} AS total_id, t.* FROM {table} t
+                    WHERE {is_total.format(a="t")}
+                ), parts AS (
+                    SELECT {total_id.format(a="p")} AS total_id, p.* FROM {table} p
+                    WHERE NOT ({is_total.format(a="p")})
+                ), rest AS (
+                    SELECT t.total_id{total_keys}, any_value(t.ships) - sum(p.ships) AS ships
+                    FROM totals t JOIN parts p ON p.total_id = t.total_id{same}
+                    GROUP BY ALL
+                )
+                SELECT p.* EXCLUDE (total_id)
+                FROM parts p JOIN rest t ON p.total_id = t.total_id{same}
+                WHERE t.ships > 0 AND t.ships < $k
+                QUALIFY row_number() OVER (PARTITION BY t.total_id{total_keys}
+                                           ORDER BY p.ships, p.{scope}) = 1""",
+            {"k": MIN_SHIPS},
+        )
+        found = db.execute("SELECT count(*) FROM remainder_rows").fetchone()[0]
+        if not found:
+            break
+        match = " AND ".join(f"{table}.{key} IS NOT DISTINCT FROM r.{key}"
+                             for key in (scope, *keys))  # fmt: skip
+        db.execute(f"DELETE FROM {table} WHERE EXISTS (SELECT 1 FROM remainder_rows r"
+                   f" WHERE {match})")  # fmt: skip
+        withheld += found
+    db.execute("DROP TABLE remainder_rows")
+    return withheld
+
+
 def build_aggregates(db: duckdb.DuckDBPyConnection, now: datetime | None = None) -> dict:
     """Rebuild every window aggregate; returns rows kept and cells hidden per table."""
     now = now or _now()
@@ -794,6 +855,7 @@ def build_aggregates(db: duckdb.DuckDBPyConnection, now: datetime | None = None)
     for table, sql in AGGREGATES.items():
         db.execute(f"CREATE OR REPLACE TABLE {table} AS {sql}")
         hidden = _apply_small_cells(db, table) if table in SMALL_CELLS else 0
+        hidden += _protect_remainders(db, table)
         db.execute("INSERT INTO agg_an_suppressed VALUES (?, ?)", [table, hidden])
         result[table] = {
             "rows": db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], "hidden": hidden,
@@ -820,7 +882,12 @@ def build_aggregates(db: duckdb.DuckDBPyConnection, now: datetime | None = None)
             HAVING count(DISTINCT mmsi) >= $k""",
         {"today": now.date(), "k": MIN_SHIPS},
     )
-    result["agg_an_daily"] = {"rows": db.execute("SELECT count(*) FROM agg_an_daily").fetchone()[0]}
+    withheld = _protect_remainders(db, "agg_an_daily", "vessel_class",
+                                   "{a}.vessel_class IS NULL", "''")  # fmt: skip
+    db.execute("INSERT INTO agg_an_suppressed VALUES ('agg_an_daily', ?)", [withheld])
+    result["agg_an_daily"] = {
+        "rows": db.execute("SELECT count(*) FROM agg_an_daily").fetchone()[0], "hidden": withheld,
+    }
     return result
 
 
@@ -999,6 +1066,27 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
         day_end = min(end.date(), last.date())
         if day_end <= days_start and kind == "month":
             continue
+        span = {"d0": datetime.combine(days_start, datetime.min.time()),
+                "d1": datetime.combine(day_end, datetime.min.time())}
+        # Ships per fine cell; coarse cells take their ships from the same fine indices, so
+        # values (summed from fine day rows) and ships always agree on the cell.
+        db.execute(
+            f"""CREATE OR REPLACE TEMP TABLE heat_points AS
+                SELECT DISTINCT v.variant, s.mmsi,
+                       floor(s.latitude / {HEAT_CELL_DEG[0]})::INTEGER AS lat_i,
+                       floor(s.longitude / {HEAT_CELL_DEG[0]})::INTEGER AS lon_i
+                FROM (
+                    SELECT mmsi, latitude, longitude, source FROM silver_ais_positions
+                    WHERE ts >= $d0 AND ts < $d1 AND record_kind = 'underway'
+                      AND mmsi NOT IN (SELECT mmsi FROM suppression)
+                    UNION ALL
+                    SELECT mmsi, latitude, longitude, source
+                    FROM ({_stays_sql("$d0", "$d1")})
+                ) s, (SELECT unnest(['all', 'cleared']) AS variant) v
+                WHERE v.variant = 'all' OR s.source IN {CLEARED}""",
+            span,
+        )
+        candidates = {}
         for cell in HEAT_CELL_DEG:
             factor = round(cell / HEAT_CELL_DEG[0])
             db.execute(
@@ -1014,44 +1102,57 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
                                sum(co2_kg) AS co2_kg
                         FROM agg_an_heat_day WHERE day >= $d0 AND day < $d1 GROUP BY ALL
                     ), ships AS (
-                        SELECT v.variant, floor(s.latitude / {cell})::INTEGER AS lat_i,
-                               floor(s.longitude / {cell})::INTEGER AS lon_i,
-                               count(DISTINCT s.mmsi) AS ships
-                        FROM (
-                            SELECT mmsi, latitude, longitude, source FROM silver_ais_positions
-                            WHERE ts >= $d0 AND ts < $d1 AND record_kind = 'underway'
-                              AND mmsi NOT IN (SELECT mmsi FROM suppression)
-                            UNION ALL
-                            SELECT mmsi, latitude, longitude, source
-                            FROM ({_stays_sql("$d0", "$d1")})
-                        ) s, (SELECT unnest(['all', 'cleared']) AS variant) v
-                        WHERE v.variant = 'all' OR s.source IN {CLEARED}
-                        GROUP BY ALL
+                        SELECT variant, floor(lat_i / {factor})::INTEGER AS lat_i,
+                               floor(lon_i / {factor})::INTEGER AS lon_i,
+                               count(DISTINCT mmsi) AS ships
+                        FROM heat_points GROUP BY ALL
                     )
                     SELECT d.*, coalesce(s.ships, 0) AS ships
                     FROM days d LEFT JOIN ships s USING (variant, lat_i, lon_i)""",
-                {"d0": datetime.combine(days_start, datetime.min.time()),
-                 "d1": datetime.combine(day_end, datetime.min.time())},
+                span,
             )
+            candidates[cell] = dict(db.execute(
+                "SELECT variant, count(*) FROM heat_cells GROUP BY variant"
+            ).fetchall())  # fmt: skip
             db.execute(
                 f"""INSERT INTO agg_an_heat
                     SELECT $w, variant, {cell}, lat_i, lon_i, ship_hours, positions, co2_kg, ships
                     FROM heat_cells WHERE ships >= $k""",
                 {"w": window_id, "k": MIN_SHIPS},
             )
-            db.execute(
-                f"""INSERT OR REPLACE INTO agg_an_heat_windows
-                    SELECT $w, v.variant, {cell}, $s, $e,
-                           count(h.ships) FILTER (h.ships >= $k),
-                           count(h.ships) FILTER (h.ships < $k), $now
-                    FROM (SELECT unnest(['all', 'cleared']) AS variant) v
-                    LEFT JOIN heat_cells h USING (variant) GROUP BY v.variant""",
-                {"w": window_id, "k": MIN_SHIPS, "now": now,
-                 "s": datetime.combine(days_start, datetime.min.time()),
-                 "e": datetime.combine(day_end, datetime.min.time())},
-            )
+            if factor > 1:
+                # A coarse cell minus its published fine cells gives the hidden fine cells
+                # together: withhold the coarse cell when they hold one to four ships.
+                db.execute(
+                    f"""DELETE FROM agg_an_heat h USING (
+                            SELECT p.variant, floor(p.lat_i / {factor})::INTEGER AS lat_i,
+                                   floor(p.lon_i / {factor})::INTEGER AS lon_i
+                            FROM heat_points p
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM agg_an_heat f
+                                WHERE f.window_id = $w AND f.cell_deg = {HEAT_CELL_DEG[0]}
+                                  AND f.variant = p.variant AND f.lat_i = p.lat_i
+                                  AND f.lon_i = p.lon_i)
+                            GROUP BY ALL HAVING count(DISTINCT p.mmsi) < $k
+                        ) r
+                        WHERE h.window_id = $w AND h.cell_deg = {cell} AND h.variant = r.variant
+                          AND h.lat_i = r.lat_i AND h.lon_i = r.lon_i""",
+                    {"w": window_id, "k": MIN_SHIPS},
+                )
+        for cell in HEAT_CELL_DEG:
+            for variant in VARIANTS:
+                published = db.execute(
+                    "SELECT count(*) FROM agg_an_heat WHERE window_id = ? AND cell_deg = ?"
+                    " AND variant = ?", [window_id, cell, variant],
+                ).fetchone()[0]
+                db.execute(
+                    "INSERT OR REPLACE INTO agg_an_heat_windows VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [window_id, variant, cell, span["d0"], span["d1"], published,
+                     candidates[cell].get(variant, 0) - published, now],
+                )  # fmt: skip
         built[window_id] = True
     db.execute("DROP TABLE IF EXISTS heat_cells")
+    db.execute("DROP TABLE IF EXISTS heat_points")
     return built
 
 

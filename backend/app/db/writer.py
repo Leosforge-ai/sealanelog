@@ -174,15 +174,20 @@ def _write(
                 voyages.append(assembled[0])
                 phases.append(phase_row(assembled[0].voyage_id, assembled[1], "assembled"))
         if voyages:
-            db.execute(
-                _insert_sql("voyages", VOYAGE_COLUMNS) + " ON CONFLICT DO NOTHING",
+            inserted = {row[0] for row in db.execute(
+                _insert_sql("voyages", VOYAGE_COLUMNS) + " ON CONFLICT DO NOTHING"
+                " RETURNING voyage_id",
                 [_records(voyages, VOYAGE_COLUMNS)],
-            )
-            db.execute(
-                "INSERT INTO voyage_emissions BY NAME SELECT unnest(?, recursive := true)"
-                " ON CONFLICT DO NOTHING",
-                [phases],
-            )
+            ).fetchall()}  # fmt: skip
+            # A leg already stored keeps its CO2 and its method version: marking it with the
+            # current version would exempt an older value from the method change.
+            phases = [row for row in phases if row["voyage_id"] in inserted]
+            if phases:
+                db.execute(
+                    "INSERT INTO voyage_emissions BY NAME SELECT unnest(?, recursive := true)"
+                    " ON CONFLICT DO NOTHING",
+                    [phases],
+                )
         db.commit()
     except Exception:
         db.rollback()

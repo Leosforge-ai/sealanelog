@@ -818,11 +818,22 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
                 if rescaled := apply_emission_method(writer.serialized):
                     logger.info("Stored legs moved to emission method %s: %s",
                                 METHOD_VERSION, rescaled)
+                method_done = True
             except Exception:
+                method_done = False
                 logger.exception("Emission method %s not applied; retrying next run",
                                  METHOD_VERSION)
-            analysis = run_analysis(writer.serialized)
-            logger.info("Analysis aggregates rebuilt: %s", analysis["timings_s"])
+            if method_done:
+                try:  # a failed rebuild must not cost the snapshot below
+                    analysis = run_analysis(writer.serialized)
+                    logger.info("Analysis aggregates rebuilt: %s", analysis["timings_s"])
+                except Exception:
+                    logger.exception("Analysis aggregates not rebuilt; retrying next run")
+            else:
+                # Legs under two method versions would be summed as one; the last complete
+                # build (if any) stays published.
+                logger.warning("Analysis aggregates not rebuilt until method %s is applied",
+                               METHOD_VERSION)
             today = datetime.now(UTC).date()
             if writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(

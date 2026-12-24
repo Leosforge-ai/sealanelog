@@ -195,13 +195,21 @@ def analytics_cache():
 async def test_class_filter_scopes_counts_traffic_and_percentiles(settings):
     async with api(settings) as client:
         filters = {"window": "7d", "variant": "all", "class": "container_2000_8000_teu"}
-        summary = (await get(client, "/summary", **filters))["summary"]
-        assert (summary["calls"], summary["ships"]) == (17, 7)
+        # The lane and Beta have container ships only, so their class rows equal the totals.
         assert (await get(client, "/lanes", **filters))["lanes"][0]["legs"] == 8
-        assert (await get(client, "/ports", **filters))["ports"][0]["calls"] == 9
+        ports = (await get(client, "/ports", **filters))["ports"]
+        assert [(p["main_port_id"], p["calls"]) for p in ports] == [("UN:BEBBB", 7)]
         assert (await get(client, "/fleet", **filters))["class"][0]["ships"] == 7
         assert (await get(client, "/emissions", **filters))["intensity"][0]["legs"] == 8
-        assert (await get(client, "/daily", **filters))["days"][0]["calls"] == 7
+        # Alpha, the 7-day summary and the first day also hold the tug: the total minus the
+        # container ships would give the tug's own figures, so the class rows are withheld.
+        assert (await get(client, "/summary", **filters))["summary"] is None
+        total = (await get(client, "/ports", window="7d", variant="all"))["ports"]
+        assert ("UN:NLAAA", 9 + 1) in [(p["main_port_id"], p["calls"]) for p in total]
+        days = await get(client, "/daily", **filters)
+        everyone = await get(client, "/daily", variant="all", window="7d")
+        assert [d["day"] for d in everyone["days"]] == ["2026-12-15", "2026-12-16"]
+        assert [(d["day"], d["calls"]) for d in days["days"]] == [("2026-12-16", 8)]
         filters["class"] = "other"
         assert (await get(client, "/summary", **filters))["summary"] is None
         assert (await get(client, "/ports", **filters))["ports"] == []
