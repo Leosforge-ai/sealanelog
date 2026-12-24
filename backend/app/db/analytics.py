@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS agg_an_speed_day (
     vessel_class VARCHAR NOT NULL,
     sog_bin     INTEGER NOT NULL,   -- floor(knots), 25 = 25 kn or more
     hours       DOUBLE NOT NULL,
-    ships       INTEGER NOT NULL,   -- distinct ships of the class that day (all bins)
+    ships       INTEGER NOT NULL,   -- distinct ships of the class in this speed bin that day
     PRIMARY KEY (day, vessel_class, sog_bin)
 );
 CREATE TABLE IF NOT EXISTS agg_an_coverage_day (
@@ -465,6 +465,38 @@ def _base_tables(db: duckdb.DuckDBPyConnection, now: datetime) -> None:
                    {CLASS_SQL} AS vessel_class
             FROM legs l LEFT JOIN vessels v ON v.mmsi = l.mmsi"""
     )
+
+
+def berth_validation(db: duckdb.DuckDBPyConnection, year: int) -> list[tuple]:
+    """Compare matched ships by type after building an_calls and an_legs.
+
+    Reported annual EU/EEA berth / total versus observed EU/EEA berth / observed
+    port and leg CO2. Different periods and coverage make this a plausibility check.
+    """
+    from app.engines.emissions import LOW_SULPHUR_BERTH_COUNTRIES
+
+    return db.execute(
+        """WITH calls AS (
+            SELECT v.imo, sum(c.berth_kg_central) AS berth,
+                   sum(c.berth_kg_central+c.anchored_kg_central+c.other_kg_central) AS total
+            FROM an_calls c JOIN vessels v USING (mmsi) JOIN ports p USING (port_id)
+            WHERE c.cleared AND c.basis <> 'not_modelled' AND p.country_code IN $eea
+            GROUP BY v.imo
+        ), legs AS (
+            SELECT v.imo, sum(l.t_co2)*1000 AS kg
+            FROM an_legs l JOIN vessels v USING (mmsi)
+            WHERE l.cleared GROUP BY v.imo HAVING sum(l.t_co2)>0
+        )
+        SELECT m.mrv_ship_type, count(*) AS ships,
+               round(100*sum(b.co2_tonnes)/sum(m.total_co2_tonnes), 2) AS reported_pct,
+               round(100*sum(c.berth)/sum(c.total+l.kg), 2) AS observed_pct
+        FROM mrv_berth b JOIN vessel_emissions_mrv m USING (imo, reporting_year)
+        JOIN calls c USING (imo) JOIN legs l USING (imo)
+        WHERE b.reporting_year=$year AND m.total_co2_tonnes>0
+          AND b.co2_tonnes BETWEEN 0 AND m.total_co2_tonnes AND m.mrv_ship_type IS NOT NULL
+        GROUP BY m.mrv_ship_type HAVING count(*) >= $k ORDER BY ships DESC, m.mrv_ship_type""",
+        {"eea": sorted(LOW_SULPHUR_BERTH_COUNTRIES - {"GB"}), "year": year, "k": MIN_SHIPS},
+    ).fetchall()
 
 
 def _windows_table(db: duckdb.DuckDBPyConnection, now: datetime) -> list:
@@ -899,9 +931,8 @@ def build_heat_days(db: duckdb.DuckDBPyConnection, now: datetime | None = None) 
                 WITH s AS (SELECT * FROM ({_segments_sql(start, end)})
                            WHERE source IN {nordic} AND sog > 1)
                 SELECT $start::DATE, s.vessel_class, least(floor(s.sog), 25)::INTEGER,
-                       sum(s.hours), any_value(c.ships)
-                FROM s JOIN (SELECT vessel_class, count(DISTINCT mmsi) AS ships FROM s
-                             GROUP BY ALL) c USING (vessel_class)
+                       sum(s.hours), count(DISTINCT s.mmsi)
+                FROM s
                 GROUP BY ALL""",
             params,
         )

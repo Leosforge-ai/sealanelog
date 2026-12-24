@@ -165,6 +165,7 @@ def test_mrv_squared_speed_override_above_three_knots():
     calibrated = estimate_ttw(ship, 7, "UNDERWAY", mrv)
     assert calibrated.basis == "MRV_CALIBRATED"
     assert calibrated.kg_per_nm == 50
+    assert estimate_ttw(ship, 102, "UNDERWAY", mrv).kg_per_nm == 450
     assert calibrated.kg_per_hour == 350
     assert estimate_ttw(ship, 4, "MANEUVERING", mrv).basis == "MRV_CALIBRATED"
     assert estimate_ttw(ship, 2.5, "ANCHORED", mrv).basis == "AIS_PHYSICS"
@@ -247,6 +248,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
         "CO₂ emissions per transport work (mass) on laden voyages [g CO₂ / m tonnes · n miles]",
         f"{prefix}CO₂ emissions per transport work (mass) [g CO₂ / m tonnes · n miles]",
         "Time spent at sea [hours]",
+        "CO₂ emissions which occurred within ports under a MS jurisdiction at berth [m tonnes]",
+        "CO₂eq emissions which occurred within ports under a MS jurisdiction at berth [m tonnes]",
     ]
     for sheet in (partial, full):
         sheet.append(["EU MRV Publication of information"])
@@ -268,6 +271,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
             999,
             8.9,
             400,
+            42,
+            55,
         ]
     )
     partial.append(
@@ -292,7 +297,9 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
     path = tmp_path / "EU-publication.xlsx"
     workbook.save(path)
 
-    [record] = read_mrv(path, year)
+    berth = {}
+    [record] = read_mrv(path, year, berth=berth)
+    assert berth == {IMO: 42}
     with pytest.raises(ValueError, match="reporting year"):
         read_mrv(path, year + 1)
     assert record.imo == IMO
@@ -322,7 +329,8 @@ def test_xlsx_fuzzy_headers_real_excel_upsert_and_backfill(settings, tmp_path, y
 
     writer = BatchWriter.open(settings)
     try:
-        writer.write_mrv([record])
+        writer.write_mrv([record], berth=berth)
+        assert writer.db.execute("SELECT * FROM mrv_berth").fetchall() == [(IMO, year, 42)]
         writer.write_mrv([record.model_copy(update={"ttw_kg_co2_per_nm": 220})])
         writer.write_mrv(
             [

@@ -657,12 +657,12 @@ class BatchWriter:
             raise
         return cls(db, settings)
 
-    def write_mrv(self, records: list[VesselEmissionsMRV]) -> None:
+    def write_mrv(self, records: list[VesselEmissionsMRV], *, berth=None) -> None:
         if not records:
             return
-        self.serialized(lambda _: self._write_mrv(records))
+        self.serialized(lambda _: self._write_mrv(records, berth))
 
-    def _write_mrv(self, records: list[VesselEmissionsMRV]) -> None:
+    def _write_mrv(self, records: list[VesselEmissionsMRV], berth) -> None:
         self.db.begin()
         try:
             updates = ", ".join(
@@ -675,6 +675,15 @@ class BatchWriter:
                 + f"{updates}, ingested_at = now()",
                 [_records(records, MRV_COLUMNS)],
             )
+            if berth:
+                if len({r.reporting_year for r in records}) != 1:
+                    raise ValueError("Berth import requires one reporting year")
+                self.db.execute(
+                    "INSERT OR REPLACE INTO mrv_berth SELECT r.imo, r.year, r.tonnes "
+                    "FROM (SELECT unnest(?) AS r)",
+                    [[{"imo": r.imo, "year": r.reporting_year, "tonnes": berth[r.imo]}
+                      for r in records if r.imo in berth]],
+                )
             vessels = self.db.execute(
                 """
                 SELECT v.mmsi, v.ais_ship_type, v.length_m, v.beam_m, mrv.mrv_ship_type

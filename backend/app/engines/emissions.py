@@ -229,7 +229,8 @@ def estimate_ttw(
     speed_ratio = speed_knots / factors.service_knots
     if speed_knots > MRV_MIN_KNOTS and mode in ("UNDERWAY", "MANEUVERING") and mrv \
             and has_mrv_intensity(mrv):
-        intensity = mrv.ttw_kg_co2_per_nm * speed_ratio**2
+        # Limit extrapolation on bad AIS speeds and jumps with missing SOG.
+        intensity = mrv.ttw_kg_co2_per_nm * min(speed_ratio, 1.5)**2
         return Estimate(intensity * speed_knots, intensity, "MRV_CALIBRATED")
 
     size, _ = factors.size_bin(vessel.length_m)

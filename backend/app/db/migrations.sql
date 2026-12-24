@@ -233,3 +233,11 @@ CREATE TABLE IF NOT EXISTS emission_method_runs (
     finished_at        TIMESTAMP,
     summary            VARCHAR
 );
+
+-- Separate from the published annual MRV schema. Missing reports are not zeroes.
+CREATE TABLE IF NOT EXISTS mrv_berth (
+    imo INTEGER NOT NULL,
+    reporting_year INTEGER NOT NULL,
+    co2_tonnes DOUBLE CHECK (co2_tonnes >= 0),
+    PRIMARY KEY (imo, reporting_year)
+);

@@ -178,7 +178,12 @@ def _rescale_with_positions(serialized: Serialized, legs: list[dict]) -> int:
             if old.co2_kg <= 0 or new.co2_kg <= 0:
                 continue
             previous = leg["estimated_voyage_ttw_t_co2"]
-            new_t = previous * new.co2_kg / old.co2_kg
+            # Stale navigation status and sparse tracks can switch a whole leg
+            # between propulsion models. Treat extreme ratios as missing evidence.
+            ratio = new.co2_kg / old.co2_kg
+            if not 0.25 <= ratio <= 4:
+                continue
+            new_t = previous * ratio
             updates.append({"voyage_id": leg["voyage_id"], "new_t": new_t})
             phases.append(phase_row(leg["voyage_id"], new, "positions",
                                     scale=new_t * 1000 / new.co2_kg, previous_t_co2=previous))
@@ -281,6 +286,8 @@ def apply_emission_method(serialized: Serialized, now: datetime | None = None) -
     with_positions = _rescale_with_positions(serialized, inside)
     rest = serialized(_pending)
     by_class = _rescale_by_class(serialized, rest)
+    if by_class != len(rest):
+        raise ValueError("No reference legs yet for the method migration")
 
     def finish(db):
         summary = {"method_version": METHOD_VERSION, "positions": with_positions,

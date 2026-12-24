@@ -421,7 +421,10 @@ def test_new_legs_assembled_under_version_2_are_not_rescaled(db):
         "SELECT voyage_id, estimated_voyage_ttw_t_co2 FROM voyages"
         " WHERE voyage_id IN (SELECT voyage_id FROM voyage_emissions)"
     ).fetchall())  # fmt: skip
-    apply_emission_method(lambda operation: operation(db), NOW)
+    # The two unversioned shifts have no track and no migrated reference legs.
+    with pytest.raises(ValueError, match="No reference legs"):
+        apply_emission_method(lambda operation: operation(db), NOW)
+    assert one(db, "SELECT finished_at FROM emission_method_runs")[0] is None
     after = dict(db.execute(
         "SELECT voyage_id, estimated_voyage_ttw_t_co2 FROM voyages"
         " WHERE voyage_id IN (SELECT voyage_id FROM voyage_emissions WHERE basis = 'assembled')"
@@ -437,3 +440,18 @@ def test_version_1_and_2_differ_only_by_method_on_a_berthed_hour():
     v2 = estimate_ttw(vessel, 0, "BERTHED").kg_per_hour
     assert v1 == pytest.approx((1100 + 480) * 190 / 1000 * 3.114)
     assert v2 == pytest.approx((1100 * AUX + 480 * BOIL) * CF)
+
+
+def test_berth_validation_matches_imo_and_hides_small_classes(db):
+    run(db)
+    db.execute("""INSERT INTO vessel_emissions_mrv (imo, reporting_year, mrv_ship_type,
+                  total_co2_tonnes) SELECT imo, 2025, 'Container', 100 FROM vessels
+                  WHERE imo IS NOT NULL""")
+    db.execute("INSERT INTO mrv_berth SELECT imo, 2025, 12 FROM vessel_emissions_mrv")
+    assert analytics.berth_validation(db, 2025) == []  # three cleared ships
+    db.execute("UPDATE an_calls SET cleared = TRUE")
+    db.execute("UPDATE an_legs SET cleared = TRUE")
+    [(kind, ships, reported, observed)] = analytics.berth_validation(db, 2025)
+    assert (kind, ships, reported) == ("Container", 7, 12)
+    assert 0 < observed < 100
+    assert analytics.berth_validation(db, 2024) == []
