@@ -94,7 +94,8 @@ async def test_default_variant_is_cleared_and_credits_follow_the_variant(setting
         assert "openwaters_personal" in {source["key"] for source in everything["sources"]}
         assert "ODbL" in everything["licence_notice"]
         assert everything["not_for_commercial_reuse"] is True
-        assert everything["summary"]["calls"] > cleared["summary"]["calls"]
+        assert everything["summary"]["calls"] == 18
+        assert cleared["summary"] is None  # below the disclosure threshold
 
 
 @sync
@@ -188,3 +189,31 @@ def analytics_cache():
     from app.api.routes_analysis import CACHE_CONTROL
 
     return CACHE_CONTROL
+
+
+@sync
+async def test_class_filter_scopes_counts_traffic_and_percentiles(settings):
+    async with api(settings) as client:
+        filters = {"window": "7d", "variant": "all", "class": "container_2000_8000_teu"}
+        summary = (await get(client, "/summary", **filters))["summary"]
+        assert (summary["calls"], summary["ships"]) == (17, 7)
+        assert (await get(client, "/lanes", **filters))["lanes"][0]["legs"] == 8
+        assert (await get(client, "/ports", **filters))["ports"][0]["calls"] == 9
+        assert (await get(client, "/fleet", **filters))["class"][0]["ships"] == 7
+        assert (await get(client, "/emissions", **filters))["intensity"][0]["legs"] == 8
+        assert (await get(client, "/daily", **filters))["days"][0]["calls"] == 7
+        filters["class"] = "other"
+        assert (await get(client, "/summary", **filters))["summary"] is None
+        assert (await get(client, "/ports", **filters))["ports"] == []
+
+
+@sync
+async def test_details_suppress_sparse_days_and_unknown_pairs(settings):
+    async with api(settings) as client:
+        lane = (await get(client, "/lanes/UN:NLAAA/UN:BEBBB", variant="all"))["lanes"][0]
+        assert lane["mean_knots"] > 0
+        assert [(d["legs"], d["ships"]) for d in lane["days"]] == [(7, 7)]
+        port = (await get(client, "/ports/UN:NLAAA", variant="all"))["ports"][0]
+        assert [(d["calls"], d["ships"]) for d in port["days"]] == [(8, 8)]
+        for path in ("/lanes/UN:NLAAA/UN:BEBBB", "/ports/UN:HKHKG"):
+            assert (await client.get("/api/analysis" + path)).status_code == 404

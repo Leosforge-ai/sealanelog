@@ -119,7 +119,7 @@ export default function Heatmap() {
     })
   }, [cells, index, thresholds, zoom, showLanes, lanes.data, heat.data, cell, lang, t, metric]) // format follows metric and lang
 
-  const windows = (meta.data?.windows ?? []).filter((w) => w.id !== 'all')
+  const windows = (meta.data?.windows ?? []).filter((w) => meta.data?.heat_windows.includes(w.id))
   const top = useMemo(() => [...cells].sort((a, b) => b[index] - a[index]).slice(0, 20), [cells, index])
   const metricText = metric === 'ship_hours' ? text.heatHours : metric === 'co2_kg' ? text.heatCo2 : text.heatPositions
 
@@ -168,6 +168,7 @@ export default function Heatmap() {
           <small>{t('Cell')}: {cell === 1 ? '1°' : '0.2°'} · {t('cells shown')}: {formatNumber(cells.length, lang)} · {t('hidden (under five ships)')}: {formatNumber(heat.data?.suppressed_cells ?? 0, lang)}</small>
         </div>
       </div>
+      {heat.data && <p className="an-note">{t('Period')} (UTC) · {heat.data.window.start.slice(0, 10)} ≤ {t('Day')} &lt; {heat.data.window.end.slice(0, 10)}</p>}
       <p>{metricText}</p>
       <p>{text.heatRules}</p>
       {showLanes && <p>{text.heatLanes}</p>}

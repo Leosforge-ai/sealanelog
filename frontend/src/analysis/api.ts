@@ -23,6 +23,7 @@ export interface Meta {
   variants: Variant[]
   default_variant: Variant
   heat_cell_deg: number[]
+  heat_windows: string[]
   retention: { raw_positions_days: number; cleaned_positions_days: number }
   licence_notice: string | null
   built_at: string
@@ -43,6 +44,7 @@ export interface Ports extends Header {
   waiting_rule: { max_hours_before_arrival: number; max_distance_km: number }
 }
 export interface Fleet extends Header {
+  available_classes: string[]
   class: { key: string; ships: number }[]
   length_band: { key: string; ships: number }[]
   flag: { key: string; ships: number }[]
@@ -102,21 +104,20 @@ export type Loaded<T> = { data: T | null; error: string | null; loading: boolean
 
 /** Fetch one analysis endpoint; refetches when the URL changes and ignores stale answers. */
 export function useAnalysis<T>(url: string | null): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ data: null, error: null, loading: Boolean(url) })
+  const [state, setState] = useState<(Loaded<T> & { url: string }) | null>(null)
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
-    setState({ data: null, error: null, loading: true })
     fetch(url, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(response.status === 503 ? 'not_built' : `HTTP ${response.status}`)
         return response.json() as Promise<T>
       })
-      .then((data) => setState({ data, error: null, loading: false }))
+      .then((data) => setState({ url, data, error: null, loading: false }))
       .catch((error: Error) => {
-        if (error.name !== 'AbortError') setState({ data: null, error: error.message, loading: false })
+        if (error.name !== 'AbortError') setState({ url, data: null, error: error.message, loading: false })
       })
     return () => controller.abort()
   }, [url])
-  return state
+  return state?.url === url ? state : { data: null, error: null, loading: Boolean(url) }
 }

@@ -168,6 +168,11 @@ def _header(db, window_id: str, variant: str, *extra_sources: str) -> dict:
 
 WindowQuery = Annotated[str, Query(pattern=r"^(7d|30d|all|\d{4}-\d{2})$")]
 VariantQuery = Annotated[Variant | None, Query()]
+ClassQuery = Annotated[str | None, Query(alias="class", pattern="^[a-z0-9_]{1,60}$")]
+
+
+def _scope(window: str, vessel_class: str | None) -> str:
+    return f"{window}:{vessel_class}" if vessel_class else window
 
 
 @router.get("/meta")
@@ -187,6 +192,9 @@ async def meta(request: Request, response: Response) -> dict:
             "default_variant": settings.analysis_default_variant
             if settings.analysis_all_sources else "cleared",
             "heat_cell_deg": list(HEAT_CELL_DEG),
+            "heat_windows": [r["window_id"] for r in read_rows(
+                db, "SELECT DISTINCT window_id FROM agg_an_heat_windows ORDER BY window_id"
+            )],
             "retention": {"raw_positions_days": settings.lake_retention_days,
                           "cleaned_positions_days": settings.silver_retention_days},
             "licence_notice": ODBL_NOTICE if settings.analysis_all_sources else None,
@@ -198,13 +206,14 @@ async def meta(request: Request, response: Response) -> dict:
 @router.get("/summary")
 async def summary(
     request: Request, response: Response, window: WindowQuery = "30d",
-    variant: VariantQuery = None,
+    vessel_class: ClassQuery = None, variant: VariantQuery = None,
 ) -> dict:
     variant = _variant(request, variant)
 
     def build(db, run):
-        rows = read_rows(db, "SELECT * FROM agg_an_summary WHERE window_id = ? AND variant = ?",
-                         [window, variant])  # fmt: skip
+        rows = read_rows(db, "SELECT * EXCLUDE (window_id, variant) FROM agg_an_summary"
+                             " WHERE window_id = ? AND variant = ? AND ships >= ?",
+                         [_scope(window, vessel_class), variant, MIN_SHIPS])  # fmt: skip
         suppressed = {r["table_name"]: r["cells"]
                       for r in read_rows(db, "SELECT * FROM agg_an_suppressed")}  # fmt: skip
         return {**_header(db, window, variant, "thetis_mrv", "imo_ghg4"),
@@ -216,10 +225,13 @@ async def summary(
 PORT_NAME = """(SELECT name FROM ports WHERE port_id = {col})"""
 
 
+@router.get("/lanes/{origin}/{dest}")
 @router.get("/lanes")
 async def lanes(
     request: Request, response: Response, window: WindowQuery = "30d",
-    variant: VariantQuery = None, limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    vessel_class: ClassQuery = None, variant: VariantQuery = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    origin: str | None = None, dest: str | None = None,
 ) -> dict:
     variant = _variant(request, variant)
 
@@ -233,21 +245,33 @@ async def lanes(
                FROM agg_an_lanes l
                JOIN ports a ON a.port_id = l.lane_a JOIN ports b ON b.port_id = l.lane_b
                WHERE l.window_id = ? AND l.variant = ?
+                 AND (? IS NULL OR (l.lane_a = least(?, ?) AND l.lane_b = greatest(?, ?)))
                ORDER BY l.legs DESC, l.lane_a, l.lane_b LIMIT ?""",
-            [window, variant, limit],
+            [_scope(window, vessel_class), variant, origin, origin, dest, origin, dest, limit],
         )
         for row in rows:
             row.pop("window_id"), row.pop("variant")
+        if origin is not None and not rows:
+            raise HTTPException(404, "Lane unavailable")
+        if origin is not None:
+            rows[0]["days"] = read_rows(
+                db, "SELECT day, legs, ships FROM agg_an_lane_day WHERE window_id = ?"
+                    " AND variant = ? AND lane_a = ? AND lane_b = ? ORDER BY day",
+                [_scope(window, vessel_class), variant, rows[0]["lane_a"], rows[0]["lane_b"]],
+            )
         return {**_header(db, window, variant, "nga_wpi", "unlocode", "thetis_mrv", "imo_ghg4"),
                 "lanes": rows, "co2_modelled": True}
 
     return await _respond(request, response, build)
 
 
+@router.get("/ports/{port_id}")
 @router.get("/ports")
 async def ports(
     request: Request, response: Response, window: WindowQuery = "30d",
-    variant: VariantQuery = None, limit: Annotated[int, Query(ge=1, le=200)] = 40,
+    vessel_class: ClassQuery = None, variant: VariantQuery = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 40,
+    port_id: str | None = None,
 ) -> dict:
     variant = _variant(request, variant)
 
@@ -259,16 +283,25 @@ async def ports(
                        LIMIT 1) AS terminal_link
                FROM agg_an_ports p JOIN ports r ON r.port_id = p.main_port_id
                WHERE p.window_id = ? AND p.variant = ?
+                 AND (? IS NULL OR p.main_port_id = ?)
                ORDER BY p.calls DESC, p.main_port_id LIMIT ?""",
-            [window, variant, limit],
+            [_scope(window, vessel_class), variant, port_id, port_id, limit],
         )
+        if port_id is not None and not rows:
+            raise HTTPException(404, "Port unavailable")
+        if port_id is not None:
+            rows[0]["days"] = read_rows(
+                db, "SELECT day, calls, ships FROM agg_an_port_day WHERE window_id = ?"
+                    " AND variant = ? AND main_port_id = ? ORDER BY day",
+                [_scope(window, vessel_class), variant, port_id],
+            )
         ids = [row["main_port_id"] for row in rows]
         classes = read_rows(
             db,
             """SELECT main_port_id, vessel_class, calls, ships FROM agg_an_port_classes
                WHERE window_id = ? AND variant = ? AND main_port_id IN (SELECT unnest(?))
                ORDER BY calls DESC""",
-            [window, variant, ids],
+            [_scope(window, vessel_class), variant, ids],
         )
         terminals = read_rows(
             db,
@@ -277,7 +310,7 @@ async def ports(
                LEFT JOIN port_parents pp ON pp.port_id = t.port_id
                WHERE t.window_id = ? AND t.variant = ? AND t.main_port_id IN (SELECT unnest(?))
                ORDER BY t.calls DESC""",
-            [window, variant, ids],
+            [_scope(window, vessel_class), variant, ids],
         )
         for row in rows:
             row.pop("window_id"), row.pop("variant")
@@ -300,7 +333,7 @@ async def ports(
 @router.get("/fleet")
 async def fleet(
     request: Request, response: Response, window: WindowQuery = "30d",
-    variant: VariantQuery = None,
+    vessel_class: ClassQuery = None, variant: VariantQuery = None,
 ) -> dict:
     variant = _variant(request, variant)
 
@@ -309,6 +342,11 @@ async def fleet(
             db,
             """SELECT dimension, key, ships FROM agg_an_fleet
                WHERE window_id = ? AND variant = ? ORDER BY dimension, ships DESC, key""",
+            [_scope(window, vessel_class), variant],
+        )
+        options = read_rows(
+            db, "SELECT key FROM agg_an_fleet WHERE window_id = ? AND variant = ?"
+                " AND dimension = 'class' AND key <> 'other' ORDER BY ships DESC, key",
             [window, variant],
         )
         grouped: dict[str, list] = {}
@@ -328,6 +366,8 @@ async def fleet(
         )
         kept = {}
         for row in speed:
+            if vessel_class and vessel_class != row["vessel_class"]:
+                continue
             if row["max_daily_ships"] >= MIN_SHIPS:
                 kept.setdefault(row["vessel_class"], []).append(row)
         speed_out = [
@@ -336,6 +376,7 @@ async def fleet(
             for key, items in kept.items()
         ]  # fmt: skip
         return {**_header(db, window, variant),
+                "available_classes": [item["key"] for item in options],
                 "class": grouped.get("class", []), "length_band": grouped.get("length_band", []),
                 "flag": grouped.get("flag", []), "speed_profile": speed_out,
                 "speed_profile_sources": ["digitraffic", "barentswatch"],
@@ -347,28 +388,29 @@ async def fleet(
 @router.get("/emissions")
 async def emissions_view(
     request: Request, response: Response, window: WindowQuery = "30d",
-    variant: VariantQuery = None,
+    vessel_class: ClassQuery = None, variant: VariantQuery = None,
 ) -> dict:
     variant = _variant(request, variant)
 
     def build(db, run):
+        scope = [_scope(window, vessel_class), variant]
         where = "WHERE window_id = ? AND variant = ?"
         by_class = read_rows(
             db, f"SELECT * EXCLUDE (window_id, variant) FROM agg_an_emissions_class {where}"
-                " ORDER BY sea_t + berth_t DESC", [window, variant])  # fmt: skip
+                " ORDER BY sea_t + berth_t DESC", scope)  # fmt: skip
         intensity = read_rows(
             db, f"SELECT * EXCLUDE (window_id, variant) FROM agg_an_intensity {where}"
-                " ORDER BY kg_nm_p50 DESC", [window, variant])  # fmt: skip
+                " ORDER BY kg_nm_p50 DESC", scope)  # fmt: skip
         transport = read_rows(
             db, f"SELECT * EXCLUDE (window_id, variant) FROM agg_an_mrv_transport_work {where}"
-                " ORDER BY ships DESC", [window, variant])  # fmt: skip
+                " ORDER BY ships DESC", scope)  # fmt: skip
         ports = read_rows(
             db, f"""SELECT p.main_port_id, r.name, r.country_code, p.calls, p.berth_t,
                            p.berth_t_low, p.berth_t_high, p.port_other_t, p.port_other_t_low,
                            p.port_other_t_high, p.waiting_t, p.waiting_t_low, p.waiting_t_high,
                            p.stays_basis_share
                     FROM agg_an_ports p JOIN ports r ON r.port_id = p.main_port_id {where}
-                    ORDER BY p.berth_t DESC NULLS LAST LIMIT 20""", [window, variant])
+                    ORDER BY p.berth_t DESC NULLS LAST LIMIT 20""", scope)
         return {**_header(db, window, variant, "thetis_mrv", "imo_ghg4"),
                 "by_class": by_class, "intensity": intensity, "mrv_transport_work": transport,
                 "ports_in_port_co2": ports, "modelled": True,
@@ -381,12 +423,20 @@ async def emissions_view(
 
 
 @router.get("/daily")
-async def daily(request: Request, response: Response, variant: VariantQuery = None) -> dict:
+async def daily(
+    request: Request, response: Response, variant: VariantQuery = None,
+    vessel_class: ClassQuery = None, window: WindowQuery = "all",
+) -> dict:
     variant = _variant(request, variant)
 
     def build(db, run):
-        rows = read_rows(db, "SELECT day, calls, legs, ships, legs_t FROM agg_an_daily"
-                             " WHERE variant = ? ORDER BY day", [variant])  # fmt: skip
+        period = _window(db, window)
+        rows = read_rows(
+            db, "SELECT day, calls, legs, ships, legs_t FROM agg_an_daily"
+                " WHERE variant = ? AND vessel_class IS NOT DISTINCT FROM ?"
+                " AND day >= ?::DATE AND day < ?::DATE ORDER BY day",
+            [variant, vessel_class, period["start_ts"], period["end_ts"]],
+        )
         return {"variant": variant, "sources": _sources(variant),
                 "licence_notice": ODBL_NOTICE if variant == "all" else None, "days": rows}
 

@@ -505,8 +505,14 @@ def _windows_table(db: duckdb.DuckDBPyConnection, now: datetime) -> list:
                " kind VARCHAR, start_ts TIMESTAMP, end_ts TIMESTAMP)")  # fmt: skip
     db.executemany("INSERT INTO analysis_windows VALUES (?, ?, ?, ?)", spans)
     db.execute(
-        "CREATE OR REPLACE TEMP TABLE an_wv AS SELECT w.*, v.variant FROM analysis_windows w,"
-        " (SELECT unnest(['all', 'cleared']) AS variant) v"
+        # Class-qualified keys keep all joins, suppression and medians scoped to
+        # the same population. The public period identifiers stay unchanged.
+        """CREATE OR REPLACE TEMP TABLE an_wv AS
+           SELECT w.window_id || coalesce(':' || k.class_filter, '') AS window_id,
+                  w.start_ts, w.end_ts, v.variant, k.class_filter
+           FROM analysis_windows w, (SELECT unnest(['all', 'cleared']) AS variant) v,
+                (SELECT NULL AS class_filter UNION SELECT vessel_class FROM an_calls
+                 UNION SELECT vessel_class FROM an_legs) k"""
     )
     return spans
 
@@ -517,7 +523,8 @@ IN_WINDOW = "{e}.arrival_ts >= wv.start_ts AND {e}.arrival_ts < wv.end_ts" \
 
 
 def _join(alias: str) -> str:
-    return f"JOIN an_wv wv ON {IN_WINDOW.format(e=alias)}"
+    return (f"JOIN an_wv wv ON {IN_WINDOW.format(e=alias)}"
+            f" AND (wv.class_filter IS NULL OR wv.class_filter = {alias}.vessel_class)")
 
 
 AGGREGATES = {
@@ -573,11 +580,24 @@ AGGREGATES = {
         LEFT JOIN c USING (window_id, variant) LEFT JOIN l USING (window_id, variant)
         LEFT JOIN s USING (window_id, variant)""",
     # Port pairs (either direction), voyages between main ports only.
+    "agg_an_lane_day": f"""
+        SELECT wv.window_id, wv.variant, l.lane_a, l.lane_b, l.departure_ts::DATE AS day,
+               count(*) AS legs, count(DISTINCT l.mmsi) AS ships
+        FROM an_legs l {_join("l")}
+        WHERE l.kind = 'voyage' AND l.departure_ts >= wv.start_ts
+          AND l.departure_ts::DATE < wv.end_ts::DATE GROUP BY ALL""",
+    "agg_an_port_day": f"""
+        SELECT wv.window_id, wv.variant, c.main_port_id, c.arrival_ts::DATE AS day,
+               count(*) AS calls, count(DISTINCT c.mmsi) AS ships
+        FROM an_calls c {_join("c")}
+        WHERE c.arrival_ts::DATE < wv.end_ts::DATE GROUP BY ALL""",
     "agg_an_lanes": f"""
         SELECT wv.window_id, wv.variant, l.lane_a, l.lane_b, count(*) AS legs,
                count(*) FILTER (l.origin_main = l.lane_a) AS legs_a_to_b,
                count(DISTINCT l.mmsi) AS ships,
                median(l.actual_sailed_nm) AS nm_median,
+               avg(l.actual_sailed_nm * 3600 / nullif(epoch(l.arrival_ts - l.departure_ts), 0))
+                   AS mean_knots,
                quantile_cont(epoch(l.arrival_ts - l.departure_ts) / 3600.0, 0.1) AS h_p10,
                median(epoch(l.arrival_ts - l.departure_ts) / 3600.0) AS h_p50,
                quantile_cont(epoch(l.arrival_ts - l.departure_ts) / 3600.0, 0.9) AS h_p90,
@@ -716,6 +736,8 @@ AGGREGATES = {
 }
 # Cells under MIN_SHIPS: folded into "other" (key column) or dropped. table -> (key, mode).
 SMALL_CELLS = {
+    "agg_an_lane_day": (None, "drop"),
+    "agg_an_port_day": (None, "drop"),
     "agg_an_lanes": (None, "drop"),
     "agg_an_ports": (None, "drop"),
     "agg_an_port_classes": ("vessel_class", "fold"),
@@ -779,19 +801,23 @@ def build_aggregates(db: duckdb.DuckDBPyConnection, now: datetime | None = None)
     db.execute(
         """CREATE OR REPLACE TABLE agg_an_daily AS
             WITH days AS (
-                SELECT c.arrival_ts::DATE AS day, v.variant, c.mmsi, 1 AS call, 0 AS leg,
+                SELECT c.arrival_ts::DATE AS day, v.variant, c.mmsi, c.vessel_class,
+                       1 AS call, 0 AS leg,
                        0.0 AS t_co2
                 FROM an_calls c, (SELECT unnest(['all', 'cleared']) AS variant) v
                 WHERE v.variant = 'all' OR c.cleared
                 UNION ALL
-                SELECT l.arrival_ts::DATE, v.variant, l.mmsi, 0, (l.kind = 'voyage')::INTEGER,
+                SELECT l.arrival_ts::DATE, v.variant, l.mmsi, l.vessel_class, 0,
+                       (l.kind = 'voyage')::INTEGER,
                        l.t_co2
                 FROM an_legs l, (SELECT unnest(['all', 'cleared']) AS variant) v
                 WHERE v.variant = 'all' OR l.cleared
             )
-            SELECT day, variant, sum(call) AS calls, sum(leg) AS legs,
+            SELECT day, variant, vessel_class, sum(call) AS calls, sum(leg) AS legs,
                    count(DISTINCT mmsi) AS ships, sum(t_co2) AS legs_t
-            FROM days WHERE day < $today GROUP BY ALL HAVING count(DISTINCT mmsi) >= $k""",
+            FROM days WHERE day < $today
+            GROUP BY GROUPING SETS ((day, variant), (day, variant, vessel_class))
+            HAVING count(DISTINCT mmsi) >= $k""",
         {"today": now.date(), "k": MIN_SHIPS},
     )
     result["agg_an_daily"] = {"rows": db.execute("SELECT count(*) FROM agg_an_daily").fetchone()[0]}
@@ -847,20 +873,22 @@ def _segments_sql(day_start: str, day_end: str) -> str:
     return f"""
         WITH fixes AS (
             SELECT mmsi, ts, latitude, longitude, coalesce(sog_knots, 0) AS sog, nav_status,
+                   record_kind,
                    source,
-                   least(coalesce(epoch(lead(ts) OVER (PARTITION BY mmsi ORDER BY ts) - ts), 0),
+                   least(coalesce(epoch(lead(ts) OVER (
+                       PARTITION BY mmsi ORDER BY ts, record_kind DESC) - ts), 0),
                          {HEAT_GAP_S}) AS dt
             FROM silver_ais_positions
             WHERE ts >= {day_start} - INTERVAL {HEAT_GAP_S} SECOND
               AND ts < {day_end} + INTERVAL {HEAT_GAP_S} SECOND
-              AND record_kind = 'underway'
+              AND record_kind IN ('underway', 'arrival')
               AND mmsi NOT IN (SELECT mmsi FROM suppression)
         )
         SELECT s.*, coalesce(s.dt, 0) / 3600.0 AS hours,
                coalesce(s.dt, 0) / 3600.0 * coalesce({SEGMENT_KG_H}, 0) AS co2_kg,
                coalesce(p.vessel_class, 'other') AS vessel_class
         FROM fixes s LEFT JOIN an_vessel_params p USING (mmsi)
-        WHERE s.ts >= {day_start} AND s.ts < {day_end}"""
+        WHERE s.ts >= {day_start} AND s.ts < {day_end} AND s.record_kind = 'underway'"""
 
 
 def _stays_sql(day_start: str, day_end: str) -> str:
@@ -954,7 +982,7 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
     now = now or _now()
     if not table_exists(db, "silver_ais_positions"):
         return {}
-    first = db.execute("SELECT min(ts) FROM silver_ais_positions").fetchone()[0]
+    first, last = db.execute("SELECT min(ts), max(ts) FROM silver_ais_positions").fetchone()
     if first is None:
         return {}
     suppression.materialize(db)
@@ -963,10 +991,14 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
         if kind == "all":
             continue
         days_start = max(start.date(), first.date() + timedelta(days=1))
-        if kind == "month" and start < first - timedelta(days=1) and db.execute(
-            "SELECT 1 FROM agg_an_heat_windows WHERE window_id = ?", [window_id]
+        if kind == "month" and end < now and db.execute(
+            "SELECT 1 FROM agg_an_heat_windows WHERE window_id = ? AND end_ts >= ?",
+            [window_id, end],
         ).fetchone():
-            continue  # the cleaned track no longer covers it: keep what was built
+            continue  # freeze only after the final day of the month was incorporated
+        day_end = min(end.date(), last.date())
+        if day_end <= days_start and kind == "month":
+            continue
         for cell in HEAT_CELL_DEG:
             factor = round(cell / HEAT_CELL_DEG[0])
             db.execute(
@@ -985,17 +1017,21 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
                         SELECT v.variant, floor(s.latitude / {cell})::INTEGER AS lat_i,
                                floor(s.longitude / {cell})::INTEGER AS lon_i,
                                count(DISTINCT s.mmsi) AS ships
-                        FROM silver_ais_positions s,
-                             (SELECT unnest(['all', 'cleared']) AS variant) v
-                        WHERE s.ts >= $d0 AND s.ts < $d1
-                          AND (v.variant = 'all' OR s.source IN {CLEARED})
-                          AND s.mmsi NOT IN (SELECT mmsi FROM suppression)
+                        FROM (
+                            SELECT mmsi, latitude, longitude, source FROM silver_ais_positions
+                            WHERE ts >= $d0 AND ts < $d1 AND record_kind = 'underway'
+                              AND mmsi NOT IN (SELECT mmsi FROM suppression)
+                            UNION ALL
+                            SELECT mmsi, latitude, longitude, source
+                            FROM ({_stays_sql("$d0", "$d1")})
+                        ) s, (SELECT unnest(['all', 'cleared']) AS variant) v
+                        WHERE v.variant = 'all' OR s.source IN {CLEARED}
                         GROUP BY ALL
                     )
                     SELECT d.*, coalesce(s.ships, 0) AS ships
                     FROM days d LEFT JOIN ships s USING (variant, lat_i, lon_i)""",
                 {"d0": datetime.combine(days_start, datetime.min.time()),
-                 "d1": datetime.combine(end.date(), datetime.min.time())},
+                 "d1": datetime.combine(day_end, datetime.min.time())},
             )
             db.execute(
                 f"""INSERT INTO agg_an_heat
@@ -1012,7 +1048,7 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
                     LEFT JOIN heat_cells h USING (variant) GROUP BY v.variant""",
                 {"w": window_id, "k": MIN_SHIPS, "now": now,
                  "s": datetime.combine(days_start, datetime.min.time()),
-                 "e": datetime.combine(end.date(), datetime.min.time())},
+                 "e": datetime.combine(day_end, datetime.min.time())},
             )
         built[window_id] = True
     db.execute("DROP TABLE IF EXISTS heat_cells")

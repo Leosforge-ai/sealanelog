@@ -321,7 +321,8 @@ def test_daily_series_and_windows(db):
     ids = [row[0] for row in db.execute("SELECT window_id FROM analysis_windows").fetchall()]
     assert ids == ["7d", "30d", "all", "2026-12"]
     daily = db.execute(
-        "SELECT day, calls, ships FROM agg_an_daily WHERE variant = 'all' ORDER BY day"
+        "SELECT day, calls, ships FROM agg_an_daily WHERE variant = 'all'"
+        " AND vessel_class IS NULL ORDER BY day"
     ).fetchall()
     assert daily[0] == (T0.date(), len(SHIPS) + 1, len(SHIPS) + 1)  # arrivals at Alpha, tug
     assert all(ships >= analytics.MIN_SHIPS for _, _, ships in daily)
@@ -333,7 +334,7 @@ def test_heat_map_ship_hours_co2_and_small_cells(db):
         "SELECT sum(ship_hours), sum(co2_kg) FROM agg_an_heat_day"
         " WHERE day = ? AND variant = 'all'", [T0.date()],
     ).fetchone()
-    moving = 10 + 0.5 + 2 / 6  # 60 ten-minute steps, a gap capped at 30 min, two more steps
+    moving = 10 + 3 / 6  # arrival ends motion even when a moving fix shares its timestamp
     assert hours == pytest.approx(len(SHIPS) * (moving + 8 + 2))
     main = 32_000 * LENGTH / 240 * 190 / 1000 * CF * (10 / 22) ** 3
     at_sea = main + 1400 * AUX * CF
@@ -455,3 +456,18 @@ def test_berth_validation_matches_imo_and_hides_small_classes(db):
     assert (kind, ships, reported) == ("Container", 7, 12)
     assert 0 < observed < 100
     assert analytics.berth_validation(db, 2024) == []
+
+
+def test_partial_first_month_grows_and_unmatched_fixes_do_not_count(db):
+    run(db)
+    query = """SELECT end_ts, cells FROM agg_an_heat_windows
+               WHERE window_id='2026-12' AND variant='all' AND cell_deg=1"""
+    end, before = one(db, query)
+    assert end == T0 + timedelta(days=1)
+    for i, ship in enumerate(SHIPS):
+        silver(db, ship, end + timedelta(hours=12), 40, 10, 10, "digitraffic")
+        silver(db, ship, end + timedelta(hours=13), 41, 10, 10, "digitraffic",
+               "underway" if i < 4 else "arrival")
+    silver(db, SHIPS[0], end + timedelta(days=1), 40, 10, 10, "digitraffic")
+    run(db)
+    assert one(db, query) == (end + timedelta(days=1), before + 1)

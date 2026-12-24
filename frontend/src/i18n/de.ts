@@ -1,6 +1,10 @@
 /** German wording for the interface. Keys are the English texts used in the code. */
 export const de: Record<string, string> = {
-  'Vessel class in class breakdowns': 'Schiffsklasse in Klassenvergleichen',
+  'Mean speed (kn)': 'Mittlere Geschwindigkeit (kn)',
+  'Lane departures per day': 'Abfahrten auf der Route je Tag',
+  'Completed legs within the period by departure day (UTC). Days with fewer than five ships are omitted.': 'Abgeschlossene Fahrten im Zeitraum nach Abfahrtstag (UTC). Tage mit weniger als fünf Schiffen entfallen.',
+  'Day': 'Tag',
+  'Vessel class': 'Schiffsklasse',
   'All classes': 'Alle Klassen',
   '10-minute course vectors (zoom 8 and closer)': '10-Minuten-Kursvektoren (ab Zoomstufe 8)',
   'AIS coverage': 'AIS-Abdeckung',

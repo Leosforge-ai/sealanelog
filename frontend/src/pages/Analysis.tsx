@@ -94,15 +94,16 @@ export default function Analysis() {
   const [windowId, setWindowId] = useState('30d')
   const [chosenVariant, setVariant] = useState<Variant | null>(null)
   const variant: Variant = chosenVariant ?? meta.data?.default_variant ?? 'cleared'
-  const params = { window: windowId, variant }
+  const [selectedClass, setSelectedClass] = useState('')
+  const params = { window: windowId, variant, class: selectedClass || undefined }
   const ready = Boolean(meta.data)
   const summary = useAnalysis<Summary>(ready ? analysisUrl('summary', params) : null)
   const lanes = useAnalysis<Lanes>(ready ? analysisUrl('lanes', { ...params, limit: 15 }) : null)
-  const ports = useAnalysis<Ports>(ready ? analysisUrl('ports', { ...params, limit: 15 }) : null)
+  const ports = useAnalysis<Ports>(ready ? analysisUrl('ports', { ...params, limit: 20 }) : null)
   const fleet = useAnalysis<Fleet>(ready ? analysisUrl('fleet', params) : null)
   const emissions = useAnalysis<Emissions>(ready ? analysisUrl('emissions', params) : null)
-  const daily = useAnalysis<Daily>(ready ? analysisUrl('daily', { variant }) : null)
-  const coverage = useAnalysis<Coverage>(ready ? analysisUrl('coverage', params) : null)
+  const daily = useAnalysis<Daily>(ready ? analysisUrl('daily', params) : null)
+  const coverage = useAnalysis<Coverage>(ready ? analysisUrl('coverage', { window: windowId, variant }) : null)
   const methods = useAnalysis<Methods>(ready ? analysisUrl('methods') : null)
   const f = useCallback((value: number) => formatNumber(value, lang), [lang])
   const tonnes = useCallback((value: number) => formatTonnes(value, lang), [lang])
@@ -115,15 +116,10 @@ export default function Analysis() {
     ...lane, label: `${lane.a_name} – ${lane.b_name}`,
   }))
   const portRows = ports.data?.ports ?? []
-  const [selectedClass, setSelectedClass] = useState('')
-  const classes = fleet.data?.class ?? []
-  const active = classes.some((row) => row.key === selectedClass) ? selectedClass : ''
-  const matches = (row: Row | { vessel_class: string }) => !active || row.vessel_class === active
-  const classRows = classes.filter((row) => !active || row.key === active)
-  const profiles = fleet.data?.speed_profile.filter(matches) ?? []
-  const byClass = emissions.data?.by_class.filter(matches) ?? []
-  const intensity = emissions.data?.intensity.filter(matches) ?? []
-  const mix = portRows.map((port) => ({ ...port, classes: port.classes.filter(matches) }))
+  const classRows = fleet.data?.class ?? []
+  const profiles = fleet.data?.speed_profile ?? []
+  const byClass = emissions.data?.by_class ?? []
+  const intensity = emissions.data?.intensity ?? []
 
   if (meta.error) {
     return (
@@ -147,22 +143,22 @@ export default function Analysis() {
 
       <div className="an-filters" role="group" aria-label={t('Filters')}>
         <label>{t('Period')}
-          <select value={windowId} onChange={(event) => setWindowId(event.target.value)}>
+          <select value={windowId} onChange={(event) => { setWindowId(event.target.value); setSelectedClass('') }}>
             {(meta.data?.windows ?? [{ id: '30d' }]).map((w) => <option key={w.id} value={w.id}>{windowLabel(w.id)}</option>)}
           </select>
         </label>
         {(meta.data?.variants.length ?? 0) > 1 && (
           <label>{t('Sources')}
-            <select value={variant} onChange={(event) => setVariant(event.target.value as Variant)}>
+            <select value={variant} onChange={(event) => { setVariant(event.target.value as Variant); setSelectedClass('') }}>
               <option value="cleared">{t('Cleared for commercial use only')}</option>
               <option value="all">{t('All sources (includes non-commercial data)')}</option>
             </select>
           </label>
         )}
-        <label>{t('Vessel class in class breakdowns')}
-          <select value={active} onChange={(event) => setSelectedClass(event.target.value)}>
+        <label>{t('Vessel class')}
+          <select value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
             <option value="">{t('All classes')}</option>
-            {classes.map(({ key }) => <option key={key} value={key}>{classLabel(key, lang)}</option>)}
+            {(fleet.data?.available_classes ?? (selectedClass ? [selectedClass] : [])).map((key) => <option key={key} value={key}>{classLabel(key, lang)}</option>)}
           </select>
         </label>
       </div>
@@ -180,7 +176,8 @@ export default function Analysis() {
         </div>
       )}
 
-      <div className="an-kpis" aria-live="polite">
+      {summary.data && !s && <p className="an-empty">{t('No cell with at least five ships in this period.')}</p>}
+      {s && <div className="an-kpis" aria-live="polite">
         <Kpi value={f(num(s ?? {}, 'legs') ?? NaN)} label={t('legs between two different ports')} />
         <Kpi value={f(num(s ?? {}, 'calls') ?? NaN)} label={t('port calls')} />
         <Kpi value={f(num(s ?? {}, 'ships') ?? NaN)} label={t('ships with a call or a leg')} />
@@ -191,7 +188,7 @@ export default function Analysis() {
           label={t('CO₂ at berth')}
           extra={<><Badge kind="modelled" /><small>{formatRange(null, (num(s ?? {}, 'berth_t_low') ?? 0) + (num(s ?? {}, 'leg_berthed_t_low') ?? 0),
             (num(s ?? {}, 'berth_t_high') ?? 0) + (num(s ?? {}, 'leg_berthed_t_high') ?? 0), lang).replace(/^–\s*/, '')}</small></>} />
-      </div>
+      </div>}
       <p className="an-note">{text.kpiNote}</p>
 
       {/* LANES */}
@@ -220,6 +217,7 @@ export default function Analysis() {
               { key: 'p10', label: t('10th percentile'), value: (r) => formatHours(num(r, 'h_p10'), lang), numeric: true },
               { key: 'p50', label: t('Median'), value: (r) => formatHours(num(r, 'h_p50'), lang), numeric: true },
               { key: 'p90', label: t('90th percentile'), value: (r) => formatHours(num(r, 'h_p90'), lang), numeric: true },
+              { key: 'speed', label: t('Mean speed (kn)'), value: (r) => f(num(r, 'mean_knots') ?? NaN), numeric: true },
               { key: 'nm', label: t('Median distance (nm)'), value: (r) => f(num(r, 'nm_median') ?? NaN), numeric: true },
             ]} />}
             source={<SourceLine names={['AIS']} />} />
@@ -235,6 +233,8 @@ export default function Analysis() {
             ]} />}
             source={<SourceLine names={['AIS', 'EMSA THETIS-MRV', 'Fourth IMO GHG Study 2020']} />} />
         </div>
+        <TrafficDays kind="lanes" params={params} lang={lang}
+          choices={laneRows.map((r) => ({ id: r.lane_a + '/' + r.lane_b, name: r.label }))} />
       </section>
 
       {/* PORTS */}
@@ -275,13 +275,15 @@ export default function Analysis() {
             source={<SourceLine names={['AIS (cleaned stays since 14 December 2026)']} />} />
           <Figure title={t('Ship mix per port')} badges={<Badge kind="inferred" />} definition={text.portsMix}
             empty={portRows.length === 0}
-            chart={<PlotChart label={t('Ship mix per port')} make={mixTable(mix.slice(0, 10), lang)} />}
-            table={<DataTable caption={t('Ship mix per port')} rows={mix} columns={[
+            chart={<PlotChart label={t('Ship mix per port')} make={mixTable(portRows.slice(0, 10), lang)} />}
+            table={<DataTable caption={t('Ship mix per port')} rows={portRows} columns={[
               { key: 'p', label: t('Port'), value: (r) => r.name },
               { key: 'm', label: t('Calls by class'), value: (r) => r.classes.map((c) => `${classLabel(c.vessel_class, lang)} ${formatShare(c.calls / r.calls, lang)}`).join(', ') },
             ]} />}
             source={<SourceLine names={['AIS static data']} />} />
         </div>
+        <TrafficDays kind="ports" params={params} lang={lang}
+          choices={portRows.map((r) => ({ id: r.main_port_id, name: r.name }))} />
       </section>
 
       {/* FLEET */}
@@ -290,7 +292,7 @@ export default function Analysis() {
         <p>{text.fleetIntro}</p>
         <div className="an-grid">
           <Figure title={t('Ships by class')} badges={<Badge kind="inferred" />} definition={text.fleetClass}
-            chart={<PlotChart label={t('Ships by class')} make={bars((classRows).map((row) => ({
+            chart={<PlotChart label={t('Ships by class')} make={bars(classRows.map((row) => ({
               label: classLabel(row.key, lang), value: row.ships })), f, t('ships'))} />}
             table={<DataTable caption={t('Ships by class')} rows={classRows} columns={[
               { key: 'k', label: t('Class'), value: (r) => classLabel(r.key, lang) },
@@ -310,7 +312,7 @@ export default function Analysis() {
             source={<SourceLine names={['ITU MID table']} />} />
           <Figure title={t('Speed under way')} definition={text.fleetSpeed} empty={profiles.length === 0}
             chart={<PlotChart label={t('Speed under way')} make={speedProfile(profiles, lang, t('share of hours'))} />}
-            table={<DataTable caption={t('Speed under way')} rows={(profiles).flatMap((p) => p.bins.map((b) => ({ ...b, c: p.vessel_class })))} columns={[
+            table={<DataTable caption={t('Speed under way')} rows={profiles.flatMap((p) => p.bins.map((b) => ({ ...b, c: p.vessel_class })))} columns={[
               { key: 'c', label: t('Class'), value: (r) => classLabel(r.c, lang) },
               { key: 'k', label: t('Knots'), value: (r) => r.knots === 25 ? '≥25' : `${r.knots}–${r.knots + 1}`, numeric: true },
               { key: 'h', label: t('Hours'), value: (r) => f(r.hours), numeric: true }]} />}
@@ -354,7 +356,7 @@ export default function Analysis() {
               { key: 's', label: t('Calls with stays'), value: (r) => formatShare(num(r, 'stays_basis_share'), lang), numeric: true }]} />}
             source={<SourceLine names={['AIS', 'Fourth IMO GHG Study 2020']} />} />
           <Figure title={t('CO₂ per nautical mile by class')} badges={<Badge kind="modelled" />} definition={text.emissionsIntensity} empty={!intensity.length}
-            chart={<PlotChart label={t('CO₂ per nautical mile by class')} make={ranges((intensity).map((r) => ({
+            chart={<PlotChart label={t('CO₂ per nautical mile by class')} make={ranges(intensity.map((r) => ({
               label: classLabel(String(r.vessel_class), lang), low: num(r, 'kg_nm_p10'), mid: num(r, 'kg_nm_p50'), high: num(r, 'kg_nm_p90') })),
               f, t('kg CO₂ per nm'))} />}
             table={<DataTable caption={t('CO₂ per nautical mile by class')} rows={intensity} columns={[
@@ -485,7 +487,7 @@ function phaseRows(s: Row | null | undefined, t: (text: string) => string) {
 
 /** CO₂ by class as four small panels (one per phase): position, not colour, tells phases apart. */
 function classPhases(rows: Row[], lang: Lang, t: (text: string) => string) {
-  const phases: [string, string][] = [['sea_t', t('Under way')], ['anchored_t', t('At anchor')], ['berth_t', t('At berth')], ['port_other_t', t('Other time in port')]]
+  const phases: [string, string][] = [['sea_t', t('Under way')], ['anchored_t', t('At anchor')], ['berth_t', t('At berth')], ['port_other_t', t('Other')]]
   const data = rows.flatMap((row) => phases.map(([key, phase]) => ({
     label: classLabel(String(row.vessel_class), lang), phase,
     mid: num(row, key) ?? 0, low: num(row, `${key}_low`) ?? 0, high: num(row, `${key}_high`) ?? 0,
@@ -539,7 +541,7 @@ function speedProfile(profiles: Fleet['speed_profile'], lang: Lang, unit: string
     marginLeft: labelMargin(classes) ,
     height: 40 + classes.length * 46,
     fy: { label: null, domain: classes, ...axis },
-    x: { label: 'kn', domain: [0, 25], ...axis },
+    x: { label: 'kn', domain: [0, 26], ...axis },
     y: { label: unit, axis: null },
     marks: [
       Plot.areaY(data, { fy: 'cls', x: 'knots', y: 'share', fill: BAR, fillOpacity: 0.35, curve: 'step' }),
@@ -564,4 +566,42 @@ function dailyChart(days: Row[], key: 'calls' | 'legs' | 'ships', lang: Lang) {
         title: (d: { day: Date; value: number }) => `${formatDay(d.day.toISOString(), lang)}: ${formatNumber(d.value, lang)}` })),
     ],
   }) as Plot.PlotOptions
+}
+
+
+function TrafficDays({ kind, choices, params, lang }: {
+  kind: 'lanes' | 'ports'
+  choices: { id: string; name: string }[]
+  params: Record<string, string | undefined>
+  lang: Lang
+}) {
+  const t = useT()
+  const [choice, setChoice] = useState('')
+  const selected = choices.find((row) => row.id === choice) ?? choices[0]
+  const detail = useAnalysis<Record<string, { days: Row[] }[]>>(
+    selected ? analysisUrl(kind + '/' + selected.id, params) : null,
+  )
+  if (!selected) return null
+  const days = detail.data?.[kind][0]?.days ?? []
+  const metric = kind === 'ports' ? 'calls' : 'legs'
+  const title = kind === 'ports' ? t('Port calls per day') : t('Lane departures per day')
+  return <>
+    <div className="an-filters">
+      <label>{kind === 'ports' ? t('Port') : t('Lane')}
+        <select value={selected.id} onChange={(event) => setChoice(event.target.value)}>
+          {choices.map((row) => <option value={row.id} key={row.id}>{row.name}</option>)}
+        </select>
+      </label>
+    </div>
+    {detail.error ? <p className="warn">{t('The analysis could not be loaded.')}</p> :
+      <Figure title={title} definition={kind === 'ports' ? copy[lang].daily : t('Completed legs within the period by departure day (UTC). Days with fewer than five ships are omitted.')}
+        empty={!days.length}
+        chart={<PlotChart label={title} make={dailyChart(days, metric, lang)} />}
+        table={<DataTable caption={title} rows={days} columns={[
+          { key: 'd', label: t('Day (UTC)'), value: (r) => formatDay(String(r.day), lang) },
+          { key: 'c', label: t('Count'), value: (r) => formatNumber(num(r, metric), lang), numeric: true },
+          { key: 's', label: t('Ships'), value: (r) => formatNumber(num(r, 'ships'), lang), numeric: true },
+        ]} />}
+        source={<SourceLine names={kind === 'ports' ? ['AIS', 'Hong Kong Marine Department'] : ['AIS']} />} />}
+  </>
 }

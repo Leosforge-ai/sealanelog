@@ -92,6 +92,7 @@ export default {
     if (isApi || isSocket) {
       const isUpgrade = request.headers.get('upgrade')?.toLowerCase() === 'websocket'
       const isAnalysis = analysisPath.test(pathname)
+        || /^\/api\/analysis\/(?:ports\/[\w:-]+|lanes\/[\w:-]+\/[\w:-]+)$/.test(pathname)
       const allowedApi = apiPaths.has(pathname) || isAnalysis
         || /^\/api\/(vessels|ports)\/[a-z\d_./-]+$/i.test(pathname)
       if (request.method !== 'GET' || (isSocket ? !isUpgrade : !allowedApi || isUpgrade)) {
