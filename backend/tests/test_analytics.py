@@ -607,3 +607,21 @@ def test_removal_refreshes_frozen_heat_speed_and_coverage_even_within_one_day(db
     assert one(db, "SELECT count(*) FROM agg_an_heat_windows WHERE window_id='2026-12'") == (0,)
     for table in ("agg_an_speed_day", "agg_an_coverage_day", "agg_an_heat_day"):
         assert one(db, f"SELECT count(*) FROM {table}") == (0,)
+
+
+def test_routine_purge_keeps_serving_and_rebuilds_at_the_next_run(db):
+    from app.db.writer import purge_mmsis
+
+    jan = datetime(2027, 1, 2)
+    analytics.run_analysis(lambda fn: fn(db), jan)
+    heat_days = one(db, "SELECT count(*) FROM agg_an_heat_day")[0]
+    calls = "SELECT calls FROM agg_an_summary WHERE window_id = 'all' AND variant = 'all'"
+    before = one(db, calls)[0]
+    # A ship found not to be collected (no register entry): its rows go, the page stays up.
+    assert purge_mmsis(db, [TUG])["port_calls"] == 1
+    assert one(db, "SELECT valid FROM analysis_publication") == (True,)
+    result = analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=6))
+    assert "reused" not in result
+    assert one(db, calls) == (before - 1,)
+    assert one(db, "SELECT count(*) FROM agg_an_heat_day")[0] == heat_days  # history kept
+    assert analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=12))["reused"]

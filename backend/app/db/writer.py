@@ -430,10 +430,16 @@ def purge_mmsis(
                 " WHERE s.mmsi = t.mmsi AND s.entered_at = t.entered_at)"
             ).fetchone()[0]
         if table_exists(db, "analysis_publication"):
-            # A request can cover a frozen month even when no Silver rows remain.
+            current = suppression.revision(db)
+            # A block or removal request can cover a frozen month even when no Silver rows
+            # remain: withdraw the publication now and rebuild everything.
             db.execute("UPDATE analysis_publication SET valid = FALSE, revision = '' "
-                       "WHERE revision <> ? OR ?",
-                       [suppression.revision(db), any(deleted.values())])
+                       "WHERE revision NOT IN (?, ? || ':stale')", [current, current])
+            # Routine purges (a ship found to be leisure or military, for example) run every
+            # few minutes: keep serving, rebuild from the remaining rows at the next run.
+            if any(deleted.values()):
+                db.execute("UPDATE analysis_publication SET revision = ? || ':stale'"
+                           " WHERE revision = ?", [current, current])
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.commit()
     except Exception:
