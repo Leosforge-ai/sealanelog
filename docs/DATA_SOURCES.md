@@ -87,3 +87,15 @@ When a source is added or its terms change, update this file, the `sources` list
 
 Leisure and sailing craft, military vessels, Class B transponders and non-vessel MMSIs are dropped at ingestion (`backend/app/privacy.py`). The About page states this under "Coverage and what is left out".
 
+
+## Public shipping analysis
+
+The public default uses the cleared source variant. The [Open Waters terms](https://openwaters.io/terms/) say “Our APIs are free for non-commercial use within their published limits.” The [licence page](https://openwaters.io/license/) says “Volunteer receptions are CC0 and the volunteer aggregate is ODbL. Other sources keep their own terms, named on every event.” Reviewed 24 December 2026.
+
+The service terms allow non-commercial access. For public derived statistics, credit the volunteer database and offer a published derivative database under ODbL 1.0, including the machine-readable data behind rendered maps. Preserve any additional upstream terms and credit lines. Historic records identify the subscription tier but do not retain all event-level licences. Keep `ANALYSIS_ALL_SOURCES=false` and `ANALYSIS_DEFAULT_VARIANT=cleared` unless those obligations can be established for the data being published. The commercial flag on a voyage remains independent of the display setting.
+
+Analysis uses cleaned Fintraffic/Digitraffic and BarentsWatch tracks, historic Danish and Norwegian calls and Hong Kong Marine Department records, with the credits above. Port and terminal locations use NGA WPI and UNECE UN/LOCODE plus inferred zones. Annual intensities and the separate reported at-berth comparison come from EMSA THETIS-MRV. Ship classes, size bands, flags, berth locations, waiting time and engine loads are inferred. The flag uses the ITU maritime identification digits. No sanctions statistics appear on either page.
+
+Method 2 uses the Fourth IMO GHG Study 2020, tables 16, 17, 19 and 21 and IMO MEPC.308(73) for the light fuel oil factor. VLSFO uses 3.151 kg CO₂/kg, auxiliary 195 g/kWh and boiler 340 g/kWh. EU/EEA and UK berth calls assume marine gas oil at 3.206 kg CO₂/kg, 185 and 320 g/kWh. The methods panel shows class defaults and the sensitivity ranges. These estimates cover onboard combustion only. The heat map uses the class model without MRV calibration and VLSFO throughout. It counts motion up to the next position or arrival, capped at 30 minutes per interval, plus stationary hours at the stay centroid. Values are totals per angular cell. Cell area varies by latitude. Dates cover complete UTC days of retained Silver tracks.
+
+[Observable Plot](https://observablehq.com/plot/) (ISC) loads on the analysis page. The separate heat map uses MapLibre, Deck.gl and OpenFreeMap with OpenStreetMap data. Numbers and tables accompany the seven cividis lightness steps.

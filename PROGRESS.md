@@ -282,3 +282,48 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Merges keep the point of the row with more port calls (stored in `port_zones.json` with the counts, so a reseed keeps it): 188 UN/LOCODE points, 29 WPI points. The losses at Vilanova i la Geltrú, Chioggia, Naantali and Skrova are gone.
 - Parent ports: `app/ingestion/port_parents.py` (hand links and inferred links inside a large port's geofence), side tables `port_parents` and `port_call_parents` (purged with the call), API fields, vessel panel and port panel, legs between terminals of one port are shifts.
 - Measurement on the copy (Silver 12-14 10:00 to 12-23 13:00): calls 51,698 -> 62,968, 12,437 recovered, 15 lost (3 Bruges, 12 short calls in dense port clusters), voyages between different ports 17,395 -> 23,597 at terminal level, 18,056 between different main ports, 9,215 arrivals gain an origin. Full results in `~/sealanelog-berthzones/RESULTS.md`.
+
+## Public analysis and heat map, 24 December 2026
+
+Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design `a4b4cf4`. No merge, remote publication, service change or production database write. The measurements below are from isolated checkpoint copies without the active WAL. They can differ from live health.
+
+### 2a — activity and method 2
+
+- `backend/app/engines/{emissions,voyages}.py`, `backend/app/db/{migrations.sql,writer.py,emission_method.py,analytics.py,gold.py}` and backend tests. The nine frozen tables and v1.1 contract retain their columns, units, enums and commercial flag. New side tables store call attribution, emission splits, audit history and aggregate windows. The Silver/Gold job rebuilds analysis every 360 minutes when enabled.
+- Final checkpoint, 47,468 legs. Before **547,064.71 t** TTW CO₂, after **510,677.83 t**, down **6.65%**. The first rehearsal exposed a gross outlier from speed extrapolation. Version 2 limits the squared MRV speed multiplier to 2.25. For 38,847 legs the stored estimate is scaled by the ratio of versions 2 and 1 on the same Silver positions. The other 8,621 use class medians or overall medians, including when a track gives a ratio outside 0.25–4. These bounds are modelling choices. This is a retrospective adjustment, not a reconstruction of missing tracks. Original totals and basis remain in `voyage_emissions`. A run with pending legs but no reference ratios is left unfinished for retry.
+- Cleared 30-day window on the checkpoint (partial since 1 December), 4,269 ships, 30,560 calls and 6,465 port-to-port legs. **Call-only** berth estimate 68,388 t (21,409–125,553 t). The page also includes time classified as berthed inside legs. Bands describe model sensitivity, excluding shore power. The seven-day 0.2° cleared grid published 2,829 cells and hid 2,714. Four-thread warm run 14.79 s including call emissions, class windows and grids. Initial daily Silver scan took 10.57 s.
+- A period in the heat map uses complete UTC days. Ship-hours and class-based CO₂ use a 30-minute cap between moving fixes and count stays at their centroid. The model omits MRV calibration on the grid. Per-bin speed and coverage thresholds are conservative and can hide a cell with five ships seen on different days. The source coverage section is about feeds across vessel classes.
+
+### 2b — reported berth plausibility check
+
+- `backend/app/ingestion/thetis_mrv.py`, writer, migrations, analytics and tests. The 2025 EMSA full report workbook produced 17,541 records. The importer keeps the CO₂ column separately from CO₂-equivalent in `mrv_berth`. The optional comparison uses `analytics.berth_validation(db, 2025)` after building the temporary call and leg tables on the same connection. It takes matched IMOs with cleared EU/EEA calls and observed legs. These figures are from the earlier 47,445-leg rehearsal.
+- Compare each group's sum of reported berth CO₂ divided by total reported CO₂ with modelled EU/EEA berth CO₂ divided by EU/EEA call plus observed leg CO₂. Annual 2025 and partial December 2026 have different coverage. The observed denominator misses sea activity and dwell-only calls can overstate berth time. Do not calibrate on these differences.
+
+| EMSA type | Ships | Reported % | Observed model % |
+|---|---:|---:|---:|
+| General cargo | 183 | 6.91 | 37.98 |
+| Ro-pax | 52 | 5.70 | 17.28 |
+| Offshore | 43 | 6.52 | 23.94 |
+| Ro-ro | 33 | 4.70 | 32.85 |
+| Container | 32 | 8.10 | 51.83 |
+| Chemical tanker | 23 | 9.61 | 50.15 |
+| Oil tanker | 14 | 12.35 | 58.35 |
+| Other | 10 | 10.05 | 20.28 |
+| Bulk carrier | 7 | 7.50 | 26.51 |
+| Container/ro-ro | 5 | 4.48 | 19.91 |
+| Passenger | 5 | 4.98 | 24.70 |
+
+### 3 — API and edge
+
+- `backend/app/api/routes_analysis.py`, router registration, config, `.env.example`, `frontend/public/_worker.js`, Wrangler documentation and tests. Period, source and class windows, aggregated daily detail for a lane or port, coverage and heat cells. Public analysis requires five ships per cell. Context and replay stay forbidden even under the former override. Edge cache is by URL for one hour, without cookies.
+- The [terms and licence review](docs/DATA_SOURCES.md#public-shipping-analysis) found noncommercial API use allowed but no blanket permission for every upstream feed. Historic event credits are incomplete. Keep cleared scope and the all-sources switch off. No new credentials required.
+
+### 4 — presentation
+
+- `frontend/src/analysis/`, pages Analysis, Heatmap and PageShell, route registration, German translations, styles, Vite chunks, package manifest/lock and frontend tests. Observable Plot loads on /analysis. The separate /analysis/heatmap page uses MapLibre and Deck.gl with a cividis legend, step numbers, value labels, tooltips and a table. Lane lines connect ports directly. Period and metric control the map. Class selection controls activity charts and tables. No sanctions counts.
+- Chromium against the copied database verified default and filtered counts, 7-day switching, chart/table switching, heat and emissions layers, lane overlay, and 390 px layouts without page overflow. English screenshots are in the local review folder. The German strings were tested by the frontend suite.
+
+### 5 — verification and release
+
+- Updated `docs/DATA_SOURCES.md`, About, Datenschutz, translation tests, changelog and this report. Isolated source, allowlisted environment and placeholder operator only. `make test` exited 0. Backend `uv run pytest -q` 489 passed with a Starlette deprecation warning, `uv run ruff check .` passed. Frontend `npm run typecheck` and `npm run build` passed, 71 Node tests passed. Vite reported existing tap selector warnings and large map vendor chunks. Edge behavior was tested locally, not on Cloudflare.
+- After owner approval only, review and integrate locally, stop the API for a consistent backup and single-writer maintenance, run `uv sync` in backend and `npm ci` in frontend. Reimport the public 2025 workbook with `make import-mrv MRV_FILE=<path> MRV_YEAR=2025` while the service is stopped. Set `SILVER_GOLD_ENABLED=true`, `SILVER_GOLD_INTERVAL_MIN=360`, `ANALYSIS_DEFAULT_VARIANT=cleared` and `ANALYSIS_ALL_SOURCES=false`. Start the service and verify the completed method run, old/new totals, voyage lake republish, analysis metadata and heat windows before running `make deploy-pages` with the production operator configuration. Check the two pages, cache headers, attribution, 403s and absent Set-Cookie on both denied endpoints. Keep the matching backup and prior build for rollback, including voyage exports if already republished.

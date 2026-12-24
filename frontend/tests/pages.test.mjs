@@ -220,7 +220,7 @@ test('the German pages are real translations, not the English text', () => {
   assert.doesNotMatch(text(html(pages.Datenschutz, 'en')), /Verantwortlicher/)
   assert.match(text(html(pages.Contact, 'de')), /Kontakt/)
   // German and English About keep the same facts: dates and numbers must agree.
-  for (const fact of ['13', '1', '30', '2026', '50', '15', '3,114|3\\.114']) {
+  for (const fact of ['13', '1', '30', '2026', '50', '15', '3,151|3\\.151']) {
     assert.match(english + german, new RegExp(fact))
   }
 })
