@@ -68,6 +68,8 @@ Commits made with an AI assistant carry a `Co-Authored-By:` trailer naming it.
 
 ## Working agreements for this repository
 
+- Work on a branch, push it, and open a pull request against `main`. Nothing is committed straight to `main`.
+- Merges, releases and deploys happen only with the maintainer's approval.
 - `AGENTS.md` holds the rules for AI agents (phase-gated work, tests, secrets, data boundaries).
 - `PROGRESS.md` records what each phase changed and how it was verified.
 - Never commit `.env` files, keys, tokens or data files. CI runs a secret scan on every push.
