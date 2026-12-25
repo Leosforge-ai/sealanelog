@@ -16,7 +16,7 @@ A granted request erases; nothing is blanked or kept as an unlinked row (owner d
 * a whole-vessel request (no ``since`` and no ``until``) also deletes the vessel's versions; a
   request with a period leaves the registry (``vessel_history``) alone, it is not activity;
 * every stored snapshot file is rewritten with the same rules;
-* the anonymous weekly aggregates stay: no cell holds fewer than five vessels.
+* weekly cells are recomputed and suppressed again below five vessels.
 
 What the removal did is recorded per database table and per snapshot file in
 ``removal_actions``. ``removal_requests.redaction_run`` is set only when everything succeeded; a
@@ -34,7 +34,7 @@ from datetime import UTC, datetime, timedelta
 import duckdb
 
 from app.db import suppression
-from app.db.gold import FACT_INTERVAL, FACTS, ensure_gold_views, rewrite_snapshots
+from app.db.gold import FACT_INTERVAL, FACTS, ensure_gold_views, refresh_weeks, rewrite_snapshots
 from app.db.writer import purge_mmsis
 
 logger = logging.getLogger(__name__)
@@ -163,6 +163,7 @@ def erase_in_gold(db: duckdb.DuckDBPyConnection) -> dict[str, int]:
             "DELETE FROM vessel_history h WHERE h.mmsi IS NOT NULL AND "
             f"{suppression.whole_suppressed('h.mmsi')}"
         ).fetchone()[0]
+        refresh_weeks(db)
         db.commit()
     except Exception:
         db.rollback()

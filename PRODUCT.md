@@ -47,7 +47,7 @@ SeaLaneLog is a free map of commercial shipping in European waters (mainly the B
 
 ## Evidence on Hand
 - Source list with licences and credit text: `docs/DATA_SOURCES.md` and the About page.
-- Product facts and operating notes: `README.md`, `PROGRESS.md`, `docs/RENAME_PHASE_B.md`, `docs/CONTACT_FORM.md`.
+- Product facts and operating notes: `README.md`, `PROGRESS.md`, `docs/CONTACT_FORM.md`.
 - No testimonials, usage numbers or press; do not invent any.
 
 ## Product Principles

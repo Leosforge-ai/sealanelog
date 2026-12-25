@@ -7,8 +7,10 @@ import { badgeStyle, categoryLabel, shipColor } from '../utils/shipColors'
 import BottomSheet from './BottomSheet'
 import ClassGlyph from './ClassGlyph'
 import LegsPanel from './LegsPanel'
+import TrackWindowPicker from './TrackWindowPicker'
 import { PRODUCT_NAME } from '../brand'
 import { useT } from '../i18n'
+import { DEFAULT_WINDOW, windowLabels, type TrackSummary, type TrackWindow } from '../utils/trackWindow'
 
 const tabs = ['Specs', 'Emissions', 'Port Calls', 'Legs', 'Anomalies'] as const
 const format = (value: string | number | null | undefined, unit = '') =>
@@ -56,13 +58,21 @@ interface Props {
   track: TrackPoint[]
   /** The cleaned track (stays at their centre), for the distance. */
   path?: TrackPoint[]
+  trackWindow?: TrackWindow
+  onTrackWindow?: (window: TrackWindow) => void
+  /** Counted on the server for windows read from history; null for the 24 h track above. */
+  trackSummary?: TrackSummary | null
+  trackStatus?: string
   mobile: boolean
   /** Replay timestamps are historic, so wall-clock staleness does not apply. */
   replay?: boolean
   onClose: () => void
 }
 
-export default function VesselDrawer({ vessel, detail, detailStatus, track, path = track, mobile, replay = false, onClose }: Props) {
+export default function VesselDrawer({
+  vessel, detail, detailStatus, track, path = track, trackWindow = DEFAULT_WINDOW, onTrackWindow, trackSummary = null,
+  trackStatus = '', mobile, replay = false, onClose,
+}: Props) {
   const t = useT()
   const [tab, setTab] = useState<(typeof tabs)[number]>('Specs')
   const { mode, palette } = useColourMode()
@@ -99,6 +109,15 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
   const cog = vessel.cog ?? latest?.cog_deg
   const dimensions = detail?.length_m && detail?.beam_m
     ? `${metric(detail.length_m)}×${metric(detail.beam_m)} m` : '—'
+  const stats = trackSummary ? trackSummary.positions > 0 && trackSummary.first_ts && trackSummary.last_ts && {
+    positions: trackSummary.positions, first: trackSummary.first_ts, last: trackSummary.last_ts,
+    distance: trackSummary.positions > 1 ? trackSummary.distance_km : null,
+  } : track.length > 0 && {
+    positions: track.length, first: track[0][2], last: track[track.length - 1][2],
+    distance: path.length > 1 ? trackDistance(path) : null,
+  }
+  const windowText = trackWindow.kind === 'custom'
+    ? `${formatTime(trackWindow.from)} – ${formatTime(trackWindow.to)}` : t(windowLabels[trackWindow.kind])
   const tiles: [string, string][] = [
     [t('SOG'), sog == null ? '—' : `${metric(sog)} kn`],
     [t('COG'), cog == null ? '—' : `${Math.round(cog)}°`],
@@ -168,15 +187,19 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
           [t('Port state'), format(vessel.port_state)],
           [t('Current port'), format(vessel.current_port_id)],
         ]} />}
-        {tab === 'Specs' && detail && track.length > 0 && (
-          <Specs entries={[
-            [t('Track window'), t('Last 24 hours')],
-            [t('AIS positions'), String(track.length)],
-            [t('Observed distance'), path.length > 1 ? `${trackDistance(path).toFixed(1)} km` : '—'],
-            [t('First position'), formatTime(track[0][2])],
-            [t('Latest position'), formatTime(track[track.length - 1][2])],
-          ]} />
+        {tab === 'Specs' && detail && !replay && onTrackWindow && (
+          <TrackWindowPicker value={trackWindow} onChange={onTrackWindow} />
         )}
+        {tab === 'Specs' && detail && trackStatus && <p role="status" className="muted mt-3">{t(trackStatus)}</p>}
+        {tab === 'Specs' && detail && !trackStatus && (stats ? (
+          <div className="mt-3"><Specs entries={[
+            [t('Track window'), windowText],
+            [t('AIS positions'), stats.positions.toLocaleString()],
+            [t('Observed distance'), stats.distance == null ? '—' : `${stats.distance.toFixed(1)} km`],
+            [t('First position'), formatTime(stats.first)],
+            [t('Latest position'), formatTime(stats.last)],
+          ]} /></div>
+        ) : trackSummary && <p className="muted mt-3">{t('No positions in this window.')}</p>)}
         {tab === 'Port Calls' && detail && (
           detail.port_calls.length ? (
             <>
@@ -188,6 +211,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
                   <tbody>{portCallRows(detail.port_calls, now).map((row) => (
                     <tr key={row.id}>
                       <th scope="row">{row.port}
+                        {row.terminal && <span className="block text-[11px] font-normal text-ink-3">{t('Terminal: {name}', { name: row.terminal })}</span>}
                         {row.country && <span className="ml-1 text-[11px] font-normal text-ink-3">{row.country}</span>}</th>
                       <td><time dateTime={row.arrival}>{callTime(row.arrival)}</time></td>
                       <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-accent-text">{t('In port')}</strong>}</td>

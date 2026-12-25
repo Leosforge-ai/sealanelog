@@ -20,7 +20,9 @@ from pathlib import Path
 import duckdb
 
 from app.db.bulk import bulk_insert
-from app.engines.port_calls import PortCallDetector, VesselTrack
+from app.db.connection import duckdb_config
+from app.engines.port_calls import PortCallDetector, PortZone, VesselTrack
+from app.ingestion.port_corrections import active_ports, terminal_zones
 from app.schemas import Port, PortCall, VesselLatestState, VesselPosition
 
 SOURCES = {
@@ -34,8 +36,6 @@ NON_VESSEL_MMSI_PREFIXES = ("99", "98", "111", "970", "972", "974")
 DEDUPE_TOLERANCE = timedelta(minutes=30)
 CELL_DEGREES = 0.05
 KEEP_RADIUS_FACTOR = 3  # positions kept within this many geofence radii of a port
-EXCLUDED_SHIP_TYPES = frozenset({35, 36, 37})
-EXCLUDED_CATEGORIES = frozenset({"Military", "Pleasure"})
 EXCLUDED_DMA_TYPES = frozenset({"Military", "Pleasure", "Sailing"})
 DMA_NAV = {
     "Under way using engine": 0,
@@ -67,11 +67,6 @@ CREATE TABLE IF NOT EXISTS carry (source VARCHAR, mmsi BIGINT, payload VARCHAR);
 CREATE TABLE IF NOT EXISTS staged_static (
     source VARCHAR, day DATE, mmsi BIGINT, field VARCHAR, value VARCHAR, n BIGINT);
 """
-
-# Static fields counted per MMSI and value; the harvest keeps the most frequent value.
-STATIC_FIELDS = ("name", "callsign", "imo", "ship_type", "ais_ship_type", "width", "length",
-                 "draught")
-
 
 def _text(column: str) -> str:
     return f"nullif(trim({column}), '')"
@@ -167,19 +162,21 @@ class CallDeduper:
 # ---- geometry prefilter ----------------------------------------------------------------------
 
 
-def port_cells(ports: Iterable[Port]) -> set[tuple[int, int]]:
+def port_cells(ports: Iterable[Port], zones: Iterable[PortZone] = ()) -> set[tuple[int, int]]:
     cells = set()
-    for port in ports:
-        radius = port.geofence_radius_m * KEEP_RADIUS_FACTOR
+    circles = [(p.latitude, p.longitude, p.geofence_radius_m) for p in ports]
+    circles += [(z.latitude, z.longitude, z.radius_m) for z in zones]
+    for latitude, longitude, geofence_radius_m in circles:
+        radius = geofence_radius_m * KEEP_RADIUS_FACTOR
         dlat = radius / 110_540
-        dlon = radius / (111_320 * max(math.cos(math.radians(port.latitude)), 0.01))
+        dlon = radius / (111_320 * max(math.cos(math.radians(latitude)), 0.01))
         for cx in range(
-            math.floor((port.latitude - dlat) / CELL_DEGREES),
-            math.floor((port.latitude + dlat) / CELL_DEGREES) + 1,
+            math.floor((latitude - dlat) / CELL_DEGREES),
+            math.floor((latitude + dlat) / CELL_DEGREES) + 1,
         ):
             for cy in range(
-                math.floor((port.longitude - dlon) / CELL_DEGREES),
-                math.floor((port.longitude + dlon) / CELL_DEGREES) + 1,
+                math.floor((longitude - dlon) / CELL_DEGREES),
+                math.floor((longitude + dlon) / CELL_DEGREES) + 1,
             ):
                 cells.add((cx, cy))
     return cells
@@ -274,7 +271,9 @@ class Backfill:
 
     def __post_init__(self):
         self.staging.execute(STAGING_DDL)
-        self.cells = port_cells(self.ports)
+        self.ports = active_ports(self.ports)
+        self.zones = terminal_zones()
+        self.cells = port_cells(self.ports, self.zones)
         # Calls staged by a previous run are also existing calls.
         self.deduper = CallDeduper(self.deduper_rows())
 
@@ -291,7 +290,7 @@ class Backfill:
         )
 
     def detector(self, source: str) -> PortCallDetector:
-        detector = PortCallDetector(self.ports)
+        detector = PortCallDetector(self.ports, zones=self.zones)
         load_state(self.staging, source, detector)
         return detector
 
@@ -568,7 +567,7 @@ def _all_columns() -> tuple[str, ...]:
 
 
 def _context(args) -> Backfill:
-    with duckdb.connect(args.ports_db, read_only=True) as db:
+    with duckdb.connect(args.ports_db, read_only=True, config=duckdb_config()) as db:
         ports = [
             Port.model_validate(
                 dict(
@@ -585,7 +584,7 @@ def _context(args) -> Backfill:
         existing = db.execute(
             "SELECT mmsi, port_id, arrival_ts, departure_ts FROM port_calls"
         ).fetchall()
-    staging = duckdb.connect(str(args.staging))
+    staging = duckdb.connect(str(args.staging), config=duckdb_config())
     return Backfill(
         staging,
         ports,
@@ -642,7 +641,7 @@ def main() -> None:
                     log.warning("%s unavailable (%s); stopping", url, exc)
                     break
             with duckdb.connect(
-                str(scratch_path), config={"memory_limit": args.memory_limit}
+                str(scratch_path), config={**duckdb_config(), "memory_limit": args.memory_limit}
             ) as scratch:
                 if args.source == "dma_ais":
                     load = lambda s: load_dma_day(s, bf.cells, zip_path, args.work_dir)  # noqa: E731

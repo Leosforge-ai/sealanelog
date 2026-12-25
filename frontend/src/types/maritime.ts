@@ -51,11 +51,30 @@ export interface LiveFrame {
   removed: number[]
 }
 
+/** A port value filled in from AIS berth stays rather than taken from UN/LOCODE or WPI. */
+export interface PortInference extends Coordinates {
+  kind: 'reference' | 'terminal'
+  zone: string
+  radius_m: number
+  registry_latitude: number | null
+  registry_longitude: number | null
+  stays: number
+  ships: number
+  first_day: string
+  last_day: string
+}
+
 export interface Port extends Coordinates {
   port_id: string
   name: string
   unlocode: string | null
   country_code: string
+  inferred?: PortInference[]
+  /** The main port a terminal-level port belongs to: 'hand' links are checked, 'inferred' are not registry data. */
+  parent_port_id?: string | null
+  parent_name?: string | null
+  parent_link?: 'hand' | 'inferred' | null
+  terminal_count?: number
 }
 
 export type TrackPoint = [longitude: number, latitude: number, ts: string, sog: number | null]

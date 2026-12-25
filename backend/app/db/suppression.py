@@ -20,6 +20,7 @@ Rules built on the windows:
 * a window with neither ``since`` nor ``until`` covers the whole vessel: its registry rows go too.
 """
 
+import hashlib
 from datetime import datetime
 
 import duckdb
@@ -71,6 +72,11 @@ def suppression_rows(db: duckdb.DuckDBPyConnection) -> list[tuple[int, datetime 
     return sorted(rows, key=lambda row: (row[0], str(row[1]), str(row[2])))
 
 
+def revision(db: duckdb.DuckDBPyConnection) -> str:
+    """One change token for the resolved register and plain blocks, without storing IDs."""
+    return hashlib.sha256(repr(suppression_rows(db)).encode()).hexdigest()
+
+
 def windows_by_mmsi(db: duckdb.DuckDBPyConnection) -> dict[int, list[Window]]:
     windows: dict[int, list[Window]] = {}
     for mmsi, start, end in suppression_rows(db):
@@ -84,18 +90,6 @@ def materialize(db: duckdb.DuckDBPyConnection) -> int:
     bulk_temp_table(db, TABLE, {"mmsi": "BIGINT", "w_start": "TIMESTAMP", "w_end": "TIMESTAMP"},
                     rows)
     return len(rows)
-
-
-def whole_vessel_mmsis(db: duckdb.DuckDBPyConnection) -> set[int]:
-    return {mmsi for mmsi, start, end in suppression_rows(db) if start is None and end is None}
-
-
-def point_suppressed(mmsi: str, ts: str) -> str:
-    """SQL: the position of ``mmsi`` at ``ts`` lies in a window (needs ``materialize``)."""
-    return (
-        f"EXISTS (SELECT 1 FROM {TABLE} s WHERE s.mmsi = {mmsi} "
-        f"AND (s.w_start IS NULL OR {ts} >= s.w_start) AND (s.w_end IS NULL OR {ts} < s.w_end))"
-    )
 
 
 def interval_suppressed(mmsi: str, start: str, end: str) -> str:

@@ -11,7 +11,7 @@ Diagram sources and the generator are in [`docs/diagrams/`](diagrams) (`python3 
 | Layer | Tables | Kept | Notes |
 | --- | --- | --- | --- |
 | Bronze | `ais_positions` | 48 hours in the hot buffer, 30 days in the lake (`ais/`) | Raw positions after the privacy filter |
-| Silver | `silver_ais_positions`, `silver_stay_state`, `silver_checkpoints` | positions 90 days (`SILVER_RETENTION_DAYS`) | Cleaned tracks. A Silver row is pruned only when it is older than the retention and a weekly Gold snapshot already covers it |
+| Silver | `silver_ais_positions`, `silver_stay_state`, `silver_checkpoints` | positions at most 90 days (`SILVER_RETENTION_DAYS`, capped at 90) | Cleaned tracks. A Silver row is deleted once it is older than the retention, with or without a Gold snapshot covering it; the job writes a snapshot first when one is missing |
 | Gold | `dim_vessel`, `dim_port`, `dim_source`, `fact_port_call`, `fact_stay`, `fact_voyage` | no fixed end | Weekly dated snapshots in the lake (`gold/snapshot=YYYY-MM-DD/`); the Silver and Gold job is off until it is enabled |
 
 ## Source tables (hot buffer)

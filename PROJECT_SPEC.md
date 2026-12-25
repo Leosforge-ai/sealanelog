@@ -28,7 +28,8 @@
           ▼  (ZSTD Hive-Partitioned Parquet — fallback: local `data/lake/`)
 [Cloudflare R2 Parquet Lake (`r2://<R2_BUCKET>/`)]
   ├─ reference/{ports,vessels,thetis_mrv}.parquet
-  ├─ ais/dt=YYYY-MM-DD/hour=HH.parquet
+  ├─ ais/dt=YYYY-MM-DD/hour=HH.parquet   (days still in, or just out of, the hot buffer)
+  ├─ ais/dt=YYYY-MM-DD/day.parquet       (compacted days: sorted by mmsi, ts; 122,880-row groups)
   ├─ events/{port_calls,voyages}.parquet   <── Direct zero-egress read for GLEC Carbon Agents
   └─ live/latest_snapshot.json             <── Optional read-only fallback when backend is offline
           │
@@ -340,6 +341,7 @@ CREATE TABLE IF NOT EXISTS lake_watermarks (
   - `live/latest_snapshot.json` — Compact JSON snapshot of `vessel_latest_state` joined with `vessels` exported every `SNAPSHOT_INTERVAL_MIN` (default `5` min) for optional read-only Cloudflare Pages fallback.
 - **Safe Retention Pruning:**
   - After every successful hourly AIS partition flush, record `last_flushed_ts` in `lake_watermarks`.
+  - Daily compaction (`LakeFlusher.compact`, periodic in the API): a completed UTC day with no rows left in the hot buffer is copied to `ais/dt=YYYY-MM-DD/day.parquet` (`ORDER BY mmsi, ts, source`, ZSTD, `ROW_GROUP_SIZE 122880`), verified against its hourly files (row count, row-hash sum, min/max `ts`), then one transaction adds the `ais_daily/dt=…` watermark, marks the hourly files `ais_retired/…` and drops their `ais_positions/…` watermarks. Retired files are deleted after one hour. Readers (`app/db/bronze.py`) list files from the watermarks, so a day is read once, daily or hourly. Retention and the blocklist purge include daily files; late rows for a compacted day are merged into its daily file.
   - Delete rows from local `ais_positions` only where `ts < LEAST(last_flushed_ts, now() - INTERVAL '<HOT_BUFFER_RETENTION_HOURS> hours')` (default `48` hours).
 - **Unified Historical Querying:**
   - When `GET /api/vessels/{mmsi}/track?hours=N` requests history older than the hot buffer, union local `ais_positions` with `read_parquet('<BASE>/ais/dt=*/hour=*.parquet', hive_partitioning = true)` filtered by `mmsi` and `dt` partition bounds.
@@ -399,6 +401,7 @@ Maintain per-MMSI state in memory, hydrated from `vessel_latest_state`.
   -> Compact array including `mmsi, imo, name, lat, lon, sog, cog, heading, category, glec_vessel_class, flag_iso2, sanctioned, port_state, live_ttw_kg_co2_hr, emissions_basis`.
 - `GET /api/vessels/{mmsi}` -> Full vessel profile + latest position + 24h track + last 20 port calls + anomalies + **2-layer emissions object** (`live_estimate` + `verified_mrv` history).
 - `GET /api/vessels/{mmsi}/track?hours=24` -> Ordered array of `[lon, lat, ts, sog]` (seamlessly queries hot buffer + Parquet lake when `hours > HOT_BUFFER_RETENTION_HOURS`).
+- `GET /api/vessels/{mmsi}/history?hours=168` or `?from=<ISO 8601>&to=<ISO 8601>` -> The vessel panel's track window beyond the 24 h default, at most the last 30 days (422 otherwise; `hours` and `from`/`to` are exclusive; no parameters means 24 h). Reads the hot buffer + lake, thins to one fix per 30 s, cleans like `cleaned_track`, and returns `{mmsi, from, to, positions, first_ts, last_ts, distance_km, cleaned_track}`; `distance_km` is measured on the full cleaned track, `cleaned_track` is simplified to at most 2,000 `[lon, lat, ts, sog]` points.
 - `GET /api/ports?bbox=...&search=...&limit=500` -> Port list with active berthed vessel counts.
 - `GET /api/ports/{port_id}/calls?limit=50` -> Recent and active port calls.
 - `GET /api/anomalies?severity=HIGH&limit=100` -> Recent detected anomalies.

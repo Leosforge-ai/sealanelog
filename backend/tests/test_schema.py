@@ -29,6 +29,7 @@ TABLE_MODELS = {
 # Side tables added after the schema freeze; the nine frozen tables above keep their columns.
 SIDE_TABLES = {
     "port_call_provenance", "port_call_backfill_days", "mmsi_blocklist", "voyage_port_areas",
+    "port_parents", "port_call_parents", "voyage_emissions", "emission_method_runs", "mrv_berth",
 }
 
 

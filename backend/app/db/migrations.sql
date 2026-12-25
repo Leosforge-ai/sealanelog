@@ -189,3 +189,55 @@ CREATE TABLE IF NOT EXISTS voyage_port_areas (
     outside            INTEGER NOT NULL,     -- of them, outside both port areas
     classified_at      TIMESTAMP NOT NULL
 );
+
+-- 14. Main port of a terminal-level registry port (side table; ports unchanged). Rewritten from
+--     the registry at startup; see app/ingestion/port_parents.py.
+CREATE TABLE IF NOT EXISTS port_parents (
+    port_id            VARCHAR PRIMARY KEY,
+    parent_port_id     VARCHAR NOT NULL,
+    link               VARCHAR NOT NULL,     -- 'hand' or 'inferred'
+    distance_m         DOUBLE,
+    updated_at         TIMESTAMP NOT NULL
+);
+
+-- 15. Terminal and main port of each port call, as linked when the call was stored (side table;
+--     port_calls unchanged). parent_port_id = port_id for a call at a main port.
+CREATE TABLE IF NOT EXISTS port_call_parents (
+    call_id            VARCHAR PRIMARY KEY,
+    port_id            VARCHAR NOT NULL,     -- the terminal (port_calls.port_id)
+    parent_port_id     VARCHAR NOT NULL,
+    link               VARCHAR               -- 'hand', 'inferred', or NULL without a parent
+);
+
+-- 16. CO2 of each leg by phase, and the emission method version of its stored CO2 (side table;
+--     voyages unchanged). Written when a leg is assembled, and when a newer method version
+--     rescales the stored legs (app/db/emission_method.py).
+CREATE TABLE IF NOT EXISTS voyage_emissions (
+    voyage_id          VARCHAR PRIMARY KEY,
+    method_version     INTEGER NOT NULL,
+    basis              VARCHAR NOT NULL,     -- 'assembled', 'positions', 'class_ratio'
+    sea_kg             DOUBLE,               -- above 5 kn
+    manoeuvring_kg     DOUBLE,               -- over 3 and up to 5 kn
+    anchored_kg        DOUBLE,               -- up to 3 kn, not moored
+    berthed_kg         DOUBLE,               -- up to 1 kn and moored
+    anchored_h         DOUBLE,
+    berthed_h          DOUBLE,
+    previous_t_co2     DOUBLE,               -- stored value before the method change; NULL if new
+    computed_at        TIMESTAMP NOT NULL
+);
+
+-- 17. Emission method versions applied to the stored legs, one row per version.
+CREATE TABLE IF NOT EXISTS emission_method_runs (
+    version            INTEGER PRIMARY KEY,
+    started_at         TIMESTAMP NOT NULL,
+    finished_at        TIMESTAMP,
+    summary            VARCHAR
+);
+
+-- Separate from the published annual MRV schema. Missing reports are not zeroes.
+CREATE TABLE IF NOT EXISTS mrv_berth (
+    imo INTEGER NOT NULL,
+    reporting_year INTEGER NOT NULL,
+    co2_tonnes DOUBLE CHECK (co2_tonnes >= 0),
+    PRIMARY KEY (imo, reporting_year)
+);

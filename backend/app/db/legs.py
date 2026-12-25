@@ -13,21 +13,23 @@ is labelled:
   was a shift by the positions in 36 of 36 legs. The port calls a shift joins are labelled with
   the most important of their ports (harbour size, then port calls), and the shift keeps its own
   distance, time and CO2, so totals over legs stay complete.
+- **Terminals of one port.** A leg between two terminal-level ports of the same main port
+  (``port_call_parents``, see app/ingestion/port_parents.py) is a shift inside that port, and
+  every call is labelled with its main port, the terminal shown as the original.
 - **Round trip.** A leg that starts and ends at the same (labelled) port.
 - **Voyage.** Every other leg.
 """
 
 import json
-import re
 from datetime import UTC, datetime, timedelta
 
 import duckdb
 
+from app.db.bronze import lake_hours
 from app.db.connection import read_rows
 
 SHIFT_FALLBACK_NM = 0.5
 HARBOUR_SIZE_RANK = {"L": 4, "M": 3, "S": 2, "V": 1}
-LAKE_HOUR = re.compile(r"^ais_positions/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})$")
 EARTH_RADIUS_M = 6_371_008.8
 
 
@@ -80,13 +82,7 @@ def classify_pending(db: duckdb.DuckDBPyConnection) -> dict[str, int]:
     in_hot = [v for v, dep, arr in pending if hot_start and dep >= hot_start and arr <= hot_end]
     hot = _classify(db, "SELECT mmsi, ts, latitude, longitude FROM ais_positions", in_hot)
 
-    lake = {}
-    for dataset, uri in db.execute(
-        "SELECT dataset, last_flush_uri FROM lake_watermarks"
-        " WHERE starts_with(dataset, 'ais_positions/dt=')"
-    ).fetchall():
-        if match := LAKE_HOUR.match(dataset):
-            lake[datetime.fromisoformat(f"{match[1]}T{match[2]}:00")] = uri
+    lake = lake_hours(db)
     wanted, files = [], set()
     for voyage_id, dep, arr in pending:
         if hot_start and dep >= hot_start:
@@ -182,6 +178,17 @@ def vessel_legs(
         call_port[origin], call_port[dest] = row["origin_port_id"], row["dest_port_id"]
     if last_call:
         call_port[last_call[0]["call_id"]] = last_call[0]["port_id"]
+    # The main port of each call's terminal, as stored with the call (app/ingestion/port_parents).
+    call_parent = {
+        row["call_id"]: row["parent_port_id"]
+        for row in read_rows(
+            db,
+            """SELECT call_id, parent_port_id FROM port_call_parents
+               WHERE call_id IN (SELECT unnest(?::VARCHAR[]))""",
+            [sorted(call_port)],
+        )
+    }
+    call_parent = {call: call_parent.get(call, port_id) for call, port_id in call_port.items()}
 
     ports = {
         port["port_id"]: port
@@ -190,7 +197,7 @@ def vessel_legs(
             """SELECT p.port_id, p.unlocode, p.name, p.country_code, p.harbor_size,
                       (SELECT count(*) FROM port_calls c WHERE c.port_id = p.port_id) AS calls
                FROM ports p WHERE p.port_id IN (SELECT unnest(?::VARCHAR[]))""",
-            [sorted(set(call_port.values()))],
+            [sorted({*call_port.values(), *call_parent.values()})],
         )
     }
 
@@ -211,6 +218,9 @@ def vessel_legs(
         same_port = row["origin_port_id"] == row["dest_port_id"]
         if same_port:
             row["shift"], row["decided_by"] = False, None
+        elif call_parent[row["calls"][0]] == call_parent[row["calls"][1]]:
+            # Two terminals of one port: a move inside it, never a voyage between ports.
+            row["shift"], row["decided_by"] = True, "parent_port"
         elif row["positions"]:
             row["shift"], row["decided_by"] = row["outside"] == 0, "positions"
         else:
@@ -219,7 +229,8 @@ def vessel_legs(
         if row["shift"]:
             parent[root(row["calls"][0])] = root(row["calls"][1])
     label: dict[str, str] = {}
-    for call, port_id in call_port.items():
+    for call in call_port:
+        port_id = call_parent[call]
         top = root(call)
         if top not in label or importance(port_id) < importance(label[top]):
             label[top] = port_id

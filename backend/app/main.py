@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import TypeAdapter
 
+from app.api.routes_analysis import router as analysis_router
 from app.api.routes_events import router as events_router
 from app.api.routes_ports import router as ports_router
 from app.api.routes_recognize import router as recognize_router
@@ -16,10 +17,18 @@ from app.api.ws_live import router as live_router
 from app.blocklist import sync as sync_blocklist
 from app.config import Settings
 from app.db.connection import read_rows
-from app.db.gold import make_silver_gold_job
+from app.db.gold import make_silver_gold_job, make_silver_prune_job
 from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
-from app.ingestion import barentswatch, digitraffic, enrichment, openwaters
+from app.ingestion import (
+    barentswatch,
+    digitraffic,
+    enrichment,
+    hk_mardep,
+    openwaters,
+)
+from app.ingestion.port_corrections import correct_registry
+from app.ingestion.port_parents import refresh_parents
 from app.ingestion.ports_seeder import seed_sample_if_empty
 from app.ingestion.replay import Replay
 from app.ingestion.supervisor import supervise
@@ -39,6 +48,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         writer = await asyncio.to_thread(BatchWriter.open, settings)
         try:
             await asyncio.to_thread(seed_sample_if_empty, writer)
+            await asyncio.to_thread(correct_registry, writer)
+            await asyncio.to_thread(refresh_parents, writer)
             store = LiveStore(writer)
             await asyncio.to_thread(store.hydrate)
             app.state.store = store
@@ -55,9 +66,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     run_periodic(lake.snapshot, stop, settings.snapshot_interval_min)
                 ),
             ]
+            if settings.lake_compaction_enabled:
+                lake_tasks.append(asyncio.create_task(run_periodic(
+                    lake.compact_niced, stop, settings.lake_compaction_interval_min
+                )))
             if settings.silver_gold_enabled:
                 lake_tasks.append(asyncio.create_task(run_periodic(
                     make_silver_gold_job(writer, settings), stop, settings.silver_gold_interval_min
+                )))
+            else:  # Silver left from an earlier run still goes after 90 days
+                lake_tasks.append(asyncio.create_task(run_periodic(
+                    make_silver_prune_job(writer, settings), stop, settings.silver_gold_interval_min
                 )))
             feeds = [
                 asyncio.create_task(
@@ -70,6 +89,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     supervise("sanctions", lambda: enrichment.run_sanctions(store, settings))
                 ),
                 asyncio.create_task(supervise("replay", replay.run)),
+                asyncio.create_task(
+                    supervise("hk_mardep", lambda: hk_mardep.run(store, settings))
+                ),
             ]
             if settings.enable_digitraffic:
                 feeds.append(
@@ -86,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             await task
                 finally:
                     stop.set()
+                    lake.closing.set()
                     finished, _ = await asyncio.wait([batch_task, *lake_tasks])
                     for task in finished:
                         task.result()
@@ -116,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(recognize_router)
     app.include_router(replay_router)
     app.include_router(live_router)
+    app.include_router(analysis_router)
 
     @app.get("/api/health")
     async def health(request: Request) -> dict:
@@ -142,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "lake_base_uri": settings.lake_base_uri,
             "live_vessel_count": len(store.latest),
             "active_feeds": sorted(store.active_feeds),
+            "openwaters_streams": list(store.openwaters_streams.values()),
             "privacy_dropped": store.privacy.metrics(),
             **counts,
         }

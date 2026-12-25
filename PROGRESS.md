@@ -46,14 +46,14 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## UX pass: mobile layout, accessibility, colour-vision modes
 
-- Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
+- Frontend only. New: `components/BottomSheet.tsx`, `components/ClassGlyph.tsx`, `hooks/useColourMode.tsx`, `hooks/useMediaQuery.ts`, `utils/colourMode.ts`, `tests/colour-mode.test.mjs`, `public/robots.txt`, `docs/progress/ux-review.md` (audit, screenshots, Lighthouse before/after; removed 2026-12-23 once the findings were fixed and the screenshots no longer showed the current interface). Reworked: `App.tsx`, `LayerControls.tsx`, `VesselDrawer.tsx`, `SearchBar.tsx`, `ReplayBar.tsx`, `MaritimeMap.tsx`, `styles.css`, `index.html`, `vite.config.ts`, `main.tsx`, `utils/shipColors.ts`.
 - Phones get a bottom toolbar and bottom sheets; four colour modes (Off, Red-green safe, Blue-yellow safe, High contrast) persist in `osw_colour_mode` and swap the palette at the data layer, with one hull glyph and colour per vessel category.
 - Limitation: Performance score is unchanged (software WebGL in headless Chromium makes it TBT-bound); the `/api/replay` 403 console message remains when replay is unconfigured. No new `.env` keys.
 
 
 ## Tablet layout, About/Impressum/Datenschutz, port-call table, logo directions
 
-- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/`. Logo proposals: `docs/brand/` (not applied; the favicon is unchanged).
+- Frontend and docs only; no backend, worker or contract change. Screenshots: `docs/progress/tablet-layout/` (removed 2026-12-23 with the branch report). Logo proposals: `docs/brand/` (not applied; the favicon is unchanged; removed 2026-12-23 after direction C was chosen).
 - Tablet fix: the vessel drawer and the layer dock share one right-hand rail (`App.tsx`), so they cannot overlap at any size. The dock folds to zoom plus a layers button while a drawer is open on touch screens and windows under 820 px tall (`dockIsCollapsed`), and the user can expand it. The legend is three columns on touch screens. The replay bar moves under the header below 1280 px. Hover tooltips are off on `(hover: none)` screens. Seamarks dim to 40 % while a vessel is selected and its track gets a dark casing.
 - New static routes `/about`, `/impressum`, `/datenschutz` (`src/pages/`, `utils/routes.ts`): separate lazy chunks, no map libraries and no API or WebSocket calls, served by the `_redirects` SPA fallback and excluded from `_routes.json`, so the worker is not invoked. Links sit on the wordmark, the footer pill, the mobile Layers sheet and every page. Operator details are placeholders in `src/pages/operator.tsx`; a banner shows until they are filled.
 - Drawer: Port Calls is a compact scrolling table (port and country, arrived, departed or "In port", duration, newest first). A vessel whose last report is over 3 h old shows "Last seen N h ago" instead of Underway or Berthed (`utils/lastSeen.ts`); replay is exempt.
@@ -62,7 +62,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rebrand to Nautigraph
 
-- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
+- Visible brand is now Nautigraph with logo direction C (files in `docs/brand/nautigraph/`, removed 2026-12-23; web assets in `frontend/public`: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `logo-mark.svg`, `site.webmanifest`).
 - Changed: header wordmark, `<title>`, meta description, About/Impressum/Datenschutz, tooltips, README (plus a data sources section).
 - Deliberately unchanged internal names: repo, domain, Pages project, systemd services, tunnel, Python package, env vars, `osw_*` localStorage keys, R2 bucket, API paths, backend User-Agent strings and FastAPI title.
 
@@ -97,14 +97,14 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 
 ## Rename to Sealanelog (2026-12-15)
 
-- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options are kept.
+- Product name is now Sealanelog (`frontend/src/brand.ts`, web manifest, README, `backend/app/privacy.py` docstring). Logo set in `docs/brand/sealanelog/` (built by `docs/brand/build_sealanelog.py`, `render_sealanelog.mjs`; `comparison.png` there), web icons in `frontend/public` replaced. `docs/brand/nautigraph/` and the earlier options were kept until 2026-12-23, when they were removed as stale.
 - New host `sealanelog.leosforge.xyz`: CORS regex default, `.env.example` and the user unit allow both it and `openseawatch.leosforge.xyz` (transition). `frontend/.env.production` now uses same-origin API/WebSocket and `VITE_R2_PUBLIC_URL=https://sealanelog.leosforge.xyz`. `_worker.js` and `_routes.json` hold no host name.
 - Unchanged internal names: systemd units, Python package, env vars, R2 bucket, Pages project `openseawatch`, `osw_*` keys. GitHub repo renamed to `Leosforge-ai/sealanelog`.
 - If `CORS_ORIGIN_REGEX` is set in `.env`, it must also include `sealanelog\.leosforge\.xyz`.
 
 ## Rename switch, repo preparation and disclosures (2026-12-15)
 
-- Phase B switched: Pages project `sealanelog`, API host `sealanelog-api.leosforge.xyz` (tunnel `openseawatch-api`), R2 bucket `sealanelog-data` (copy verified, 50 objects, 104,827,603 bytes; API restart took about 9 s). Details and owner clean-up list in `docs/RENAME_PHASE_B.md`.
+- Phase B switched: Pages project `sealanelog`, API host `sealanelog-api.leosforge.xyz` (tunnel `openseawatch-api`), R2 bucket `sealanelog-data` (copy verified, 50 objects, 104,827,603 bytes; API restart took about 9 s). The phase B runbook was removed on 2026-12-23 after the switch. By then the old Pages project `openseawatch` was deleted and `openseawatch.leosforge.xyz` no longer resolved, so the `openseawatch` alternatives left the CORS regex (`backend/app/config.py`, the unit, `.env.example`); the installed unit keeps the old regex until it is reinstalled. Owner clean-up still open: the old Access entries, and the bucket `openseawatch-data` (no longer written to) with its entry in the R2 token if it still exists. Tell the Carbon-Agents owner the lake base is now `r2://sealanelog-data`.
 - Fix: the root `.env.production` still held the old hostnames (Vite `envDir` is the repo root), so the live websocket pointed at a dead host; now `sealanelog.leosforge.xyz`.
 - Legend and filters no longer list Pleasure or Military (never ingested); About page gained "Coverage and what is left out" (live positions stored since 13 December 2026, port calls since 1 December 2026, 30-day raw retention, exclusions) and an "AISHub planned, not connected" note.
 - AISHub terms read: no access without contributing a receiver feed; raw positions must not be passed on. No connector exists. See `docs/DATA_SOURCES.md`.
@@ -133,7 +133,7 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Code: `app/db/gold.py` (views `dim_vessel`, `dim_port`, `dim_source`, `fact_port_call`, `fact_stay`, `fact_voyage`; the optional periodic job), `prune_silver` and the extended `purge_mmsis` in `app/db/writer.py`, settings `SILVER_GOLD_ENABLED` (default false), `SILVER_RETENTION_DAYS` (90), `SILVER_GOLD_INTERVAL_MIN` (360). No existing table or column changed.
 - The removal purge now also deletes from Silver and Gold when those tables exist; `dim_vessel` omits `owner_name` (no code fills it anyway); `dim_source` carries `commercial_safe`.
 - Tests: `backend/tests/test_gold.py` (purge with and without Silver/Gold tables, 90-day prune that keeps Gold, view content without owner names, empty-buffer and normal job runs). `make test` exit 0, 256 backend tests.
-- Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` has the checklist and the notice text. Known gap: Gold lives only in the local DuckDB file until a lake export is added.
+- Not enabled in production: the privacy notice and About page do not describe Silver and Gold yet; `docs/SILVER_GOLD_RUNBOOK.md` had the checklist and the notice text (both removed 2026-12-23; enabled on 2026-12-16, the notice is in the Datenschutz page). Known gap: Gold lives only in the local DuckDB file until a lake export is added.
 
 ## Gold history, snapshots, prune guard and removal register (2026-12-15, branch `feature/gold-history-snapshots`)
 
@@ -227,6 +227,119 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Checked in a browser against the database copy (desktop and phone): the Legs tab, the table dialog and the CSV.
 - Tests: 351 backend tests pass (new: shifts by positions and by fallback, round trips, under way, lake hours, ETA formats), ruff clean; frontend typecheck, build and 62 tests pass.
 
+## Track window in the vessel panel (unreleased, 2026-12-19)
+
+- Owner decision: 24h (default), 7d, 30d or Custom (start and end within the last 30 days); keep the 24 h default on the in-memory path and `TRACK_WINDOW` at 24 h (raising it once reached 14 GB RSS).
+- `GET /api/vessels/{mmsi}/history` (`backend/app/engines/track_window.py`, `LakeFlusher.history`): hot buffer + lake partitions overlapping the window, thinned to 30 s like the live store, cleaned with `clean_track`, distance on the full cleaned track, path simplified (Visvalingam-Whyatt, 15 m, at most 2,000 points). Douglas-Peucker was dropped: 13 s per pass on a 30-day zigzag; the heap version takes under 1 s.
+- Measured for OSCAR WILDE (209479000) on its real positions in a temporary database with a local lake: 24h 6.7 KB / 21 ms (in-memory `/api/vessels/{mmsi}` 57 KB / 10–20 ms); 7d and 30d 29.7 KB / 48 ms, 1,654 positions, 536 drawn points, 1,329.9 km (history starts 14 December, so 7d equals 30d). The production lake read for the same 30 days via `/track` takes 0.55 s. Through the history endpoint, 24h gave the same 374 positions and 270.113 km as the in-memory cleaned track. A synthetic 30-day ferry at one fix per 10 s (260,568 rows) takes 0.43 s and draws 155 points.
+- The public proxy needed no change: `/api/vessels/<mmsi>/history` already matches its `/api/vessels/...` rule; `/api/voyages/context` and `/api/replay` stay blocked.
+- Tests: 371 backend tests pass (new: presets, custom ranges, 30-day cap and clock skew, thinning, simplification of corners and a zigzag month, cleaning of a swing and a jump, the endpoint over hot buffer and lake, blocklist), ruff clean; frontend typecheck, build and 66 tests pass (new: window queries, custom range checks, the drawer per window, proxy paths).
+
+## Silver 90-day cap (2026-12-22, branch `lharaujo/silver-90-day-retention`, not deployed)
+
+- Owner decision: the code matches the privacy notice. Silver positions older than 90 days are deleted even when no Gold snapshot covers them; this replaces the prune guard (no snapshot, no deletion).
+- Why the guard existed: Silver is read by nothing downstream (stays come from the pipeline's carried state, Gold facts are their own tables), so deleting it loses no row in the database. What it protected was the durable copy: the weekly snapshot in the lake is the only off-box copy of Gold, and once Silver and Bronze (30 days) are gone, closed stays, port calls and voyages from that time can no longer be rebuilt if the DuckDB file is lost before a snapshot.
+- Change: `prune_silver` always deletes rows older than the retention (at most 90 days, minus one job interval so no row outlives 90 days between runs) and logs an aggregate warning (count, first and last timestamp, no vessel) for rows no snapshot covers. The job writes a snapshot early when such rows exist (`snapshot_wanted`, `silver_needs_snapshot`), prunes even after a failed run, and a prune-only job runs when `SILVER_GOLD_ENABLED` is off. `SILVER_RETENTION_DAYS` above 90 is rejected. Bronze, Gold, snapshots and the blocklist purge are unchanged.
+- First production run: nothing can be older than 90 days yet. Live positions start 2026-12-13 and the job was enabled 2026-12-16; historical backfills (from 2026-12-01) derive port calls and write no Silver. The earliest possible deletion is 2027-02-28 18:00 UTC (a 2026-12-01 row), the expected first one around 2027-03-13. Production was not queried (an open DuckDB writer cannot be read without stopping it).
+- Tests: 360 backend tests pass (new: cap with and without a snapshot, an old snapshot, newer rows kept, Bronze and Gold untouched, blocklist purge after the cap, idempotence, the interval margin, the settings limit, early snapshot, prune after a failed run, the prune-only job), ruff clean; frontend typecheck, build and node tests pass (`VITE_ALLOW_PLACEHOLDER_OPERATOR=1` in the fresh worktree).
+
+## Open Waters wider coverage (2026-12-22, branch `lharaujo/openwaters-wide`, not deployed)
+
+- Owner decisions: spend close to the 400 square degrees, port calls first (port, outer anchorage, close approach), Spain and the Canary Islands, Salvador/Aratu, no overlap with other live feeds; production keeps `global_ports_non_nordic` and `OPENWATERS_TIER=personal`.
+- `app/ingestion/presets.py`: `GLOBAL_PORTS_WIDE`, 140 boxes, 399.3825 square degrees. Each box is a port or cluster widened by 0.5 degree, overlaps split halfway. Ports were kept only where the Open Waters 7-day coverage map (H3 tiles, 15-21 December) shows receivers. Dropped as dead: China north of Hong Kong, Port Klang, Penang, Suez, Jeddah, Bab el-Mandeb, Salalah, Karachi, Chittagong, Chennai, Callao, Manzanillo, Lagos, Mombasa. In the last 24 h of a hot buffer copy, no Digitraffic (57.25 N and above, 17-32.5 E) or BarentsWatch (56.25 N and above, east of 1.5 E) position lies inside any box.
+- `app/ingestion/openwaters.py`: waits up to 10 s for the welcome frame before subscribing, logs role, feeder and limits (`app.ingestion.openwaters` at INFO), checks the box area against the welcome's `area` (absent means unlimited; 400 fallback on personal without a welcome) and stops the feed with an error if the boxes exceed it; `RateWatch` warns once a minute when seconds reach the welcome's `rate` (50 fallback on personal).
+- Tests: 406 backend tests pass (new: wide preset geometry, area, coverage and feed overlap, area claim, welcome logging without the subject, thinning warning, subscribe after welcome and fallback, stop on an over-claim), ruff clean; frontend typecheck, build and node tests pass (`VITE_ALLOW_PLACEHOLDER_OPERATOR=1` in the fresh worktree).
+- Step c (owner decision 2026-12-22: two connections, go live): `OPENWATERS_STREAMS=2` splits `global_ports_wide` by `GLOBAL_PORTS_WIDE_WEIGHTS` (half side-run events per box, assigned by each vessel's first fix; half the last 24 h of Open Waters positions; per mille). The split gives 69 and 71 boxes, weight 522 each, side-run events 97,700 vs 81,504, 24 h positions 1,138,089 vs 1,385,279, and areas 186.2 and 213.2 sq deg (399.38 together). Stream 1 reads the welcome first and decides the plan. The conns claim caps the stream count (fallback 2 on personal). The area claim covers all streams together. A shared 50,000-key dedupe applies with more than one stream. `/api/health` gains `openwaters_streams`. Tests: per-stream split, area across streams, conns cap, dedupe, two streams end to end, one stream when the welcome allows one, health.
+
+## Stale clean-up (2026-12-23, branch `lharaujo/stale-cleanup`, not merged)
+
+- Owner instruction: remove every stale document, backup and piece of code. Removed 178 files (145 images, about 8.2 MB): the finished phase B rename runbook, the OpenSeaWatch logo proposals and the Nautigraph set (`build_brand.py` keeps only the helpers `build_sealanelog.py` uses), the UX and tablet branch reports with their screenshots, an unreferenced backfill screenshot.
+- Code: the `OPENSEAWATCH_PUBLIC_ORIGIN` fallback (no deprecation warning in the journal since 2026-12-16), unused constants and helpers in `gold.py`, `suppression.py`, `historical_backfill.py`, `privacy.py` and the frontend i18n module, and the `openseawatch` hosts in the CORS regex (old Pages project deleted, old hosts no longer resolve).
+- Text: README, `config.py`, `.env.example` and the Silver/Gold runbook no longer say the job is off in production.
+- Kept: `CONTRACT_CARBON_AGENTS.md` (frozen; it still names OpenSeaWatch and `r2://openseawatch-data`), phase and wave reports in `docs/progress/`, CHANGELOG, past entries in this file, the installed systemd units.
+- Verification: `make test` (with `VITE_ALLOW_PLACEHOLDER_OPERATOR=1`, as in CI) exited 0 before every commit: 422 backend tests, Ruff clean, typecheck and build, 66 frontend tests.
+
+## Salvador in the port registry (2026-12-23, branch `lharaujo/brssa-registry-fix`)
+
+- Owner decision: keep the Salvador Open Waters box and fix BRSSA. UN/LOCODE puts BRSSA on land in Rio Vermelho, 4.8 km from the berths, where none of the 42 ships Open Waters last saw moored would fall in its 2 km geofence. WPI 12770 "Port De Salvador" sits at the berths but was never merged with BRSSA: the names match below the 0.75 threshold. The same happened to WPI 12772 "Aratu", which duplicates BRARB; that one is listed, not fixed.
+- `app/ingestion/port_corrections.py`: `CORRECTIONS` (point, geofence, absorbed duplicates, evidence), `apply_corrections` in `load_ports`, `correct_registry` at startup before the live store loads the ports. An absorbed row is deleted only while no port call, voyage, stay or vessel state refers to it. A second run changes nothing.
+- Read-only survey of the 4,013 registry ports inside the 140 Open Waters boxes, using 112,330 Gold berth stays: 255 ports have 20 or more berth stays (5 or more ships) that lie inside no geofence, with the port as the nearest point within 10 km. 175 of them have their stays' median farther than the geofence radius. The largest are Baytown (Houston Ship Channel), Changi, Lillo/Zandvliet/Kallo/Doel (Antwerp), Europoort, Batu Ampar and Sekupang (Batam), Norsworthy, Kwai Chung, Port Fourchon and Cai Mep. These are candidates, not fixed.
+- Tests: corrections on a seed and on a database, idempotence, a referenced duplicate kept, no overlap with Aratu or Madre de Deus, a reseed keeps the fix.
+
+## Port zones from berth evidence (2026-12-23, branch `lharaujo/port-berth-zones`, not merged)
+
+- Owner approval: build it and measure before merging. Not merged, sealanelog-api not restarted, production DuckDB and R2 untouched; all measurement on a copy of the hot buffer.
+- `app/ingestion/port_berths.py`: evidence (Gold berth stays, AIS types 60-89, at least 1 h, at most 100 m swing, blocklist excluded), greedy 1.5 km disc clustering, anchorage check (anchorage stays outnumbering berth stays), attach to the nearest port within its radius + 6 km (max 15 km), move the point or add terminal zones, no overlap with other ports. Writes `app/ingestion/port_zones.json` and `docs/PORT_ZONES.md`; a rerun is identical, also after the moves were applied.
+- `app/ingestion/port_corrections.py`: `pair_duplicates` (the seeder's name rule plus a 5 km name-words rule), `merge_registry_duplicates` and `active_ports`; inferred moves applied with the hand corrections on every seed and at startup; `terminal_zones` for detection (a moved port keeps its registry geofence as a zone).
+- `app/engines/port_calls.py`: `PortZone`, zones in `PortIndex`, nearest containing area, an approach passes to the neighbour the ship stops in. Live store and historical backfill use the zones and leave retired duplicates out.
+- `/api/ports` returns `inferred` per port; the port panel discloses it (EN, DE). Method in `docs/DATA_SOURCES.md`.
+- Measurement (re-detection over Silver 2026-12-14 10:00 to 12-23 13:00, the only positions held locally): port calls 51,698 -> 64,882, 14,472 recovered, 77 lost (66 from three merges whose registry points are 1.3-2.1 km apart, 11 short calls in dense port clusters), voyages between different ports 17,395 -> 25,634. Full results outside the repo in `~/sealanelog-berthzones/RESULTS.md`.
+- Known limitations: lock waiting areas (Volkerak, Krammer) look like berths; terminal zones are not used by the leg shift classification (`app/db/legs.py`); calls before 12-14 were not re-detected.
+
+## Port zones polish and parent ports (2026-12-23, owner approval to merge and deploy)
+
+- Locks: inland vessels (no IMO; AIS type 69/79/89 or a barge hull) are no berth evidence; a cluster where at least 60% of 8+ stays pass straight through (bearing in and out of the stay within 60°, from Silver) is a lock or waiting berth and is left out. Removed the Volkerak, Krammer, Kreekrak, Zandvliet/Berendrecht, Kallo and Boudewijn lock approaches and the Dutch barge berths; listed in `docs/PORT_ZONES.md`.
+- Merges keep the point of the row with more port calls (stored in `port_zones.json` with the counts, so a reseed keeps it): 188 UN/LOCODE points, 29 WPI points. The losses at Vilanova i la Geltrú, Chioggia, Naantali and Skrova are gone.
+- Parent ports: `app/ingestion/port_parents.py` (hand links and inferred links inside a large port's geofence), side tables `port_parents` and `port_call_parents` (purged with the call), API fields, vessel panel and port panel, legs between terminals of one port are shifts.
+- Measurement on the copy (Silver 12-14 10:00 to 12-23 13:00): calls 51,698 -> 62,968, 12,437 recovered, 15 lost (3 Bruges, 12 short calls in dense port clusters), voyages between different ports 17,395 -> 23,597 at terminal level, 18,056 between different main ports, 9,215 arrivals gain an origin. Full results in `~/sealanelog-berthzones/RESULTS.md`.
+
+## Public analysis and heat map, 24 December 2026
+
+Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design `a4b4cf4`. No merge, remote publication, service change or production database write. The measurements below are from isolated checkpoint copies without the active WAL. They can differ from live health.
+
+### 2a — activity and method 2
+
+- `backend/app/engines/{emissions,voyages}.py`, `backend/app/db/{migrations.sql,writer.py,emission_method.py,analytics.py,gold.py}` and backend tests. The nine frozen tables and v1.1 contract retain their columns, units, enums and commercial flag. New side tables store call attribution, emission splits, audit history and aggregate windows. The Silver/Gold job rebuilds analysis every 360 minutes when enabled.
+- Final checkpoint, 47,468 legs. Before **547,064.71 t** TTW CO₂, after **510,677.83 t**, down **6.65%**. The first rehearsal exposed a gross outlier from speed extrapolation. Version 2 limits the squared MRV speed multiplier to 2.25. For 38,847 legs the stored estimate is scaled by the ratio of versions 2 and 1 on the same Silver positions. The other 8,621 use class medians or overall medians, including when a track gives a ratio outside 0.25–4. These bounds are modelling choices. This is a retrospective adjustment, not a reconstruction of missing tracks. Original totals and basis remain in `voyage_emissions`. A run with pending legs but no reference ratios is left unfinished for retry.
+- Cleared 30-day window on the checkpoint (partial since 1 December), 4,269 ships, 30,560 calls and 6,465 port-to-port legs. **Call-only** berth estimate 68,388 t (21,409–125,553 t). The page also includes time classified as berthed inside legs. Bands describe model sensitivity, excluding shore power. The seven-day 0.2° cleared grid published 2,829 cells and hid 2,714. Four-thread warm run 14.79 s including call emissions, class windows and grids. Initial daily Silver scan took 10.57 s.
+- A period in the heat map uses complete UTC days. Ship-hours and class-based CO₂ use a 30-minute cap between moving fixes and count stays at their centroid. The model omits MRV calibration on the grid. Per-bin speed and coverage thresholds are conservative and can hide a cell with five ships seen on different days. The source coverage section is about feeds across vessel classes.
+
+- Review fixes (same day): class rows are withheld when a total minus its published class rows would leave one to four ships (lanes, ports, terminals, summary, daily series, fleet, emissions and intensity); a 1° heat-map cell is withheld when its hidden 0.2° cells hold one to four ships; a re-assembled leg that was already stored no longer gets a method 2 row, so it is still rescaled; the Silver/Gold job does not rebuild the analysis until the method change has finished, and a failed rebuild no longer skips the Gold snapshot.
+
+### 2b — reported berth plausibility check
+
+**Berth CO₂ is likely overestimated.** By ship type the model assigns 17–58% of ship CO₂ to time at berth, compared with about 5–12% in published EU MRV figures.
+
+- `backend/app/ingestion/thetis_mrv.py`, writer, migrations, analytics and tests. The 2025 EMSA full report workbook produced 17,541 records. The importer keeps the CO₂ column separately from CO₂-equivalent in `mrv_berth`. The optional comparison uses `analytics.berth_validation(db, 2025)` after building the temporary call and leg tables on the same connection. It takes matched IMOs with cleared EU/EEA calls and observed legs. These figures are from the earlier 47,445-leg rehearsal.
+- Compare each group's sum of reported berth CO₂ divided by total reported CO₂ with modelled EU/EEA berth CO₂ divided by EU/EEA call plus observed leg CO₂. Annual 2025 and partial December 2026 have different coverage. The observed denominator misses sea activity and dwell-only calls can overstate berth time. Do not calibrate on these differences.
+
+| EMSA type | Ships | Reported % | Observed model % |
+|---|---:|---:|---:|
+| General cargo | 183 | 6.91 | 37.98 |
+| Ro-pax | 52 | 5.70 | 17.28 |
+| Offshore | 43 | 6.52 | 23.94 |
+| Ro-ro | 33 | 4.70 | 32.85 |
+| Container | 32 | 8.10 | 51.83 |
+| Chemical tanker | 23 | 9.61 | 50.15 |
+| Oil tanker | 14 | 12.35 | 58.35 |
+| Other | 10 | 10.05 | 20.28 |
+| Bulk carrier | 7 | 7.50 | 26.51 |
+| Container/ro-ro | 5 | 4.48 | 19.91 |
+| Passenger | 5 | 4.98 | 24.70 |
+
+### 3 — API and edge
+
+- `backend/app/api/routes_analysis.py`, router registration, config, `.env.example`, `frontend/public/_worker.js`, Wrangler documentation and tests. Period, source and class windows, aggregated daily detail for a lane or port, coverage and heat cells. Public analysis requires five ships per cell. Context and replay stay forbidden even under the former override. Edge cache is by URL for one hour, without cookies.
+- The [terms and licence review](docs/DATA_SOURCES.md#public-shipping-analysis) found noncommercial API use allowed but no blanket permission for every upstream feed. Historic event credits are incomplete. Keep cleared scope and the all-sources switch off. No new credentials required.
+
+### 4 — presentation
+
+- `frontend/src/analysis/`, pages Analysis, Heatmap and PageShell, route registration, German translations, styles, Vite chunks, package manifest/lock and frontend tests. Observable Plot loads on /analysis. The separate /analysis/heatmap page uses MapLibre and Deck.gl with a cividis legend, step numbers, value labels, tooltips and a table. Lane lines connect ports directly. Period and metric control the map. Class selection controls activity charts and tables. No sanctions counts.
+- Chromium against the copied database verified default and filtered counts, 7-day switching, chart/table switching, heat and emissions layers, lane overlay, and 390 px layouts without page overflow. English screenshots are in the local review folder. The German strings were tested by the frontend suite.
+
+### 5 — verification and release
+
+- Updated `docs/DATA_SOURCES.md`, About, Datenschutz, translation tests, changelog and this report. Isolated source, allowlisted environment and placeholder operator only. `make test` exited 0. Backend `uv run pytest -q` 489 passed with a Starlette deprecation warning, `uv run ruff check .` passed. Frontend `npm run typecheck` and `npm run build` passed, 71 Node tests passed. Vite reported existing tap selector warnings and large map vendor chunks. Edge behavior was tested locally, not on Cloudflare.
+- After owner approval only, review and integrate locally, stop the API for a consistent backup and single-writer maintenance, run `uv sync` in backend and `npm ci` in frontend. Reimport the public 2025 workbook with `make import-mrv MRV_FILE=<path> MRV_YEAR=2025` while the service is stopped. Set `SILVER_GOLD_ENABLED=true`, `SILVER_GOLD_INTERVAL_MIN=360`, `ANALYSIS_DEFAULT_VARIANT=cleared` and `ANALYSIS_ALL_SOURCES=false`. Start the service and check the API log for `Analysis aggregates not rebuilt until method 2 is applied`. If present, hold the Pages release until method 2 succeeds and a subsequent `Analysis aggregates rebuilt` appears. Verify the completed method run, old/new totals, voyage lake republish, analysis metadata and heat windows before running `make deploy-pages` with the production operator configuration. Check the two pages, cache headers, attribution, 403s and absent Set-Cookie on both denied endpoints. Rollback requires restoring the matching pre-upgrade database backup and any republished voyage exports with the service stopped. Restore the previous application and Pages build, reapply any subsequent removals and clear the edge cache before reopening access. Code rollback alone leaves method 2 values in storage.
+
+### 6 — review follow-up on 3d51fd2
+
+- `backend/app/db/analytics.py` and `backend/app/api/routes_analysis.py` publish complete UTC days. The six-hour job reuses the same publication across a UTC day, including after late arrivals. Open calls and time segments stop at midnight. Whole days prevent intraday differencing. Distinct daily publications can still reveal changes involving fewer than five vessels.
+- `backend/app/db/{writer,suppression,removal,gold}.py` and `backend/app/blocklist.py` invalidate old publications after removals and blocks, recompute frozen heat, speed and coverage rows from retained tracks, and recount weekly Gold cells in the database and dated snapshots. Anonymous totals that cannot be rebuilt after track expiry are withdrawn. An invalidated publication returns 503 at origin until rebuilt. Purge cached analysis URLs at the edge after removal.
+- `frontend/src/analysis/copy.ts`, `frontend/src/pages/Analysis.tsx`, `frontend/src/i18n/de.ts`, `docs/DATA_SOURCES.md`, `docs/SILVER_GOLD_RUNBOOK.md`, `docs/design/ANALYSIS_PAGE.md` and this report document the berth comparison, UTC cutoff, removals and release checks. No new credentials. No merge or deployment.
+- `backend/tests/test_analytics.py`, `backend/tests/test_gold.py` and `frontend/tests/analysis.test.mjs` exercise late arrivals across four builds, January rollover, grant and block corrections, expired tracks, five-ship suppression in weekly snapshots, and bilingual berth warnings.
+- Isolated `make test` exited 0. Backend pytest passed 498 tests and Ruff passed. Frontend typecheck and build passed, with 72 Node tests passing. Starlette deprecation, CSS optimizer and bundle size warnings remain.
+
 ## Leosforge "Cut" identity (unreleased, branch `feat/leosforge-identity`)
 
 - Owner decision 2026-12-25: the Leosforge "Cut" identity (one block, one cut; Sealanelog's cut is a wave) replaces the earlier logo and the navy and cyan colours. Files: `frontend/public/` (favicons, manifest, social preview, `fonts/` with the two OFL texts), `frontend/src/assets/` (lockup, small mark), `frontend/src/brand-tokens.css` and `brand-theme.css` (the kit's tokens, copied), `docs/brand/` (kit rules and Sealanelog files; the old logo sets are removed).
@@ -244,3 +357,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Browser check (Firefox, production build from an isolated copy with placeholder operator details, under a strict test CSP: default-src 'self', fonts and scripts from self only): light and dark system theme, phone and desktop; map shell, vessel drawer, port, About, Impressum, Datenschutz, Contact. No request left the site (the map tiles were not requested because WebGL could not run on this machine, see below), no CSP report, both fonts load from `/fonts/`, the light system theme shows the same dark site (the page is forced dark), favicons and manifest resolve.
 - Not checked in a browser: the WebGL map itself. Chrome and Firefox on this machine hang as soon as a page uses WebGL (also a one-line WebGL test page); plain pages render. The map colours are covered by the numeric checks and the test above.
 - The live site sends no Content-Security-Policy header and the repository defines none; there was none to keep.
+
+### Merge of main into the identity branch (2026-12-25)
+
+- Main had gained the analysis page, heat map, track window picker and port notes. Conflicts resolved keeping main's behaviour with the identity's tokens (`styles.css` drawer tabs and window picker, `PageShell.tsx` wide layout and Analysis link, `VesselDrawer.tsx` terminal line); `docs/brand/build_brand.py` stays deleted with the old logo sets.
+- Restyled onto the kit: `src/analysis/palette.ts` (bar `#4f8ef3`, second series `#f08a3e`, kit ink, muted and surface), the `.an-*` rules in `styles.css` (cards, selects, banners, badges, legend), `TrackWindowPicker.tsx`; the current page in the static page header is underlined as well as tinted. The heat map applies the Navy overrides.
+- Colour vision: charts are one hue with labels and values and a table view; the heat map and heat table keep the seven cividis steps with numbered, labelled legend entries. `inkOn` switches to dark text from step 4 (light text on step 4 was 3.45:1); a test checks 4.5:1 on every step. Simulated deuteranopia and tritanopia on the analysis page (Machado 2009 matrices on screenshots): every chart reads the same.
+- Seen, not changed (behaviour of main): in the CO₂ per lane table the lane column wraps names into one-word lines at desktop width.
+- Tests: 499 backend tests pass, ruff clean, typecheck, build and 74 frontend tests pass.

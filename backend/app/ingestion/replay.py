@@ -15,6 +15,7 @@ import duckdb
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import ROOT, Settings
+from app.db.connection import duckdb_config
 from app.db.lake_flusher import LakeFlusher
 from app.db.writer import BatchWriter
 from app.engines.port_calls import PortCallDetector
@@ -26,14 +27,13 @@ from app.state.live_store import LiveStore
 logger = logging.getLogger(__name__)
 
 
-def positions(path: Path) -> Iterator[AISPosition]:
+def positions(path: Path, settings: Settings | None = None) -> Iterator[AISPosition]:
     parquet = path.suffix.lower() in {".parquet", ".geoparquet"}
     if not parquet and path.suffix.lower() != ".csv":
         raise ValueError("Replay expects a DMA .csv or NOAA .parquet/.geoparquet file")
     if not path.is_file():
         raise ValueError("Replay file is missing")
-    with duckdb.connect(config={"threads": 2}) as db:
-        db.execute("SET TimeZone = 'UTC'")
+    with duckdb.connect(config=duckdb_config(settings)) as db:
         if parquet:
             db.execute("INSTALL spatial")
             db.execute("LOAD spatial")
@@ -169,7 +169,9 @@ class Replay:
         if not self.path:
             return
         try:
-            self.points = await asyncio.to_thread(lambda: list(positions(self.path)))
+            self.points = await asyncio.to_thread(
+                lambda: list(positions(self.path, self.live.writer.settings))
+            )
         except (duckdb.Error, OSError, ValueError):
             logger.exception("Could not load configured replay file")
             self.error = "Could not read the replay file"
@@ -201,7 +203,7 @@ class Replay:
 
 
 async def run_file(path: Path, speed: float, store: LiveStore) -> None:
-    stream = positions(path)
+    stream = positions(path, store.writer.settings)
     loop = asyncio.get_running_loop()
     origin = None
     clock = loop.time()

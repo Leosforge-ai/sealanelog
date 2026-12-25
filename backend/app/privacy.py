@@ -16,8 +16,6 @@ from collections.abc import Iterable
 
 from app.ingestion.historical_backfill import exclusion_reason
 
-# Value for an f-string SQL fragment: rows of blocklisted MMSIs, for API queries and exports.
-BLOCKLIST_SQL = "SELECT mmsi FROM mmsi_blocklist"
 RULES = ("blocklist", "not_a_vessel", "class_b", "military", "leisure")
 # AIS message ids sent only by Class B transponders (24 = Class B static data, parts A and B).
 CLASS_B_MESSAGES = frozenset({18, 19, 24})

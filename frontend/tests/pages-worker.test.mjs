@@ -35,8 +35,9 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
     options.headers.has('upgrade') ? upgraded : new Response(null, { status: 204 }))
 
   for (const path of ['/api/health', '/api/vessels', '/api/vessels/123',
-    '/api/vessels/123/track?hours=24', '/api/ports', '/api/ports/1/calls',
-    '/api/anomalies', '/api/voyages']) {
+    '/api/vessels/123/track?hours=24', '/api/vessels/123/history?hours=168',
+    '/api/vessels/123/history?from=2026-12-01T00%3A00%3A00Z&to=2026-12-02T00%3A00%3A00Z', '/api/ports', '/api/ports/1/calls',
+    '/api/anomalies', '/api/voyages', '/api/analysis/ports/UN:NLAAA', '/api/analysis/lanes/UN:NLAAA/WPI:22']) {
     assert.equal((await worker.fetch(request(path), env)).status, 204)
     assert.equal(String(upstream.mock.calls.at(-1).arguments[0]), env.API_ORIGIN + path)
   }
@@ -49,10 +50,10 @@ test('the proxy gates API reads and preserves the upstream WebSocket response', 
     assert.equal(response.status, 403)
     assert.deepEqual(await response.json(), { error: 'Forbidden' })
   }
-  assert.equal(upstream.mock.callCount(), 8)
+  assert.equal(upstream.mock.callCount(), 12)
   const context = request('/api/voyages/context')
   assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: true })).status, 403)
-  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 204)
+  assert.equal((await worker.fetch(context, { ...env, ALLOW_PUBLIC_VOYAGES_CONTEXT: 'true' })).status, 403)
   assert.equal((await worker.fetch(request('/api/health'), {})).status, 503)
 
   const response = await worker.fetch(request('/ws/live?bbox=1,2,3,4', {
@@ -92,6 +93,55 @@ test('the proxy strips upstream cookies and Access tokens from every HTTP respon
     assert.equal(response.headers.get('content-type'), 'application/json')
     assert.equal(await response.text(), '{"ok":true}')
   }
+})
+
+test('analysis reads are proxied, cached at the edge by URL, and stripped of cookies', async t => {
+  const stored = new Map()
+  globalThis.caches = {
+    default: {
+      async match(key) { return stored.get(key.url)?.clone() },
+      async put(key, response) {
+        assert.equal(response.headers.has('set-cookie'), false)
+        stored.set(key.url, response)
+      },
+    },
+  }
+  t.after(() => { delete globalThis.caches })
+  const upstream = t.mock.method(globalThis, 'fetch', async () => {
+    const headers = new Headers({
+      'content-type': 'application/json', 'cache-control': 'public, s-maxage=3600', etag: '"a"',
+    })
+    headers.append('set-cookie', 'CF_Authorization=test; Path=/')
+    return new Response('{"summary":1}', { status: 200, headers })
+  })
+  const waited = []
+  const ctx = { waitUntil: promise => waited.push(promise) }
+  const path = '/api/analysis/summary?window=7d&variant=cleared'
+  const first = await worker.fetch(request(path, { headers: { cookie: 'a=b' } }), env, ctx)
+  assert.equal(first.status, 200)
+  assert.equal(first.headers.has('set-cookie'), false)
+  assert.equal(await first.text(), '{"summary":1}')
+  await Promise.all(waited)
+  assert.equal(String(upstream.mock.calls[0].arguments[0]), env.API_ORIGIN + path)
+  assert.equal(upstream.mock.calls[0].arguments[1].headers.has('cookie'), false)
+  const second = await worker.fetch(request(path), env, ctx)
+  assert.equal(await second.text(), '{"summary":1}')
+  assert.equal(upstream.mock.callCount(), 1)
+  assert.deepEqual([...stored.keys()], ['https://map.example' + path])
+  // Another query is another cache entry.
+  await worker.fetch(request('/api/analysis/summary?window=30d'), env, ctx)
+  assert.equal(upstream.mock.callCount(), 2)
+
+  for (const blocked of ['/api/analysis', '/api/analysis/', '/api/analysis/summary/x',
+    '/api/analysis/%2e%2e', '/api/analysis/../voyages/context', '/api/replay',
+    '/api/voyages/context']) {
+    const response = await worker.fetch(request(blocked), env, ctx)
+    assert.equal(response.status, 403, blocked)
+    assert.equal(response.headers.has('set-cookie'), false)
+  }
+  const post = await worker.fetch(request('/api/analysis/summary', { method: 'POST' }), env, ctx)
+  assert.equal(post.status, 403)
+  assert.equal(upstream.mock.callCount(), 2)
 })
 
 test('missing HTML routes use the SPA while assets retain their status', async () => {

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.db.connection import read_rows
 from app.db.legs import vessel_legs
+from app.engines.track_window import WindowError, resolve_window, windowed_track
 from app.schemas import (
     Latitude,
     Longitude,
@@ -95,14 +96,15 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
     calls = read_rows(
         db,
         """
-        SELECT * FROM port_calls WHERE mmsi = ?
-          AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-          AND detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC')
-        ORDER BY arrival_ts DESC LIMIT 20
+        SELECT c.*, coalesce(p.parent_port_id, c.port_id) AS parent_port_id, p.link AS parent_link
+        FROM port_calls c LEFT JOIN port_call_parents p USING (call_id) WHERE c.mmsi = ?
+          AND c.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+          AND c.detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
+        ORDER BY c.arrival_ts DESC LIMIT 20
     """,
         [mmsi],
     )
-    port_ids = sorted({row["port_id"] for row in calls})
+    port_ids = sorted({row[key] for row in calls for key in ("port_id", "parent_port_id")})
     ports = {
         row["port_id"]: row
         for row in read_rows(
@@ -136,6 +138,11 @@ def _history(db, mmsi: int, imo: int | None) -> tuple[list, list, list]:
                 **PortCall(**row).model_dump(mode="json"),
                 "port_name": ports.get(row["port_id"], {}).get("name"),
                 "port_country": ports.get(row["port_id"], {}).get("country_code"),
+                # The main port a terminal belongs to (app/ingestion/port_parents.py); the
+                # terminal itself when it has none.
+                "parent_port_id": row["parent_port_id"],
+                "parent_port_name": ports.get(row["parent_port_id"], {}).get("name"),
+                "parent_link": row["parent_link"],
             }
             for row in calls
         ],
@@ -220,6 +227,51 @@ async def vessel_track(
     recent.update((lon, lat, as_utc(ts), sog) for lon, lat, ts, sog in persisted)
     ordered = sorted(recent, key=lambda row: (row[2], row[0], row[1], row[3] or 0))
     return [[lon, lat, ts.isoformat().replace("+00:00", "Z"), sog] for lon, lat, ts, sog in ordered]
+
+
+def _iso(ts: datetime | None) -> str | None:
+    return ts.isoformat().replace("+00:00", "Z") if ts else None
+
+
+@router.get("/{mmsi}/history")
+async def vessel_history(
+    request: Request,
+    mmsi: Annotated[int, Path(ge=100_000_000, le=999_999_999)],
+    hours: Annotated[float | None, Query(gt=0, le=720)] = None,
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+) -> dict:
+    """The track over the last ``hours`` or from ``from`` to ``to`` (ISO 8601), at most the
+    last 30 days, cleaned like ``cleaned_track`` and simplified for drawing; see
+    ``app.engines.track_window``. The 24 h panel default stays on ``/api/vessels/{mmsi}``."""
+    state = request.app.state
+    store = state.store
+    if mmsi in store.privacy.blocked:
+        raise HTTPException(404, "Vessel not found")
+    try:
+        start, end = resolve_window(datetime.now(UTC), hours=hours, start=start, end=end)
+    except WindowError as error:
+        raise HTTPException(422, str(error)) from None
+    retained = datetime.now(UTC) - timedelta(hours=state.settings.hot_buffer_retention_hours)
+    rows = await to_thread(state.lake.history, mmsi, start, end, include_lake=start < retained)
+    vessel = store.vessels.get(mmsi)
+    summary = await to_thread(
+        windowed_track, rows, store.drift_config,
+        vessel.length_m if vessel else None, vessel.ais_ship_type if vessel else None,
+    )  # fmt: skip
+    return {
+        "mmsi": mmsi,
+        "from": _iso(start),
+        "to": _iso(end),
+        "positions": summary["positions"],
+        "first_ts": _iso(summary["first_ts"]),
+        "last_ts": _iso(summary["last_ts"]),
+        "distance_km": summary["distance_km"],
+        "cleaned_track": [
+            [round(lon, 6), round(lat, 6), _iso(ts), None if sog is None else round(sog, 1)]
+            for ts, lat, lon, sog in summary["cleaned_track"]
+        ],
+    }
 
 
 @router.get("/{mmsi}/legs")

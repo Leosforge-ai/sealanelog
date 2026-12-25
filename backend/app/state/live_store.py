@@ -18,6 +18,7 @@ from app.engines.recognition import (
     infer_glec_vessel_class,
 )
 from app.geo import distance_m
+from app.ingestion.port_corrections import active_ports, retired_aliases, terminal_zones
 from app.privacy import PrivacyFilter
 from app.schemas import (
     AISPosition,
@@ -150,6 +151,8 @@ class LiveStore:
         self.stays: dict[int, VesselDrift] = {}
         self.navigation: dict[int, tuple[str | None, str | None]] = {}
         self.active_feeds: set[str] = set()
+        # Per Open Waters connection: msg/s, thinning, boxes; shown in /api/health.
+        self.openwaters_streams: dict[str, dict] = {}
         self._next_prune = datetime.min.replace(tzinfo=UTC)
         self.port_calls = PortCallDetector(())
 
@@ -175,8 +178,11 @@ class LiveStore:
         last_eta = self._hydrate_tracks(cutoff)
         for mmsi in [mmsi for mmsi in self.tracks if mmsi not in self.vessels]:
             del self.tracks[mmsi]
+        ports = [Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")]
         self.port_calls = PortCallDetector(
-            (Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")),
+            active_ports(ports),
+            zones=terminal_zones(),
+            aliases=retired_aliases(ports),
             latest=self.latest.values(),
             open_calls=(
                 PortCall.model_validate(row)

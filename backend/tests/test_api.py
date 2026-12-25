@@ -7,6 +7,7 @@ import httpx
 from app.config import Settings
 from app.db.connection import read_rows
 from app.db.writer import BatchWriter
+from app.ingestion.port_parents import refresh_parents
 from app.main import create_app
 from app.schemas import AISPosition, VesselLatestState, VesselStatic
 
@@ -60,6 +61,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
             store.position(position(ts))
             store.position(position(ts - timedelta(hours=25)))
 
+            store.openwaters_streams["1/2"] = {"stream": "1/2", "msg_per_s": 49.9, "thinned": True}
             health = await client.get("/api/health", headers={"Origin": "http://localhost:5173"})
             assert health.headers["access-control-allow-origin"] == "http://localhost:5173"
             assert health.json() == {
@@ -68,6 +70,7 @@ def test_api_serves_live_before_flush_and_hydrates_after_restart(tmp_path):
                 "lake_base_uri": settings.lake_base_uri,
                 "live_vessel_count": 1,
                 "active_feeds": [],
+                "openwaters_streams": [{"stream": "1/2", "msg_per_s": 49.9, "thinned": True}],
                 "port_count": 9,
                 "privacy_dropped": {
                     "blocklist": 0, "not_a_vessel": 0, "class_b": 0, "military": 0, "leisure": 0,
@@ -174,6 +177,14 @@ def test_vessel_detail_reports_port_calls_with_port_names(tmp_path):
             assert [(c["port_id"], c["departure_ts"]) for c in calls] == [(port.port_id, None)]
             assert calls[0]["port_name"] == port.name
             assert calls[0]["port_country"] == port.country_code
+            # Stored with its terminal and main port as it was written.
+            link = read_rows(store.writer.db, "SELECT parent_port_id FROM port_parents"
+                             " WHERE port_id = ?", [port.port_id])
+            parent = link[0]["parent_port_id"] if link else port.port_id
+            assert calls[0]["parent_port_id"] == parent
+            assert read_rows(store.writer.db, "SELECT port_id, parent_port_id"
+                             " FROM port_call_parents") == [
+                {"port_id": port.port_id, "parent_port_id": parent}]
 
     asyncio.run(run())
 
@@ -205,5 +216,72 @@ def test_ports_in_a_crowded_view_put_active_and_large_harbours_first(tmp_path):
             ports = (await client.get("/api/ports?bbox=23,59,25,61&limit=3")).json()
             # Activity first, then harbour size, then name (it used to be name only).
             assert [p["port_id"] for p in ports] == ["BUSY", "BIG", "P000"]
+
+    asyncio.run(run())
+
+
+def test_a_terminal_shows_its_main_port_and_the_main_port_its_terminals_calls(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2)
+
+    def seed(db):
+        db.execute("DELETE FROM ports")
+        db.executemany(
+            "INSERT INTO ports (port_id, name, country_code, latitude, longitude, harbor_size, "
+            "geofence_radius_m, source) VALUES (?, ?, 'BE', ?, 4.4, ?, ?, 'TEST')",
+            [("UN:BEANR", "Antwerpen", 51.2167, "L", 8000),
+             ("UN:BEDEL", "Doel", 51.3167, None, 2000)],
+        )
+        db.execute(
+            "INSERT INTO port_calls (call_id, mmsi, port_id, arrival_ts, departure_ts, "
+            "detection_source) VALUES ('c1', 230000001, 'UN:BEDEL', ?, ?, 'LOCAL_GEOFENCE')",
+            [recent, recent + timedelta(hours=3)],
+        )
+
+    async def run():
+        async with api(settings) as (client, store):
+            store.writer.serialized(seed)
+            refresh_parents(store.writer)
+            ports = {p["port_id"]: p for p in
+                     (await client.get("/api/ports?bbox=3,50,6,52")).json()}
+            assert (ports["UN:BEDEL"]["parent_name"], ports["UN:BEDEL"]["parent_link"]) == (
+                "Antwerpen", "hand")
+            assert ports["UN:BEANR"]["terminal_count"] == 1
+            [call] = (await client.get("/api/ports/UN:BEANR/calls")).json()
+            assert (call["port_id"], call["port_name"], call["parent_port_id"]) == (
+                "UN:BEDEL", "Doel", "UN:BEANR")
+
+    asyncio.run(run())
+
+
+def test_a_merged_duplicate_is_hidden_and_its_calls_count_for_the_merged_port(tmp_path):
+    settings = Settings(
+        duckdb_path=tmp_path / "test.duckdb", enable_digitraffic=False, r2_account_id=""
+    )
+    recent = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=5)
+
+    def seed(db):
+        db.execute("DELETE FROM ports")
+        db.executemany(
+            "INSERT INTO ports (port_id, wpi_number, name, country_code, latitude, longitude,"
+            " harbor_size, geofence_radius_m, source) VALUES (?, 50000, ?, 'SG', 1.2833, 103.85,"
+            " 'L', 8000, ?)",
+            [("UN:SGSIN", "Singapore", "WPI+UNLOCODE"),
+             ("WPI:50000", "Keppel - (East Singapore)", "WPI")],
+        )
+        db.execute(
+            "INSERT INTO port_calls (call_id, mmsi, port_id, arrival_ts, detection_source)"
+            " VALUES ('c1', 563000001, 'WPI:50000', ?, 'LOCAL_GEOFENCE')", [recent])
+
+    async def run():
+        async with api(settings) as (client, store):
+            store.writer.serialized(seed)
+            ports = (await client.get("/api/ports?bbox=103,1,105,2")).json()
+            assert [(p["port_id"], p["berthed_vessel_count"]) for p in ports] == [
+                ("UN:SGSIN", 1)]
+            [call] = (await client.get("/api/ports/UN:SGSIN/calls")).json()
+            assert call["call_id"] == "c1"
 
     asyncio.run(run())

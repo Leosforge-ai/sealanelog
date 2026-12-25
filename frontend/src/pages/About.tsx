@@ -30,6 +30,12 @@ export const sources = [
     href: 'https://www.dma.dk/safety-at-sea/navigational-information/ais-data',
   },
   {
+    name: 'Hong Kong Marine Department vessel arrivals and departures',
+    use: 'Port calls at Hong Kong from 1 December 2026: actual arrival and departure times of ocean-going vessels, refreshed every 20 minutes. A vessel is matched by IMO number or call sign to a ship we already track; agent names are not stored. A call we detected from AIS takes precedence.',
+    licence: 'Source: Marine Department, The Government of the Hong Kong Special Administrative Region, via DATA.GOV.HK. The Government of the HKSAR owns the intellectual property rights in the data. Used under the DATA.GOV.HK Terms and Conditions of Use.',
+    href: 'https://data.gov.hk/en-data/dataset/hk-md-mardep-vessel-arrivals-and-departures',
+  },
+  {
     name: 'Open Waters',
     use: 'AIS positions from a global receiver network, used for selected port approaches outside Finland and Norway. Coverage is uneven.',
     licence: 'Used under the Open Waters API terms and limits.',
@@ -92,6 +98,7 @@ const usedForDe: Record<string, string> = {
   'BarentsWatch / Norwegian Coastal Administration': 'Live-AIS-Positionen in der norwegischen Wirtschaftszone sowie rund um Spitzbergen und Jan Mayen. Der offene Dienst lässt Fischereifahrzeuge unter 15 m und Freizeitfahrzeuge unter 45 m aus.',
   'Kystverket / BarentsWatch Historic AIS': 'Historische AIS-Daten ab dem 1. Dezember 2026 für Häfen in Norwegen. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert.',
   'Danish Maritime Authority AIS data': 'Tägliche AIS-Dateien für dänische Gewässer ab dem 1. Dezember 2026. Die Daten wurden verarbeitet, um Hafenanläufe abzuleiten; die Rohpositionen werden nicht gespeichert. Class-B-Transponder, Freizeitfahrzeuge und Militärschiffe sind ausgenommen.',
+  'Hong Kong Marine Department vessel arrivals and departures': 'Hafenanläufe in Hongkong ab dem 1. Dezember 2026: tatsächliche Ankunfts- und Abfahrtszeiten von Seeschiffen, alle 20 Minuten aktualisiert. Ein Schiff wird über IMO-Nummer oder Rufzeichen einem Schiff zugeordnet, das wir bereits verfolgen; Namen von Agenturen werden nicht gespeichert. Ein aus AIS erkannter Anlauf hat Vorrang.',
   'Open Waters': 'AIS-Positionen aus einem weltweiten Empfängernetz, genutzt für ausgewählte Hafenzufahrten außerhalb Finnlands und Norwegens. Die Abdeckung ist ungleichmäßig.',
   'NGA World Port Index': 'Hafenstandorte und -namen für das Hafenregister.',
   'UNECE UN/LOCODE': 'Standardisierte Hafen- und Ortscodes.',
@@ -166,8 +173,8 @@ function AboutEn() {
       <h2 id="emissions">CO₂ estimates and their limits</h2>
       <p>Every estimate shows its basis in the Emissions tab of a vessel.</p>
       <ul>
-        <li><strong><code>AIS_PHYSICS</code>.</strong> A model: engine power, speed and fuel use are taken from reference values for the ship class, scaled with ship length and the cube of speed relative to a typical service speed, then converted to CO₂ with a fixed emission factor for marine fuel oil (3.114 kg CO₂ per kg of fuel). It is a plausible order of magnitude, not a measurement.</li>
-        <li><strong><code>MRV_CALIBRATED</code>.</strong> If the ship&rsquo;s IMO number appears in the EU THETIS-MRV report, the average CO₂ per nautical mile that its operator reported and a verifier checked is used as the anchor, and adjusted for the current speed. This covers mainly larger ships (over 5,000 gross tonnage) calling at EU/EEA ports, and the report is annual, so it lags behind.</li>
+        <li><strong><code>AIS_PHYSICS</code>.</strong> A model: engine power, speed and fuel use are taken from reference values for the ship class, scaled with ship length and the cube of speed relative to a typical service speed, then converted to CO₂ using 3.151 kg CO₂ per kg of VLSFO. Method 2 estimates auxiliary and boiler demand separately. At EU/EEA and UK berths the port model assumes marine gas oil (3.206 kg CO₂ per kg). See <a href="/analysis#methods">assumptions and ranges</a>.</li>
+        <li><strong><code>MRV_CALIBRATED</code>.</strong> If the ship&rsquo;s IMO number appears in the EU THETIS-MRV report, the average CO₂ per nautical mile that its operator reported and a verifier checked is used as the anchor, above 3 knots and adjusted for speed up to 1.5 times service speed. This covers mainly larger ships (over 5,000 gross tonnage) calling at EU/EEA ports, and the report is annual, so it lags behind.</li>
       </ul>
       <p>
         Limits: values are estimates for a single ship at a single moment. They do not know the real engine, load, weather,
@@ -196,7 +203,7 @@ function AboutEn() {
       <h2 id="updates">Update frequency</h2>
       <ul>
         <li>The map receives changes about once per second. How often a ship&rsquo;s own position changes depends on its AIS reports: every few seconds when moving, minutes apart when at berth or anchor, and not at all outside receiver range.</li>
-        <li>An open vessel panel refreshes every 30 seconds. The port list reloads when you move the map.</li>
+        <li>An open vessel panel refreshes every 30 seconds. Its track shows the last 24 hours unless you choose 7 days, 30 days or your own range within the last 30 days; a 7- or 30-day track reloads every minute. The port list reloads when you move the map.</li>
         <li>Reference data (ports) and the EU MRV report are loaded by the operator when new editions appear.</li>
         <li>If the live service is down, the map may show an older snapshot and says so (&ldquo;Snapshot Mode&rdquo;).</li>
       </ul>
@@ -282,8 +289,8 @@ function AboutDe() {
       <h2 id="emissions">CO₂-Schätzungen und ihre Grenzen</h2>
       <p>Jede Schätzung zeigt ihre Grundlage im Reiter Emissions eines Schiffs.</p>
       <ul>
-        <li><strong><code>AIS_PHYSICS</code>.</strong> Ein Modell: Motorleistung, Geschwindigkeit und Treibstoffverbrauch stammen aus Referenzwerten der Schiffsklasse, skaliert mit der Schiffslänge und der dritten Potenz der Geschwindigkeit relativ zu einer typischen Reisegeschwindigkeit, und werden mit einem festen Emissionsfaktor für Schiffsdiesel in CO₂ umgerechnet (3,114 kg CO₂ pro kg Treibstoff). Das ist eine plausible Größenordnung, keine Messung.</li>
-        <li><strong><code>MRV_CALIBRATED</code>.</strong> Steht die IMO-Nummer des Schiffs im EU-THETIS-MRV-Bericht, dient das vom Betreiber gemeldete und von einem Verifizierer geprüfte durchschnittliche CO₂ pro Seemeile als Anker und wird an die aktuelle Geschwindigkeit angepasst. Das betrifft vor allem größere Schiffe (über 5.000 Bruttoraumzahl) in EU-/EWR-Häfen; der Bericht erscheint jährlich und hinkt daher hinterher.</li>
+        <li><strong><code>AIS_PHYSICS</code>.</strong> Ein Modell: Motorleistung, Geschwindigkeit und Treibstoffverbrauch stammen aus Referenzwerten der Schiffsklasse, skaliert mit der Schiffslänge und der dritten Potenz der Geschwindigkeit relativ zu einer typischen Reisegeschwindigkeit, und werden mit 3,151 kg CO₂ pro kg VLSFO umgerechnet. Methode 2 schätzt Hilfsmotoren und Kessel getrennt. An Liegeplätzen in der EU, im EWR und im Vereinigten Königreich nimmt das Hafenmodell Gasöl an (3,206 kg CO₂ pro kg). Siehe <a href="/analysis#methods">Annahmen und Spannen</a>.</li>
+        <li><strong><code>MRV_CALIBRATED</code>.</strong> Steht die IMO-Nummer des Schiffs im EU-THETIS-MRV-Bericht, dient das vom Betreiber gemeldete und von einem Verifizierer geprüfte durchschnittliche CO₂ pro Seemeile als Anker über 3 Knoten und wird bis zur 1,5-fachen Dienstgeschwindigkeit angepasst. Das betrifft vor allem größere Schiffe (über 5.000 Bruttoraumzahl) in EU-/EWR-Häfen; der Bericht erscheint jährlich und hinkt daher hinterher.</li>
       </ul>
       <p>
         Grenzen: Die Werte sind Schätzungen für ein einzelnes Schiff zu einem einzelnen Zeitpunkt. Sie kennen weder den tatsächlichen Motor, die Last, das Wetter,
@@ -315,7 +322,7 @@ function AboutDe() {
       <h2 id="updates">Aktualisierung</h2>
       <ul>
         <li>Die Karte erhält etwa einmal pro Sekunde Änderungen. Wie oft sich die Position eines Schiffs ändert, hängt von seinen AIS-Meldungen ab: alle paar Sekunden in Fahrt, im Abstand von Minuten am Liegeplatz oder vor Anker, und gar nicht außerhalb der Empfangsreichweite.</li>
-        <li>Ein geöffnetes Schiffsfenster aktualisiert sich alle 30 Sekunden. Die Hafenliste wird neu geladen, wenn Sie die Karte verschieben.</li>
+        <li>Ein geöffnetes Schiffsfenster aktualisiert sich alle 30 Sekunden. Sein Track zeigt die letzten 24 Stunden, sofern Sie nicht 7 Tage, 30 Tage oder einen eigenen Zeitraum innerhalb der letzten 30 Tage wählen; ein Track über 7 oder 30 Tage wird jede Minute neu geladen. Die Hafenliste wird neu geladen, wenn Sie die Karte verschieben.</li>
         <li>Referenzdaten (Häfen) und der EU-MRV-Bericht werden vom Betreiber geladen, wenn neue Ausgaben erscheinen.</li>
         <li>Ist der Live-Dienst gestört, zeigt die Karte unter Umständen einen älteren Stand und weist darauf hin (&bdquo;Snapshot Mode&ldquo;).</li>
       </ul>

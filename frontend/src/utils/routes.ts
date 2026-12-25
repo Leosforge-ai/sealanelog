@@ -1,11 +1,13 @@
 // The map is the default view; these static pages are served by the same SPA shell.
-export type PageId = 'about' | 'impressum' | 'datenschutz' | 'contact'
+export type PageId = 'about' | 'impressum' | 'datenschutz' | 'contact' | 'analysis' | 'heatmap'
 
 const pages: Record<string, PageId> = {
   '/about': 'about',
   '/impressum': 'impressum',
   '/datenschutz': 'datenschutz',
   '/contact': 'contact',
+  '/analysis': 'analysis',
+  '/analysis/heatmap': 'heatmap',
 }
 
 /** Maps a location pathname to a static page, tolerating a trailing slash and letter case. */
