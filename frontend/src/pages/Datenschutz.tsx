@@ -15,6 +15,7 @@ export const storageKeys = [
   { key: 'sln_basemap', de: 'gewählte Basiskarte (navy, chart oder satellite)', en: 'chosen basemap (navy, chart or satellite)' },
   { key: 'sln_lang', de: 'gewählte Sprache (Deutsch oder English)', en: 'chosen language (English or German)' },
   { key: 'sln_colour_mode', de: 'gewählter Farbmodus (z. B. Rot-Grün-sicher, hoher Kontrast)', en: 'chosen colour mode (e.g. red-green safe, high contrast)' },
+  { key: 'sln_consent', de: 'Ihre Wahl zur Statistik (Versionsnummer des Hinweistexts und „ja“ oder „nein“), nur wenn Sie im Hinweis eine Wahl treffen (Abschnitt 5)', en: 'your statistics choice (version number of the notice text and “yes” or “no”), only when you make a choice in the notice (section 5)' },
   { key: 'sln_theme', de: 'gewählte Darstellung (hell oder dunkel; ohne Eintrag folgt die Seite der Systemeinstellung)', en: 'chosen theme (light or dark; with no entry the page follows the system setting)' },
 ]
 
@@ -53,7 +54,7 @@ function DatenschutzDe() {
   return (
     <PageShell title="Datenschutzerklärung" path="/datenschutz">
       <h1>Datenschutzerklärung</h1>
-      <p className="lang">Stand: 16. Dezember 2026. Diese deutsche Fassung ist verbindlich; es gibt eine englische Fassung.</p>
+      <p className="lang">Stand: 25. Dezember 2026. Diese deutsche Fassung ist verbindlich; es gibt eine englische Fassung.</p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
@@ -64,8 +65,8 @@ function DatenschutzDe() {
       <h2>2. Kurzfassung</h2>
       <ul>
         <li>Es gibt keine Benutzerkonten und keine Registrierung.</li>
-        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert vier Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
-        <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Sicherheit, Reichweitenmessung) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 8). Cloudflare setzt ein Sicherheits-Cookie (Abschnitt 4).</li>
+        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert fünf Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern oder im Statistik-Hinweis eine Wahl treffen (Abschnitt 9).</li>
+        <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Sicherheit) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 8). Cloudflare setzt ein Sicherheits-Cookie (Abschnitt 4).</li>
         <li>Mein eigener Server speichert keine IP-Adressen und keine User-Agents von Besuchern; Zugriffsprotokolle sind abgeschaltet.</li>
         <li>Schiffsdaten stammen aus öffentlichen AIS-Quellen, nicht von Besuchern. Es werden nur Berufsschiffe verarbeitet (Abschnitt 11).</li>
       </ul>
@@ -93,11 +94,10 @@ function DatenschutzDe() {
 
       <h2>5. Cloudflare Web Analytics und Fehlerberichte</h2>
       <p>
-        <strong>Web Analytics.</strong> Cloudflare misst die Reichweite der Seite mit Cloudflare Web Analytics (Skript <code>static.cloudflareinsights.com</code>,
-        Meldungen an <code>cloudflareinsights.com</code>). Es erzeugt aggregierte Statistiken über Seitenaufrufe, Ladezeiten (Web Vitals) und grobe Angaben wie
-        Land, Browser und Betriebssystem. Cloudflare verarbeitet dafür Ihre IP-Adresse, um Seitenaufrufe zu zählen. Nach Angaben von Cloudflare arbeitet
-        Web Analytics ohne Cookies und ohne lokalen Speicher und verfolgt Besucher nicht seitenübergreifend. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO
-        (Interesse, Leistung und Nutzung der Seite zu verstehen). Dem können Sie jederzeit widersprechen (Art. 21 DSGVO, Abschnitt 15).
+        <strong>Web Analytics, nur mit Ihrer Einwilligung.</strong> Beim ersten Besuch erscheint am unteren Seitenrand ein Hinweis mit den gleichwertigen Schaltflächen „Akzeptieren“ und „Ablehnen“. Solange Sie nicht „Akzeptieren“ gewählt haben, und nachdem Sie „Ablehnen“ gewählt oder den Hinweis geschlossen haben, lädt Ihr Browser das Messskript nicht und sendet keine Daten an <code>static.cloudflareinsights.com</code> oder <code>cloudflareinsights.com</code>. Impressum und Datenschutzerklärung lassen sich ohne Wahl lesen. Wenn Sie „Akzeptieren“, lädt die Seite das Skript von <code>static.cloudflareinsights.com</code>, und Cloudflare misst als Auftragsverarbeiter die Nutzung der Seite: Es verarbeitet Ihre IP-Adresse (um Seitenaufrufe zu zählen), die aufgerufene Seite, den Referrer, Geräte- und Browsertyp samt Betriebssystem, das Land und Messwerte zur Ladeleistung (Web Vitals) und erzeugt daraus aggregierte Statistiken. Nach Angaben von Cloudflare arbeitet Web Analytics ohne Cookies und verfolgt Besucher nicht seitenübergreifend; die Messdaten gehen an <code>cloudflareinsights.com</code>. Ich sehe nur die aggregierten Zahlen, keine einzelnen Besucher und keine IP-Adressen. Cloudflare speichert die Messdaten nach den eigenen Aufbewahrungsfristen. Anbieter ist Cloudflare, Inc. (USA) als Auftragsverarbeiter; die Übermittlung in die USA stützt sich wie in Abschnitt 3 beschrieben auf den EU-US Data Privacy Framework, soweit Cloudflare zertifiziert ist, im Übrigen auf Standardvertragsklauseln.
+      </p>
+      <p>
+        <strong>Rechtsgrundlage und Widerruf.</strong> Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO und § 25 Abs. 1 TDDDG, weil das Skript auf Ihr Endgerät zugreift). Sie ist freiwillig; die Seite funktioniert ohne sie genauso. Sie können sie jederzeit mit Wirkung für die Zukunft widerrufen oder erteilen: über „Statistik-Einstellungen“ in der Fußzeile und in der Leiste mit den rechtlichen Links jeder Seite oder hier: <button type="button" className="linkbtn" data-consent-open>Statistik-Einstellungen</button>. Ein Widerruf wirkt ab dem nächsten Seitenaufruf, denn ein bereits geladenes Skript bleibt bis dahin in der geöffneten Seite. Die Rechtmäßigkeit der bis zum Widerruf erfolgten Verarbeitung bleibt unberührt. Sendet Ihr Browser das Signal „Nicht verfolgen“ (DNT) oder „Global Privacy Control“, gilt das als Ablehnung: Es erscheint kein Hinweis, und es wird nichts geladen. Ihre Wahl speichert die Seite im lokalen Speicher Ihres Browsers (Schlüssel <code>sln_consent</code>, Abschnitt 9), nicht in einem Cookie. Der Eintrag wird nicht an mich oder Dritte übertragen und ist erforderlich, um Ihre Entscheidung zu beachten (§ 25 Abs. 2 Nr. 2 TDDDG). Ändert sich der Text oder die Verarbeitung, steigt die Versionsnummer, und die Seite fragt neu. Schließen Sie den Hinweis ohne Wahl, gilt das für diesen Besuch als Ablehnung, und es wird nichts gespeichert. Das Hosting bleibt davon unabhängig: Auch ohne Ihre Zustimmung verarbeitet Cloudflare als Hoster beim Aufruf Server-Logdaten für Auslieferung und Sicherheit (Abschnitte 3 und 4).
       </p>
       <p>
         <strong>Network Error Logging (NEL).</strong> Wenn das Laden der Seite fehlschlägt, kann Ihr Browser einen Fehlerbericht mit der aufgerufenen URL, der
@@ -136,7 +136,7 @@ function DatenschutzDe() {
 
       <h2>9. Lokaler Speicher im Browser</h2>
       <p>
-        Die Anwendung speichert ausschließlich auf Ihrem Gerät und ohne Übertragung an mich, und nur dann, wenn Sie eine Einstellung ändern:
+        Die Anwendung speichert ausschließlich auf Ihrem Gerät und ohne Übertragung an mich, und nur dann, wenn Sie eine Einstellung ändern oder eine Wahl im Statistik-Hinweis treffen:
       </p>
       <Keys lang="de" />
       <p>
@@ -196,7 +196,7 @@ function DatenschutzDe() {
       <h2>15. Ihre Rechte</h2>
       <p>
         Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung
-        (Art. 18), Mitteilung (Art. 19), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO), insbesondere gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.
+        (Art. 18), Mitteilung (Art. 19), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO), insbesondere gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Eine erteilte Einwilligung (Statistik) können Sie jederzeit widerrufen (Art. 7 Abs. 3 DSGVO; Abschnitt 5).
         Wenden Sie sich dazu an <ContactEmail />. Sie haben außerdem das Recht, sich bei einer Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). Zuständig ist für mich:{' '}
         <a href={authority.href}>{authority.name}</a>, {authority.address}. Sie können sich auch an die Behörde an Ihrem Wohnort wenden. Eine automatisierte Entscheidungsfindung
         einschließlich Profiling findet nicht statt. Ich passe diese Erklärung an, wenn sich die Technik der Seite ändert.
@@ -209,7 +209,7 @@ function DatenschutzEn() {
   return (
     <PageShell title="Privacy notice" path="/datenschutz">
       <h1>Privacy notice</h1>
-        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 16 December 2026.</p>
+        <p className="lang">Courtesy translation. If the two versions differ, the German text applies. Date: 25 December 2026.</p>
         <h3>1. Controller</h3>
         <p>
           {operator.name}, {addressLine}, {operator.countryEn}. Email: <ContactEmail />. The same address handles all privacy requests.
@@ -218,8 +218,8 @@ function DatenschutzEn() {
         <h3>2. In short</h3>
         <ul>
           <li>No user accounts or registration.</li>
-          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps four settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
-          <li>Cloudflare (hosting, proxy, security, traffic statistics) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 8). Cloudflare sets a security cookie (section 4).</li>
+          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps five settings in your browser&rsquo;s local storage, only when you change a setting or make a choice in the statistics notice (section 9).</li>
+          <li>Cloudflare (hosting, proxy, security) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 8). Cloudflare sets a security cookie (section 4).</li>
           <li>My own server stores no visitor IP addresses or user agents, and access logs are off.</li>
           <li>Ship data comes from public AIS sources, not from visitors. Only commercial vessels are processed (section 11).</li>
         </ul>
@@ -244,10 +244,10 @@ function DatenschutzEn() {
 
         <h3>5. Cloudflare Web Analytics and error reports</h3>
         <p>
-          <strong>Web Analytics.</strong> Cloudflare measures the site&rsquo;s reach with Cloudflare Web Analytics (script <code>static.cloudflareinsights.com</code>, reporting to
-          <code> cloudflareinsights.com</code>). It produces aggregated statistics on page views, load performance (web vitals) and coarse details such as country, browser and operating
-          system. Cloudflare processes your IP address to count page views. According to Cloudflare, it uses no cookies or local storage and does not track visitors across sites.
-          Legal basis: Art. 6(1)(f) GDPR (understanding performance and usage). You may object at any time (Art. 21 GDPR, section 15).
+          <strong>Web Analytics, only with your consent.</strong> On your first visit a notice appears at the bottom of the page with equal &ldquo;Accept&rdquo; and &ldquo;Decline&rdquo; buttons. Until you click Accept, and after you click Decline or close the notice, your browser does not load the measuring script and sends no data to <code>static.cloudflareinsights.com</code> or <code>cloudflareinsights.com</code>. The Impressum and this privacy notice can be read without choosing. If you click Accept, the site loads the script from <code>static.cloudflareinsights.com</code>, and Cloudflare, as processor, measures how the site is used: it processes your IP address (to count page views), the page requested, the referrer, device and browser type with operating system, the country and load performance figures (web vitals), and produces aggregated statistics from them. According to Cloudflare, Web Analytics uses no cookies and does not track visitors across sites; the measurements go to <code>cloudflareinsights.com</code>. I see only the aggregated figures, no individual visitors and no IP addresses. Cloudflare keeps the measurement data for its own retention periods. The provider is Cloudflare, Inc. (USA) as processor; the transfer to the USA relies, as described in section 3, on the EU-US Data Privacy Framework where Cloudflare is certified, and otherwise on standard contractual clauses.
+        </p>
+        <p>
+          <strong>Legal basis and withdrawal.</strong> The legal basis is your consent (Art. 6(1)(a) GDPR and § 25(1) TDDDG, because the script accesses your device). It is voluntary; the site works the same without it. You can withdraw or give it at any time with effect for the future: with &ldquo;Statistics settings&rdquo; in the footer and in the legal links of every page, or here: <button type="button" className="linkbtn" data-consent-open>Statistics settings</button>. A withdrawal takes effect from the next page load, because a script that is already loaded stays in the open page until then. Processing carried out before the withdrawal remains lawful. If your browser sends Do Not Track or Global Privacy Control, that counts as declining: no notice appears and nothing is loaded. The site stores your choice in your browser&rsquo;s local storage (key <code>sln_consent</code>, section 9), not in a cookie. The entry is not sent to me or to anyone else, and is needed to respect your decision (§ 25(2) no. 2 TDDDG). If the text or the processing changes, the version number rises and the site asks again. If you close the notice without choosing, that counts as declining for this visit and nothing is stored. Hosting is independent of this: even without your consent to statistics, Cloudflare as host processes server logs when you visit, for delivery and security (sections 3 and 4).
         </p>
         <p>
           <strong>Network Error Logging (NEL).</strong> If loading the page fails, your browser may send an error report with the requested URL, the error type and your IP address to
@@ -280,7 +280,7 @@ function DatenschutzEn() {
         </p>
 
         <h3>9. Local storage in your browser</h3>
-        <p>The application stores only on your device, never sends it to me, and writes only when you change a setting:</p>
+        <p>The application stores only on your device, never sends it to me, and writes only when you change a setting or make a choice in the statistics notice:</p>
         <Keys lang="en" />
         <p>
           These entries contain no personal data, are read only to restore your settings, and are necessary for the display you asked for (§ 25(2) no. 2 TDDDG).
@@ -328,7 +328,7 @@ function DatenschutzEn() {
         <h3>15. Your rights</h3>
         <p>
           You have the rights of access (Art. 15), rectification (16), erasure (17), restriction (18), notification (19), portability (20) and objection (21 GDPR), in particular against processing
-          based on Art. 6(1)(f) GDPR. Contact <ContactEmail />. You may also lodge a complaint with a supervisory authority (Art. 77 GDPR). The one responsible for me is{' '}
+          based on Art. 6(1)(f) GDPR. You can withdraw a consent you gave (statistics) at any time (Art. 7(3) GDPR; section 5). Contact <ContactEmail />. You may also lodge a complaint with a supervisory authority (Art. 77 GDPR). The one responsible for me is{' '}
           <a href={authority.href}>{authority.name}</a>, {authority.address}. You can also contact the authority where you live. There is no automated decision-making or profiling.
           I will update this notice if the site&rsquo;s technology changes.
         </p>

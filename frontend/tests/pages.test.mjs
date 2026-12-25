@@ -115,7 +115,7 @@ test('the privacy notice names the controller, the Cloudflare cookies and servic
   for (const part of ['Erika Mustermann', 'contact@leosforge.xyz', 'cf_clearance', 'cloudflareinsights',
     'a.nel.cloudflare.com', 'Network Error Logging', 'Data Privacy Framework', 'OpenFreeMap', 'GEBCO', 'OpenSeaMap', 'EOX',
     'Art. 6 Abs. 1 lit. f DSGVO', '§ 25 Abs. 2 Nr. 2 TDDDG', 'REMOVE &lt;MMSI or IMO&gt;', 'IMO', 'Alt-Moabit 59-61', '10555 Berlin',
-    'Art. 77', 'Stand: 16. Dezember 2026', 'Class B', '30 Tage', '90 Tage', 'Register der Anträge', 'mindestens fünf Schiffe', 'nicht angeboten', 'Kontaktformular', 'challenges.cloudflare.com']) assert.ok(page.includes(part), part)
+    'Art. 77', 'Stand: 25. Dezember 2026', 'Class B', '30 Tage', '90 Tage', 'Register der Anträge', 'mindestens fünf Schiffe', 'nicht angeboten', 'Kontaktformular', 'challenges.cloudflare.com']) assert.ok(page.includes(part), part)
   for (const part of ['30 days', '90 days', 'Register of requests', 'at least five vessels', 'not offered', 'Class B', 'REMOVE &lt;MMSI or IMO&gt;', 'the period (since when', 'Art. 77 GDPR', 'Contact form', 'Turnstile']) assert.ok(page.includes(part), part)
   assert.match(page, /href="\/about#sources"/)
   // The old claims that no longer match reality must be gone.
@@ -164,6 +164,7 @@ test('the privacy notice lists every external host and storage key the code uses
   for (const { key } of pages.storageKeys) assert.ok(page.includes(key), key)
   const storage = (await readFile(new URL('../src/utils/colourMode.ts', import.meta.url), 'utf8')) + basemaps
     + (await readFile(new URL('../src/i18n/index.tsx', import.meta.url), 'utf8'))
+    + (await readFile(new URL('../public/consent.js', import.meta.url), 'utf8'))
   const used = new Set([...storage.matchAll(/'(sln_[a-z_]+)'/g)].map((m) => m[1]))
   assert.deepEqual([...used].sort(), pages.storageKeys.map((entry) => entry.key).sort())
   for (const topic of ['cloudflareinsights', 'Cloudflare Tunnel', '/api/recognize', '403']) {

@@ -24,6 +24,16 @@ export default defineConfig(({ mode }) => {
         }
       },
     }, {
+      // Web Analytics runs only after consent: the page carries the tag of public/consent.js (which adds the beacon after Accept), never the beacon itself.
+      // The token is public (it is in the page source of every beacon), a build value, not a secret. Without it no tag is written: no banner, no beacon.
+      name: 'consent-script',
+      transformIndexHtml() {
+        const token = (env.VITE_CF_BEACON_TOKEN ?? '').trim()
+        if (!token) return []
+        if (!/^[0-9a-f]{32}$/.test(token)) throw new Error('VITE_CF_BEACON_TOKEN looks wrong (32 hex characters)')
+        return [{ tag: 'script', attrs: { src: '/consent.js', defer: true, 'data-token': token }, injectTo: 'head' as const }]
+      },
+    }, {
       name: 'product-name',
       transformIndexHtml: (html: string) => html.replaceAll('%PRODUCT_NAME%', productName),
     }],

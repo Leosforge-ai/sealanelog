@@ -19,6 +19,7 @@ export default function LegalLinks({ className = '', current }: { className?: st
             aria-current={current === href ? 'page' : undefined}>{t(label)}</a>
         </span>
       ))}
+      <span className="consent-only"><span aria-hidden="true"> · </span><button type="button" className="linkbtn" data-consent-open>{t('Statistics settings')}</button></span>
       <span aria-hidden="true"> · </span><LanguageSwitch />
     </span>
   )
