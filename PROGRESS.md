@@ -365,3 +365,10 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Colour vision: charts are one hue with labels and values and a table view; the heat map and heat table keep the seven cividis steps with numbered, labelled legend entries. `inkOn` switches to dark text from step 4 (light text on step 4 was 3.45:1); a test checks 4.5:1 on every step. Simulated deuteranopia and tritanopia on the analysis page (Machado 2009 matrices on screenshots): every chart reads the same.
 - Seen, not changed (behaviour of main): in the CO₂ per lane table the lane column wraps names into one-word lines at desktop width.
 - Tests: 499 backend tests pass, ruff clean, typecheck, build and 74 frontend tests pass.
+
+## Light theme (unreleased, branch `feat/light-theme`)
+
+- Owner decision 2026-12-25: deploy dark, build light. The page follows `prefers-color-scheme`; the choice System, Light or Dark is kept in `localStorage` (`sln_theme`, listed in the privacy notice) and applied before first paint by `frontend/public/theme-init.js` (a file, not an inline script).
+- Files: `src/hooks/useTheme.tsx`, `src/components/ThemeSwitch.tsx`, `src/assets/logos.ts` and the light logo files, `public/theme-init.js`, `tests/light-theme.test.mjs`; changed: `utils/colourMode.ts` (light palettes), `utils/basemaps.ts` (light Navy), `MaritimeMap.tsx`, `analysis/palette.ts`, `Heatmap.tsx`, `Analysis.tsx`, `PageShell.tsx`, `styles.css`, `index.html`.
+- Dark palettes, basemap and chart colours are unchanged; the existing dark tests pass untouched.
+- Known limit: the light "Navy" is the Positron style with brand overrides; sea and land differ by 1.1:1 in lightness, so a dark shoreline (3:1) and the sea's blue carry the edge. Chart and Satellite basemaps are the same in both themes.

@@ -42,7 +42,7 @@ SeaLaneLog is a free map of commercial shipping in European waters (mainly the B
 ## Brand Commitments
 - Display name: SeaLaneLog (owner decision 2026-12-25), as in the logo. Lowercase `sealanelog` stays in the domain, repository, bucket and unit names.
 - Voice: plain and factual. No hype; every number shows its basis; limits and the "not for navigation" warning are stated directly.
-- Identity: the Leosforge "Cut" kit (decided 2026-12-25): one block with one cut, SeaLaneLog's cut is a wave. Rules, colours and files in `docs/brand/BRAND.md` and `docs/brand/sealanelog/`; site icons, social image and fonts in `frontend/public/`; colour tokens in `frontend/src/brand-tokens.css`. The UI is dark; accent blue `#4f8ef3`. Fonts: Host Grotesk (headings) and Atkinson Hyperlegible Next (text), self-hosted.
+- Identity: the Leosforge "Cut" kit (decided 2026-12-25): one block with one cut, SeaLaneLog's cut is a wave. Rules, colours and files in `docs/brand/BRAND.md` and `docs/brand/sealanelog/`; site icons, social image and fonts in `frontend/public/`; colour tokens in `frontend/src/brand-tokens.css`. The UI follows the system setting, light or dark, with a manual switch (`sln_theme` in local storage, no cookie); the accent is blue (`#2c60c8` on light, `#4f8ef3` on dark). Both themes meet WCAG AA for text and 3:1 for marks, and are tested under protanopia, deuteranopia and tritanopia (`frontend/tests/light-theme.test.mjs`). Fonts: Host Grotesk (headings) and Atkinson Hyperlegible Next (text), self-hosted.
 - Colour never carries meaning alone: every status has a word or symbol, toggles show a tick, ship classes have their own hull shapes.
 
 ## Evidence on Hand

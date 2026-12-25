@@ -121,10 +121,10 @@ export const palettes: Record<ColourMode, Palette> = {
 export const lightPalettes: Record<ColourMode, Palette> = {
   off: {
     classes: {
-      Cargo: [150, 88, 0],
-      Tanker: [190, 28, 28],
+      Cargo: [160, 100, 0],
+      Tanker: [150, 0, 20],
       Passenger: [0, 120, 84],
-      HighSpeed: [70, 110, 0],
+      HighSpeed: [30, 85, 10],
       Fishing: [0, 112, 140],
       Tug: [112, 50, 190],
       Other: [96, 98, 104],
