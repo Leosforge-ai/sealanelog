@@ -86,6 +86,14 @@ function safely(action: () => void) {
   }
 }
 
+// Brand neutrals for land and a deep blue sea. Land stays clearly lighter than water (about 1.7:1),
+// so the coast reads without hue, a light shoreline adds an edge, and water labels pass 4.5:1 on the sea.
+// Towns, woods and parks are a shade darker than land, so every ship-class mark keeps 3:1 on all of them (tested).
+export const navyColours = {
+  land: '#363740', landuse: '#2f3036', water: '#060c17', waterway: '#0e1c33',
+  shoreline: '#6d7078', parkOutline: '#52535a', waterName: '#8aaad6',
+}
+
 // Deepens water, tones land and hides road/building/POI clutter below zoom 11 on the Fiord style.
 export function applyNavyOverrides(map: MapLibreMap) {
   const layers = (map.getStyle()?.layers ?? []) as AnyLayer[]
@@ -93,18 +101,16 @@ export function applyNavyOverrides(map: MapLibreMap) {
   const paint = (id: string, property: string, value: string) => {
     if (has(id)) safely(() => map.setPaintProperty(id, property, value))
   }
-  // Brand neutrals for land and a deep blue sea. Land stays clearly lighter than water (about 1.8:1),
-  // so the coast reads without hue, a light shoreline adds an edge, and water labels pass 4.5:1 on the sea.
-  paint('background', 'background-color', '#363740')
-  paint('water', 'fill-color', '#060c17')
+  paint('background', 'background-color', navyColours.land)
+  paint('water', 'fill-color', navyColours.water)
   // A thin light shoreline, so the coast is a drawn edge and not only a change of lightness.
-  paint('water', 'fill-outline-color', '#6d7078')
-  paint('waterway', 'line-color', '#0e1c33')
+  paint('water', 'fill-outline-color', navyColours.shoreline)
+  paint('waterway', 'line-color', navyColours.waterway)
   for (const id of ['landuse_residential', 'landcover_wood', 'landcover_ice_shelf', 'park']) {
-    paint(id, 'fill-color', '#3d3e45')
+    paint(id, 'fill-color', navyColours.landuse)
   }
-  paint('park_outline', 'line-color', '#52535a')
-  paint('water_name', 'text-color', '#8aaad6')
+  paint('park_outline', 'line-color', navyColours.parkOutline)
+  paint('water_name', 'text-color', navyColours.waterName)
   const clutter = new Set(['transportation', 'transportation_name', 'building', 'aeroway', 'poi', 'housenumber'])
   for (const layer of layers) {
     const sourceLayer = layer['source-layer']

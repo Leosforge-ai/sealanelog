@@ -67,7 +67,7 @@ export const palettes: Record<ColourMode, Palette> = {
       Passenger: [16, 185, 129],
       HighSpeed: [163, 230, 53],
       Fishing: [6, 182, 212],
-      Tug: [168, 85, 247],
+      Tug: [175, 96, 250],
       Other: [166, 167, 171],
     },
     // Status colours follow the brand: neutral grey for rest, the kit's blue for fine, its yellow and orange for caution and alert.

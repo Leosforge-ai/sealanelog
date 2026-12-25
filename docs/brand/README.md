@@ -1,6 +1,6 @@
-# Sealanelog identity
+# SeaLaneLog identity
 
-The Leosforge "Cut" identity (chosen 2026-12-25): one solid block with one cut. Sealanelog's cut is a wave.
+The Leosforge "Cut" identity (chosen 2026-12-25): one solid block with one cut. SeaLaneLog's cut is a wave.
 
 - `BRAND.md`: the kit's rules (construction, clear space, colours, colour blindness, fonts, do and do not).
 - `sealanelog/svg/`: mark, small mark (16 to 32 px), wordmark and lockup in light, dark, black and white.

@@ -90,7 +90,7 @@ test('keeps the default palette identical to the original vessel colours', () =>
   assert.deepEqual(shipClassColor('off', 'Tanker'), [239, 68, 68])
   assert.notDeepEqual(shipClassColor('off', 'HighSpeed'), shipClassColor('off', 'Passenger'))
   assert.deepEqual(shipClassColor('off', 'Passenger'), [16, 185, 129])
-  assert.deepEqual(shipClassColor('off', 'Tug'), [168, 85, 247])
+  assert.deepEqual(shipClassColor('off', 'Tug'), [175, 96, 250])
 })
 
 test('every mode defines a valid, distinct colour per class and differs from the default', () => {
@@ -194,6 +194,26 @@ test('migrates the pre-rename osw_basemap key once', async () => {
   assert.equal(data.sln_basemap, 'satellite')
   assert.ok(!('osw_basemap' in data))
   assert.equal(loadBasemap(), 'satellite')
+})
+
+test('every ship-class mark keeps 3:1 against the Navy sea, land, towns and woods, in every mode', async () => {
+  const { build } = await import('esbuild')
+  const out = await build({
+    entryPoints: [new URL('../src/utils/basemaps.ts', import.meta.url).pathname],
+    bundle: true, write: false, format: 'esm', external: ['maplibre-gl'],
+  })
+  const { navyColours } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (c) => { const [r, g, b] = c.map(linear); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  for (const mode of colourModeOrder) {
+    for (const [name, colour] of [...shipClasses.map((c) => [c, palettes[mode].classes[c]]), ['moored', palettes[mode].moored]]) {
+      for (const ground of ['land', 'landuse', 'water', 'waterway']) {
+        const value = ratio(colour, rgb(navyColours[ground]))
+        assert.ok(value >= 3, `${mode}: ${name} on ${ground} only ${value.toFixed(2)}:1`)
+      }
+    }
+  }
 })
 
 test('survives blocked storage on read and write', () => {

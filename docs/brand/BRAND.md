@@ -9,12 +9,12 @@ Direction **Cut**, chosen by the owner on 2026-12-25. Everything here is generat
 | Project | The cut |
 |---|---|
 | Leosforge | turns a corner and leaves an L (the initial) and a square piece, the idea taken off the block |
-| Sealanelog | a wave, edge to edge: the block split by the sea |
-| Airlanelog | a climb (level, 45 degrees, level), edge to edge: the block split by the air |
+| SeaLaneLog | a wave, edge to edge: the block split by the sea |
+| AirLaneLog | a climb (level, 45 degrees, level), edge to edge: the block split by the air |
 | Faretakt | a clock pulse, edge to edge (Takt: beat, and in German also a clock signal) |
 | PairSorter | a step that splits the block into two identical halves, a pair |
 
-The two -lanelogs are siblings: the same block, cut across by a level-to-level line, one curved (sea), one straight (air).
+SeaLaneLog and AirLaneLog are siblings: the same block, cut across by a level-to-level line, one curved (sea), one straight (air).
 
 ## Construction
 
@@ -23,13 +23,16 @@ The two -lanelogs are siblings: the same block, cut across by a level-to-level l
 - Every corner the groove cuts into the block is softened by 0.6.
 - Every groove leaves the block at an edge. The block is cut, never decorated.
 - Leosforge: the groove runs down at x = 9.5 and turns right at y = 14.5. That leaves an L with a stem and a foot of 8, and a piece of 13 x 13.
-- Sealanelog: one full period of a sine across the block, amplitude 3.4, centred on y = 13.
-- Airlanelog: level at y = 17.5, a climb at 45 degrees, level at y = 8.5.
+- SeaLaneLog: one full period of a sine across the block, amplitude 3.4, centred on y = 13.
+- AirLaneLog: level at y = 17.5, a climb at 45 degrees, level at y = 8.5.
 - Faretakt: a square pulse between y = 16 and y = 8.5, with steps 6.5 apart.
 - PairSorter: down at x = 9, across at y = 12, down at x = 15, symmetric about the centre.
 - **Small drawing (16 to 32 px):** the same with the groove widened to 3.6, so the cut stays open on screens. Files `*-mark-small-*`; the favicons use it.
 - **Wordmark:** the name in Host Grotesk Bold, tracking -2.2 %, kerned and outlined.
   - Custom letter: the capital L of Leosforge is the L piece from the mark. Its outer heel is rounded with a radius equal to the stem, as the block's corner. Its inside corner has a small radius of 0.22 stem, as the cut's. Both ends are sawn square.
+- **Names:** written Leosforge, SeaLaneLog, AirLaneLog, Faretakt and PairSorter (owner decision, 2026-12-25), the same in running text.
+  - Only the first L of Leosforge is the custom L piece. The inner capitals of SeaLaneLog and AirLaneLog are Host Grotesk's own L, so the mark's shape is not repeated in the names.
+  - Spacing between the capitals and the lowercase is the font's own kerning (La, Lo). It was checked at 20, 24, 32 and 64 px and needed no extra adjustment.
 - **Lockup:** the mark is 1.28 cap heights tall, centred on the cap height. The gap to the name is 0.36 em.
 
 ## Clear space and minimum size
@@ -41,7 +44,7 @@ The two -lanelogs are siblings: the same block, cut across by a level-to-level l
 
 ## Colour
 
-One neutral base for all sites, one accent per project. The mark takes the accent; the name is always neutral ink. The tokens use the Airlanelog site's names (`--c-*`).
+One neutral base for all sites, one accent per project. The mark takes the accent; the name is always neutral ink. The tokens use the AirLaneLog site's names (`--c-*`).
 
 ### Light
 
@@ -62,8 +65,8 @@ One neutral base for all sites, one accent per project. The mark takes the accen
 | Project | Mark | Mark vs page | Accent as text | Text, lowest | Sign fill / text | Sign contrast |
 |---|---|---|---|---|---|---|
 | Leosforge | `#b8361f` | 5.37:1 | `#b8361f` | 4.91:1 | `#f45c3b` / `#16171a` | 5.5:1 |
-| Sealanelog | `#2c60c8` | 5.33:1 | `#2c60c8` | 4.87:1 | `#4f8ef3` / `#16171a` | 5.54:1 |
-| Airlanelog | `#b38700` | 3.02:1 | `#816200` | 4.78:1 | `#e6b219` / `#16171a` | 9.17:1 |
+| SeaLaneLog | `#2c60c8` | 5.33:1 | `#2c60c8` | 4.87:1 | `#4f8ef3` / `#16171a` | 5.54:1 |
+| AirLaneLog | `#b38700` | 3.02:1 | `#816200` | 4.78:1 | `#e6b219` / `#16171a` | 9.17:1 |
 | Faretakt | `#23917a` | 3.57:1 | `#1d7160` | 4.91:1 | `#1fcf9c` / `#16171a` | 8.93:1 |
 | PairSorter | `#7a3a85` | 6.95:1 | `#7a3a85` | 6.35:1 | `#c27aae` / `#16171a` | 5.71:1 |
 
@@ -86,17 +89,17 @@ One neutral base for all sites, one accent per project. The mark takes the accen
 | Project | Mark | Mark vs page | Accent as text | Text, lowest | Sign fill / text | Sign contrast |
 |---|---|---|---|---|---|---|
 | Leosforge | `#f45c3b` | 5.75:1 | `#f45c3b` | 4.93:1 | `#f45c3b` / `#16171a` | 5.5:1 |
-| Sealanelog | `#4f8ef3` | 5.8:1 | `#4f8ef3` | 4.98:1 | `#4f8ef3` / `#16171a` | 5.54:1 |
-| Airlanelog | `#e6b219` | 9.59:1 | `#e6b219` | 8.23:1 | `#e6b219` / `#16171a` | 9.17:1 |
+| SeaLaneLog | `#4f8ef3` | 5.8:1 | `#4f8ef3` | 4.98:1 | `#4f8ef3` / `#16171a` | 5.54:1 |
+| AirLaneLog | `#e6b219` | 9.59:1 | `#e6b219` | 8.23:1 | `#e6b219` / `#16171a` | 9.17:1 |
 | Faretakt | `#1fcf9c` | 9.34:1 | `#1fcf9c` | 8.01:1 | `#1fcf9c` / `#16171a` | 8.93:1 |
 | PairSorter | `#c27aae` | 5.97:1 | `#c27aae` | 5.12:1 | `#c27aae` / `#16171a` | 5.71:1 |
 
 How to use the colours:
-- **Mark** colours are for the marks only. They are 3:1 or more against the page; the lowest is Airlanelog light, at 3.02:1.
+- **Mark** colours are for the marks only. They are 3:1 or more against the page; the lowest is AirLaneLog light, at 3.02:1.
 - **Accent as text** colours pass WCAG AA (4.5:1) on page, card and sunken grounds.
 - **Sign** is a filled label or button in the bright accent, with the text colour that passes AA on it.
 - **On the dark masthead** (`--c-frame`), use the bright (dark-theme) accent: `--c-mark-frame`.
-- **Link, focus and comparison colours** (`--c-link`, `--c-lower`, `--c-same`, `--c-higher`, their tints, `--c-note`, `--c-modelled`) are the Airlanelog site's own tested values, carried over unchanged.
+- **Link, focus and comparison colours** (`--c-link`, `--c-lower`, `--c-same`, `--c-higher`, their tints, `--c-note`, `--c-modelled`) are the AirLaneLog site's own tested values, carried over unchanged.
 
 ## Colour blindness
 
@@ -109,7 +112,7 @@ The accents were checked with the Machado, Oliveira and Fernandes (2009) simulat
 | Light | 16.4 | 10.7 | 11.1 | 8.0 |
 | Dark | 16.0 | 10.6 | 10.5 | 12.1 |
 
-- **The one close pair:** Sealanelog blue and Faretakt green, in the light theme under tritanopia (8.0). They stay visibly different in lightness, and their marks differ in shape (wave against pulse). Never tell these two apart by colour alone, for example in a shared legend. Use the mark or the name.
+- **The one close pair:** SeaLaneLog blue and Faretakt green, in the light theme under tritanopia (8.0). They stay visibly different in lightness, and their marks differ in shape (wave against pulse). Never tell these two apart by colour alone, for example in a shared legend. Use the mark or the name.
 - **Simulations:** `preview/kit-sheet-protanopia.png`, `preview/kit-sheet-deuteranopia.png` and `preview/kit-sheet-tritanopia.png` show the whole kit sheet.
 
 ## Fonts
@@ -143,7 +146,7 @@ All three are self-hosted and under the SIL Open Font License 1.1. Ship each `OF
 
 ## Dropping it into a site
 
-- **Airlanelog** (`site/src/styles.css`):
+- **AirLaneLog** (`site/src/styles.css`):
   - Replace the two `:root` colour blocks and the `@font-face` rules with `tokens.css`.
   - Replace the colour and font lines of `@theme inline` with `tailwind-theme.css`. Keep the site's own type scale, widths and radii in its `@theme`; Tailwind merges the blocks.
   - Set `<html data-project="airlanelog">`.
@@ -163,7 +166,7 @@ All three are self-hosted and under the SIL Open Font License 1.1. Ship each `OF
 ```
 kit/
   BRAND.md                this file
-  tokens.css              colours (light, dark, data-project switch) and @font-face, Airlanelog token names
+  tokens.css              colours (light, dark, data-project switch) and @font-face, AirLaneLog token names
   tailwind-theme.css      Tailwind 4 @theme inline on top of tokens.css
   fonts/                  WOFF2 (latin, latin-ext) + OFL.txt for Host Grotesk and Atkinson Hyperlegible Next
   <project>/              leosforge, sealanelog, airlanelog, faretakt, pairsorter
