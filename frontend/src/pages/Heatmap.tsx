@@ -10,7 +10,8 @@ import { DataTable } from '../analysis/Table'
 import { binLabels, binOf, cellPolygon, formatNumber, formatTonnes, heatThresholds, type Lang } from '../analysis/format'
 import { BAR, CIVIDIS, inkOn, rgb } from '../analysis/palette'
 import { copy } from '../analysis/copy'
-import { applyNavyOverrides, basemaps } from '../utils/basemaps'
+import { applyNavyOverrides, basemaps, styleFor } from '../utils/basemaps'
+import { useTheme } from '../hooks/useTheme'
 
 type Metric = 'ship_hours' | 'co2_kg' | 'positions'
 const METRIC_INDEX: Record<Metric, number> = { ship_hours: 2, positions: 3, co2_kg: 4 }
@@ -36,6 +37,7 @@ export default function Heatmap() {
   const heat = useAnalysis<HeatData>(ready ? analysisUrl('heatmap', { window: windowId, variant, cell }) : null)
   const lanes = useAnalysis<Lanes>(ready && showLanes
     ? analysisUrl('lanes', { window: windowId, variant, limit: 200 }) : null)
+  const { theme } = useTheme()
   const container = useRef<HTMLDivElement>(null)
   const overlay = useRef<MapboxOverlay | null>(null)
   const [mapError, setMapError] = useState('')
@@ -50,7 +52,7 @@ export default function Heatmap() {
     let map: MapLibreMap
     try {
       map = new MapLibreMap({
-        container: container.current!, style: basemaps.navy.style, center: [16, 62], zoom: 3.6,
+        container: container.current!, style: styleFor('navy', theme), center: [16, 62], zoom: 3.6,
         maxPitch: 0, attributionControl: { compact: true, customAttribution: basemaps.navy.attribution.map((a) => a.text).join(' · ') },
       })
     } catch {
@@ -58,7 +60,7 @@ export default function Heatmap() {
       return
     }
     // The same brand land and sea as the live map's Navy basemap.
-    map.on('style.load', () => applyNavyOverrides(map))
+    map.on('style.load', () => applyNavyOverrides(map, theme))
     map.addControl(new NavigationControl({ showCompass: false }))
     map.touchZoomRotate.disableRotation()
     map.on('zoomend', () => setZoom(map.getZoom()))
@@ -69,7 +71,7 @@ export default function Heatmap() {
       overlay.current = null
       map.remove()
     }
-  }, [t])
+  }, [t, theme])
 
   useEffect(() => {
     const deck = overlay.current
@@ -82,8 +84,8 @@ export default function Heatmap() {
         id: 'heat-cells', data: cells, pickable: true, filled: true, stroked: zoom >= 5,
         getPolygon: (c) => cellPolygon(c[0], c[1], deg),
         getFillColor: (c) => [...colour(c), 245],
-        getLineColor: [255, 255, 255, 60], lineWidthMinPixels: 1,
-        updateTriggers: { getFillColor: [index, thresholds.join()] },
+        getLineColor: theme === 'light' ? [22, 23, 26, 70] : [255, 255, 255, 60], lineWidthMinPixels: 1,
+        updateTriggers: { getFillColor: [index, thresholds.join(), theme] },
       }),
       ...(zoom >= labelZoom(deg) ? [new TextLayer<Cell>({
         id: 'heat-values', data: cells,
@@ -91,13 +93,13 @@ export default function Heatmap() {
         getText: (c) => fullLabels ? format(c[index]) : String(1 + binOf(c[index], thresholds)),
         getColor: (c) => rgb(inkOn(binOf(c[index], thresholds))),
         getSize: 11, fontFamily: 'system-ui, sans-serif',
-        updateTriggers: { getText: [index, lang, fullLabels, thresholds.join()], getColor: [index, thresholds.join()] },
+        updateTriggers: { getText: [index, lang, fullLabels, thresholds.join()], getColor: [index, thresholds.join(), theme] },
       })] : []),
       ...(showLanes && lanes.data ? [new LineLayer({
         id: 'lanes', data: lanes.data.lanes, pickable: true,
         getSourcePosition: (lane) => [Number(lane.a_longitude), Number(lane.a_latitude)],
         getTargetPosition: (lane) => [Number(lane.b_longitude), Number(lane.b_latitude)],
-        getColor: [...rgb(BAR), 230], getWidth: (lane) => Math.max(1.5, Math.sqrt(lane.legs) / 2),
+        getColor: [...rgb(BAR), 230], updateTriggers: { getColor: [theme] }, getWidth: (lane) => Math.max(1.5, Math.sqrt(lane.legs) / 2),
         widthUnits: 'pixels',
       })] : []),
     ]
@@ -119,7 +121,7 @@ export default function Heatmap() {
         }
       },
     })
-  }, [cells, index, thresholds, zoom, showLanes, lanes.data, heat.data, cell, lang, t, metric]) // format follows metric and lang
+  }, [cells, index, thresholds, zoom, showLanes, lanes.data, heat.data, cell, lang, t, metric, theme]) // format follows metric and lang
 
   const windows = (meta.data?.windows ?? []).filter((w) => meta.data?.heat_windows.includes(w.id))
   const top = useMemo(() => [...cells].sort((a, b) => b[index] - a[index]).slice(0, 20), [cells, index])
@@ -164,7 +166,7 @@ export default function Heatmap() {
           <b>{metric === 'ship_hours' ? t('Ship-hours') : metric === 'co2_kg' ? t('Modelled CO₂ (kg)') : t('Positions')}</b>
           <ol>
             {labels.map((label, i) => (
-              <li key={label}><span className="an-swatch" style={{ background: CIVIDIS[Math.min(CIVIDIS.length - 1, i)] }} aria-hidden="true">{i + 1}</span>{label}</li>
+              <li key={label}><span className="an-swatch" style={{ background: CIVIDIS[Math.min(CIVIDIS.length - 1, i)], color: inkOn(i) }} aria-hidden="true">{i + 1}</span>{label}</li>
             ))}
           </ol>
           <small>{t('Cell')}: {cell === 1 ? '1°' : '0.2°'} · {t('cells shown')}: {formatNumber(cells.length, lang)} · {t('hidden (under five ships)')}: {formatNumber(heat.data?.suppressed_cells ?? 0, lang)}</small>

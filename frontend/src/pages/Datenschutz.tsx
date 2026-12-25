@@ -15,6 +15,7 @@ export const storageKeys = [
   { key: 'sln_basemap', de: 'gewählte Basiskarte (navy, chart oder satellite)', en: 'chosen basemap (navy, chart or satellite)' },
   { key: 'sln_lang', de: 'gewählte Sprache (Deutsch oder English)', en: 'chosen language (English or German)' },
   { key: 'sln_colour_mode', de: 'gewählter Farbmodus (z. B. Rot-Grün-sicher, hoher Kontrast)', en: 'chosen colour mode (e.g. red-green safe, high contrast)' },
+  { key: 'sln_theme', de: 'gewählte Darstellung (hell oder dunkel; ohne Eintrag folgt die Seite der Systemeinstellung)', en: 'chosen theme (light or dark; with no entry the page follows the system setting)' },
 ]
 
 function Hosts({ lang }: { lang: 'de' | 'en' }) {
@@ -63,7 +64,7 @@ function DatenschutzDe() {
       <h2>2. Kurzfassung</h2>
       <ul>
         <li>Es gibt keine Benutzerkonten und keine Registrierung.</li>
-        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert drei Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
+        <li>Die Anwendung setzt selbst <strong>keine Cookies</strong>, keine Tracking- oder Werbe-Technik. Sie speichert vier Einstellungen im lokalen Speicher Ihres Browsers, und zwar nur, wenn Sie eine Einstellung ändern (Abschnitt 9).</li>
         <li>Beim Aufruf verarbeiten Cloudflare (Hosting, Proxy, Sicherheit, Reichweitenmessung) und die Anbieter der Kartenkacheln technisch notwendige Verbindungsdaten, vor allem Ihre IP-Adresse (Abschnitte 3 bis 8). Cloudflare setzt ein Sicherheits-Cookie (Abschnitt 4).</li>
         <li>Mein eigener Server speichert keine IP-Adressen und keine User-Agents von Besuchern; Zugriffsprotokolle sind abgeschaltet.</li>
         <li>Schiffsdaten stammen aus öffentlichen AIS-Quellen, nicht von Besuchern. Es werden nur Berufsschiffe verarbeitet (Abschnitt 11).</li>
@@ -217,7 +218,7 @@ function DatenschutzEn() {
         <h3>2. In short</h3>
         <ul>
           <li>No user accounts or registration.</li>
-          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps three settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
+          <li>The application sets <strong>no cookies</strong> of its own and uses no tracking or advertising technology. It keeps four settings in your browser&rsquo;s local storage, only when you change a setting (section 9).</li>
           <li>Cloudflare (hosting, proxy, security, traffic statistics) and the map tile providers process technically necessary connection data, above all your IP address (sections 3 to 8). Cloudflare sets a security cookie (section 4).</li>
           <li>My own server stores no visitor IP addresses or user agents, and access logs are off.</li>
           <li>Ship data comes from public AIS sources, not from visitors. Only commercial vessels are processed (section 11).</li>

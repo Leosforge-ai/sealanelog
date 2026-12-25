@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Plot from '@observablehq/plot'
 import { useT } from '../i18n'
+import { useTheme } from '../hooks/useTheme'
 import { INK, MUTED } from './palette'
 export { DataTable, type Column } from './Table'
 
@@ -12,6 +13,7 @@ export function PlotChart({ make, label, height }: {
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const { theme } = useTheme()
   useEffect(() => {
     const element = box.current
     if (!element) return
@@ -32,7 +34,7 @@ export function PlotChart({ make, label, height }: {
     chart.setAttribute('aria-label', label)
     element.replaceChildren(chart)
     return () => chart.remove()
-  }, [make, width, height, label])
+  }, [make, width, height, label, theme])
   return <div ref={box} className="an-chart" />
 }
 

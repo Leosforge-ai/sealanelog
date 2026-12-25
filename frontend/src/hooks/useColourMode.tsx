@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { loadColourMode, palettes, saveColourMode, type ColourMode, type Palette } from '../utils/colourMode'
+import { useTheme } from './useTheme'
+import { loadColourMode, paletteFor, saveColourMode, type ColourMode, type Palette } from '../utils/colourMode'
 
 interface ColourModeValue {
   mode: ColourMode
@@ -8,11 +9,12 @@ interface ColourModeValue {
 }
 
 const ColourModeContext = createContext<ColourModeValue>({
-  mode: 'off', palette: palettes.off, setMode: () => {},
+  mode: 'off', palette: paletteFor('off', 'dark'), setMode: () => {},
 })
 
 export function ColourModeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ColourMode>(loadColourMode)
+  const { theme } = useTheme()
   useEffect(() => {
     document.documentElement.dataset.colourMode = mode
   }, [mode])
@@ -21,7 +23,7 @@ export function ColourModeProvider({ children }: { children: ReactNode }) {
     saveColourMode(next)
     setModeState(next)
   }, [])
-  const value = useMemo(() => ({ mode, palette: palettes[mode], setMode }), [mode, setMode])
+  const value = useMemo(() => ({ mode, palette: paletteFor(mode, theme), setMode }), [mode, theme, setMode])
   return <ColourModeContext.Provider value={value}>{children}</ColourModeContext.Provider>
 }
 

@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { LangProvider } from './i18n'
+import { ThemeProvider } from './hooks/useTheme'
 import { pageForPath } from './utils/routes'
 import './styles.css'
 
@@ -19,4 +20,4 @@ async function loadView() {
   return () => <ColourModeProvider><App /></ColourModeProvider>
 }
 
-void loadView().then((View) => createRoot(document.getElementById('root')!).render(<LangProvider><View /></LangProvider>))
+void loadView().then((View) => createRoot(document.getElementById('root')!).render(<ThemeProvider><LangProvider><View /></LangProvider></ThemeProvider>))

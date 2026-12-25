@@ -5,6 +5,7 @@ export type ColourMode = 'off' | 'red-green' | 'blue-yellow' | 'contrast'
 export type ShipClass = 'Cargo' | 'Tanker' | 'Passenger' | 'HighSpeed' | 'Fishing' | 'Tug' | 'Other'
 
 export const COLOUR_MODE_KEY = 'sln_colour_mode'
+export const THEME_KEY = 'sln_theme'
 const LEGACY_COLOUR_MODE_KEY = 'osw_colour_mode'
 
 // Reads `key`; when unset, takes the pre-rename `legacyKey` value once and moves it over.
@@ -114,6 +115,96 @@ export const palettes: Record<ColourMode, Palette> = {
   },
 }
 
+// The same four modes on the light theme. Every colour is dark enough for 3:1 against the light sea, land, towns and woods
+// (about 0.17 relative luminance at most), and for 4.5:1 as text on a white panel. The three colour-vision modes were searched for
+// the largest smallest-distance (CIEDE2000) under their target simulations, so they clear the floors the tests set for the dark ones.
+export const lightPalettes: Record<ColourMode, Palette> = {
+  off: {
+    classes: {
+      Cargo: [160, 100, 0],
+      Tanker: [150, 0, 20],
+      Passenger: [0, 120, 84],
+      HighSpeed: [30, 85, 10],
+      Fishing: [0, 112, 140],
+      Tug: [112, 50, 190],
+      Other: [96, 98, 104],
+    },
+    moored: [96, 98, 104], ok: [0, 100, 170], info: [22, 23, 26], warn: [128, 96, 0], alert: [170, 70, 0],
+  },
+  'red-green': {
+    classes: {
+      Cargo: [192, 56, 9],
+      Tanker: [65, 61, 97],
+      Passenger: [22, 23, 26],
+      HighSpeed: [94, 54, 44],
+      Fishing: [184, 71, 162],
+      Tug: [53, 128, 86],
+      Other: [96, 98, 104],
+    },
+    moored: [96, 98, 104], ok: [0, 95, 160], info: [150, 50, 120], warn: [110, 94, 0], alert: [165, 62, 0],
+  },
+  'blue-yellow': {
+    classes: {
+      Cargo: [206, 69, 30],
+      Tanker: [107, 46, 4],
+      Passenger: [22, 23, 26],
+      HighSpeed: [139, 90, 143],
+      Fishing: [84, 23, 145],
+      Tug: [53, 128, 86],
+      Other: [96, 98, 104],
+    },
+    moored: [96, 98, 104], ok: [0, 110, 125], info: [160, 60, 100], warn: [150, 85, 0], alert: [190, 30, 40],
+  },
+  contrast: {
+    classes: {
+      Cargo: [37, 76, 53],
+      Tanker: [84, 23, 145],
+      Passenger: [0, 0, 0],
+      HighSpeed: [192, 56, 9],
+      Fishing: [184, 71, 162],
+      Tug: [53, 128, 86],
+      Other: [80, 84, 96],
+    },
+    moored: [80, 84, 96], ok: [0, 100, 130], info: [0, 0, 0], warn: [110, 90, 0], alert: [150, 0, 150],
+  },
+}
+
+export type Theme = 'light' | 'dark'
+export type ThemeChoice = 'system' | 'light' | 'dark'
+export const themeChoiceOrder: ThemeChoice[] = ['system', 'light', 'dark']
+export const themeChoiceLabels: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+export const isThemeChoice = (value: unknown): value is ThemeChoice => value === 'system' || value === 'light' || value === 'dark'
+
+/** The saved choice (localStorage only, no cookie); 'system' when nothing or garbage is stored. */
+export function loadThemeChoice(): ThemeChoice {
+  try {
+    const value = window.localStorage.getItem(THEME_KEY)
+    return isThemeChoice(value) ? value : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+/** 'system' removes the key, so a visitor who never chose leaves nothing behind. */
+export function saveThemeChoice(choice: ThemeChoice) {
+  try {
+    if (choice === 'system') window.localStorage.removeItem(THEME_KEY)
+    else window.localStorage.setItem(THEME_KEY, choice)
+  } catch {
+    // Storage can be blocked; the choice then lasts for this session only.
+  }
+}
+
+export const resolveTheme = (choice: ThemeChoice, systemDark: boolean): Theme =>
+  choice === 'system' ? (systemDark ? 'dark' : 'light') : choice
+
+// The theme the app is showing now, kept here so colour lookups need no extra argument. ThemeProvider sets it while rendering,
+// before any child reads a colour; components that draw colours also depend on the theme so they redraw when it changes.
+let activeTheme: Theme = 'dark'
+export const setPaletteTheme = (theme: Theme) => { activeTheme = theme }
+export const paletteFor = (mode: ColourMode, theme: Theme = activeTheme): Palette =>
+  (theme === 'light' ? lightPalettes : palettes)[mode]
+
 export const isColourMode = (value: unknown): value is ColourMode =>
   typeof value === 'string' && (colourModeOrder as string[]).includes(value)
 
@@ -134,5 +225,5 @@ export function saveColourMode(mode: ColourMode) {
   }
 }
 
-export const shipClassColor = (mode: ColourMode, category: string | null | undefined): Rgb =>
-  palettes[mode].classes[categoryClass(category)]
+export const shipClassColor = (mode: ColourMode, category: string | null | undefined, theme?: Theme): Rgb =>
+  paletteFor(mode, theme).classes[categoryClass(category)]

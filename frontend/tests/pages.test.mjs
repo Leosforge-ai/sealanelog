@@ -252,7 +252,7 @@ test('every translated text in the code has a German entry, and no German entry 
     'About', 'Impressum', 'Datenschutz', 'Contact', 'Language', 'At anchor', 'Berthed', 'Stopped', 'Underway', 'Legs', 'Voyage', 'Round trip', 'Shift in port',
     'Loading legs…', 'Legs unavailable.', '24h', '7d', '30d', 'Custom', 'Last 24 hours', 'Last 7 days', 'Last 30 days',
     'Loading track…', 'Track unavailable.', 'Choose a start and an end.', 'The start must be within the last 30 days.',
-    'The end must not be in the future.', 'The end must be after the start.']
+    'The end must not be in the future.', 'The end must be after the start.', 'System', 'Light', 'Dark']
   for (const text of [...used, ...indirect]) assert.ok(text in pages.de, `no German text for: ${text}`)
   const known = new Set([...used, ...indirect])
   for (const key of Object.keys(pages.de)) assert.ok(known.has(key), `stale German entry: ${key}`)

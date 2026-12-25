@@ -7,11 +7,16 @@
   --color-link-hover: var(--c-link-hover);
 }
 
+/* Light theme: tokens.css supplies the colours (:root is light by default); these two follow the panel ground. */
+:root.theme-light { color-scheme: light; --c-panel: var(--c-surface); --c-casing: var(--c-surface); }
+:root.theme-dark { color-scheme: dark; }
+@media (prefers-color-scheme: light) { :root:not(.theme-dark) { --c-panel: var(--c-surface); --c-casing: var(--c-surface); } }
+
 /* Touch-sized controls on phones, narrow windows and any coarse pointer. */
 @custom-variant tap (@media (pointer: coarse), (max-width: 767px));
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   color: var(--c-ink);
   font-family: var(--font-sans);
   background: var(--c-bg);
@@ -19,7 +24,11 @@
   --line: var(--c-line);
   --muted: var(--c-ink-2);
   --accent: var(--c-accent-text);
-  --glass: color-mix(in srgb, var(--c-frame) 92%, transparent);
+  /* Panels over the map: the near-black frame colour at night, the white card colour by day. */
+  --c-panel: var(--c-frame);
+  /* The halo round ship marks and glyphs: the ground colour of the panels. */
+  --c-casing: var(--c-frame);
+  --glass: color-mix(in srgb, var(--c-panel) 92%, transparent);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -88,6 +97,7 @@ button { touch-action: manipulation; }
 .leg-kind { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .legs-dialog { position: fixed; inset: 0; margin: auto; width: min(76rem, calc(100% - 24px)); max-height: 88dvh; padding: 0; }
 .legs-dialog::backdrop { background: color-mix(in srgb, var(--c-frame) 70%, transparent); }
+:root.theme-light .legs-dialog::backdrop { background: color-mix(in srgb, var(--c-frame) 55%, transparent); }
 .legs-dialog h2 { font-family: var(--font-display); font-size: 16px; font-weight: 700; flex: 1; }
 .legs-dialog .legs-table { max-height: calc(88dvh - 9rem); margin: 0 16px; }
 .legs-table tbody th { width: auto; min-width: 11rem; max-width: 16rem; overflow-wrap: normal; }
@@ -134,6 +144,15 @@ button { touch-action: manipulation; }
 [data-colour-mode=contrast] .port-table thead th { background: #000; }
 [data-colour-mode=contrast] .glass { border-color: rgb(255 255 255 / 0.7); }
 [data-colour-mode=contrast] :focus-visible { outline-width: 3px; }
+/* High contrast by day: black on white. */
+:root.theme-light[data-colour-mode=contrast] {
+  --glass: rgb(255 255 255 / 0.97);
+  --line: rgb(0 0 0 / 0.6);
+  --muted: #16171a;
+  --accent: #0b2f9e;
+}
+:root.theme-light[data-colour-mode=contrast] .port-table thead th { background: #fff; }
+:root.theme-light[data-colour-mode=contrast] .glass { border-color: rgb(0 0 0 / 0.8); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -211,11 +230,10 @@ button { touch-action: manipulation; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .an-map-wrap { position: relative; }
 .an-map { height: min(70vh, 640px); border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
-.an-legend { position: absolute; left: .6rem; bottom: .6rem; background: color-mix(in srgb, var(--c-frame) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; font-size: 12px; max-width: 15rem; }
+.an-legend { position: absolute; left: .6rem; bottom: .6rem; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; font-size: 12px; max-width: 15rem; }
 .an-legend ol { list-style: none; padding: 0; margin: .3rem 0; }
 .an-legend li { display: flex; align-items: center; gap: .45rem; margin: .1rem 0; font-variant-numeric: tabular-nums; }
-.an-swatch { display: inline-grid; place-items: center; width: 1.4rem; height: 1rem; border-radius: 3px; font-size: 10px; font-weight: 700; color: #16171a; }
-.an-legend li:nth-child(-n+3) .an-swatch { color: #f8fafc; }
+.an-swatch { display: inline-grid; place-items: center; width: 1.4rem; height: 1rem; border-radius: 3px; font-size: 10px; font-weight: 700; }
 .an-kpi .an-badge { display: inline-block; }
 .an-card { overflow-wrap: anywhere; }
 .an-chart { overflow-x: auto; }
