@@ -109,11 +109,11 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
     <>
       <div className="inspector-heading">
         <div className="min-w-0">
-          <h2 className="truncate">{flag && <span className="mr-1.5 rounded bg-white/10 px-1 text-xs font-medium">{flag}</span>}{name}</h2>
-          <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-300">
+          <h2 className="truncate">{flag && <span className="mr-1.5 rounded bg-sunken px-1 text-xs font-medium">{flag}</span>}{name}</h2>
+          <p className="mt-0.5 font-mono text-xs tabular-nums text-ink-2">
             MMSI {vessel.mmsi}{(detail?.imo ?? vessel.imo) ? ` · IMO ${detail?.imo ?? vessel.imo}` : ''}
           </p>
-          {lastSeen && !stale && <p className="text-xs text-slate-300" title={latest?.ts}>{lastSeen}</p>}
+          {lastSeen && !stale && <p className="text-xs text-ink-2" title={latest?.ts}>{lastSeen}</p>}
         </div>
         {status !== 'pending' && (
           <span className="mt-1 flex-none rounded-full px-2 py-0.5 text-xs font-medium"
@@ -137,9 +137,9 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
       </div>
       <dl className="mx-4 mb-3 grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4" aria-label={t('Telemetry')}>
         {tiles.map(([key, value]) => (
-          <div key={key} className="min-w-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5">
-            <dt className="text-[11px] uppercase tracking-wide text-slate-300">{key}</dt>
-            <dd className="truncate font-mono text-xs font-semibold tabular-nums text-slate-100">{value}</dd>
+          <div key={key} className="min-w-0 rounded-lg border border-line bg-surface px-2 py-1.5">
+            <dt className="text-[11px] uppercase tracking-wide text-ink-2">{key}</dt>
+            <dd className="truncate font-mono text-xs font-semibold tabular-nums text-ink">{value}</dd>
           </div>
         ))}
       </dl>
@@ -154,7 +154,7 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
         role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tabs.indexOf(tab)}`} tabIndex={0}>
         {detailStatus && <p role="status" className="muted">{t(detailStatus)}</p>}
         {stale && tab === 'Specs' && (
-          <p className="mb-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-slate-200" title={latest?.ts}>
+          <p className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" title={latest?.ts}>
             {lastSeen}. {t('The map shows its last known position, faded. Speed, course and status below come from that report.')}
           </p>
         )}
@@ -188,9 +188,9 @@ export default function VesselDrawer({ vessel, detail, detailStatus, track, path
                   <tbody>{portCallRows(detail.port_calls, now).map((row) => (
                     <tr key={row.id}>
                       <th scope="row">{row.port}
-                        {row.country && <span className="ml-1 text-[11px] font-normal text-slate-400">{row.country}</span>}</th>
+                        {row.country && <span className="ml-1 text-[11px] font-normal text-ink-3">{row.country}</span>}</th>
                       <td><time dateTime={row.arrival}>{callTime(row.arrival)}</time></td>
-                      <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-emerald-300">{t('In port')}</strong>}</td>
+                      <td>{row.departure ? <time dateTime={row.departure}>{callTime(row.departure)}</time> : <strong className="font-semibold text-accent-text">{t('In port')}</strong>}</td>
                       <td>{row.duration}</td>
                     </tr>
                   ))}</tbody>

@@ -26,16 +26,16 @@ function Merged({ leg }: { leg: Leg }) {
     leg.from_original && t('{port} counted as {group}', { port: portLabel(leg.from_original), group: portLabel(leg.from) }),
     leg.to_original && t('{port} counted as {group}', { port: portLabel(leg.to_original), group: portLabel(leg.to) }),
   ].filter(Boolean)
-  return notes.length ? <span className="block text-[11px] text-slate-400">{notes.join(' · ')}</span> : null
+  return notes.length ? <span className="block text-[11px] text-ink-3">{notes.join(' · ')}</span> : null
 }
 
 function UnderWayCard({ trip }: { trip: UnderWay }) {
   const t = useT()
   return (
     <li className="leg-card">
-      <p className="font-semibold text-slate-50">{portLabel(trip.from)} → {trip.destination_declared || '…'}</p>
+      <p className="font-semibold text-ink">{portLabel(trip.from)} → {trip.destination_declared || '…'}</p>
       <p>{t('Under way since {time} UTC', { time: utcTime(trip.departed) })}</p>
-      <p className="text-slate-400">
+      <p className="text-ink-3">
         {trip.destination_declared || trip.eta_declared
           ? t('Destination and ETA as typed by the crew: {destination}, {eta}', {
             destination: trip.destination_declared || '—', eta: trip.eta_declared || '—' })
@@ -50,7 +50,7 @@ function LegCard({ leg }: { leg: Leg }) {
   const t = useT()
   return (
     <li className="leg-card">
-      <p className="flex items-start justify-between gap-2 font-semibold text-slate-50">
+      <p className="flex items-start justify-between gap-2 font-semibold text-ink">
         <span>{portLabel(leg.from)} → {portLabel(leg.to)}</span>
         {leg.kind !== 'voyage' && <span className="leg-kind">{t(kindText[leg.kind])}</span>}
       </p>
@@ -59,7 +59,7 @@ function LegCard({ leg }: { leg: Leg }) {
       <p className="tabular-nums">
         {nmText(leg.sailed_nm)} nm · <strong>{tonnesText(leg.ttw_t_co2)} t</strong> {t('TTW CO₂')} · {intensityText(leg.ttw_kg_co2_per_nm)} kg CO₂/nm
       </p>
-      <p className="text-slate-400">{basisText(leg, t)} · {t('AIS coverage {value}', { value: coverageText(leg.ais_coverage_pct) })}</p>
+      <p className="text-ink-3">{basisText(leg, t)} · {t('AIS coverage {value}', { value: coverageText(leg.ais_coverage_pct) })}</p>
     </li>
   )
 }
@@ -75,7 +75,7 @@ function LegsTable({ mmsi, data, onClose }: { mmsi: number; data: LegsResponse; 
   const headers = [t('From'), t('Departed (UTC)'), t('Arrived (UTC)'), t('To'), t('Time'), t('Sailed (nm)'),
     t('TTW CO₂ (t)'), t('Intensity (kg CO₂/nm)'), t('Basis'), t('AIS coverage'), t('Type')]
   return (
-    <dialog ref={dialog} className="legs-dialog glass rounded-2xl text-slate-100" aria-labelledby="legs-title"
+    <dialog ref={dialog} className="legs-dialog glass rounded-2xl text-ink" aria-labelledby="legs-title"
       onCancel={(event) => { event.preventDefault(); onClose() }}>
       <div className="inspector-heading">
         <h2 id="legs-title">{t('Legs between port calls')} · MMSI {mmsi}</h2>

@@ -7,9 +7,9 @@ import { categories, categoryLabel, cssColor, mooredColor, shipColor } from '../
 import ClassGlyph from './ClassGlyph'
 import { useT } from '../i18n'
 
-const chip = 'rounded-full border px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:px-4 tap:text-sm'
-const chipOn = 'border-cyan-300/70 bg-cyan-400/20 text-cyan-50'
-const chipOff = 'border-white/15 text-slate-200 hover:bg-white/10'
+const chip = 'chip rounded-full border px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:px-4 tap:text-sm'
+const chipOn = 'border-mark bg-mark/20 text-ink'
+const chipOff = 'border-line-strong text-ink hover:bg-sunken'
 
 function CursorPill({ map }: { map: MapLibreMap | null }) {
   const t = useT()
@@ -27,7 +27,7 @@ function CursorPill({ map }: { map: MapLibreMap | null }) {
     : '—'
   return (
     <span data-testid="cursor-coords" aria-label={t('Cursor coordinates')}
-      className="min-w-32 rounded-full border tap:hidden border-white/15 px-2.5 py-1 text-center font-mono text-xs tabular-nums text-slate-100">
+      className="min-w-32 rounded-full border tap:hidden border-line px-2.5 py-1 text-center font-mono text-xs tabular-nums text-ink">
       {text}
     </span>
   )
@@ -35,9 +35,9 @@ function CursorPill({ map }: { map: MapLibreMap | null }) {
 
 export function ZoomButtons({ map, vertical = false }: { map: MapLibreMap | null; vertical?: boolean }) {
   const t = useT()
-  const button = 'grid size-8 place-items-center rounded-lg text-base text-slate-100 hover:bg-white/10 tap:size-[44px] tap:text-xl'
+  const button = 'grid size-8 place-items-center rounded-lg text-base text-ink hover:bg-sunken tap:size-[44px] tap:text-xl'
   return (
-    <div role="group" aria-label={t('Zoom')} className={`flex items-center rounded-xl border border-white/15 ${vertical ? 'flex-col' : ''}`}>
+    <div role="group" aria-label={t('Zoom')} className={`flex items-center rounded-xl border border-line ${vertical ? 'flex-col' : ''}`}>
       <button type="button" className={button} aria-label={t('Zoom in')} onClick={() => map?.zoomIn()}>+</button>
       <button type="button" className={button} aria-label={t('Zoom out')} onClick={() => map?.zoomOut()}>−</button>
       {!vertical && (
@@ -52,9 +52,9 @@ function ColourVisionSelect() {
   const t = useT()
   const { mode, setMode } = useColourMode()
   return (
-    <label className="flex items-center justify-between gap-3 text-xs font-medium text-slate-200 tap:text-sm">
+    <label className="flex items-center justify-between gap-3 text-xs font-medium text-ink tap:text-sm">
       {t('Colour vision')}
-      <select value={mode} className="glass-input min-w-0 rounded-lg border border-white/20 px-2 py-1 text-xs text-slate-50 tap:min-h-[44px] tap:text-sm"
+      <select value={mode} className="glass-input min-w-0 rounded-lg border border-line-strong px-2 py-1 text-xs text-ink tap:min-h-[44px] tap:text-sm"
         title={t('Swaps vessel colours for a colour-blind-safe palette')}
         onChange={(event) => { if (isColourMode(event.target.value)) setMode(event.target.value) }}>
         {colourModeOrder.map((id) => <option key={id} value={id}>{t(colourModeLabels[id])}</option>)}
@@ -96,12 +96,12 @@ export function MapSettings({
             className={`${chip} ${on ? chipOn : chipOff}`} onClick={() => set(!on)}>{label}</button>
         ))}
       </div>
-      {ports && portStatus && <p role="status" className="text-xs text-amber-200">{t(portStatus)}</p>}
-      <div role="group" aria-label={t('Basemap')} className="flex rounded-xl border border-white/15 p-0.5">
+      {ports && portStatus && <p role="status" className="text-xs text-modelled">{t(portStatus)}</p>}
+      <div role="group" aria-label={t('Basemap')} className="flex rounded-xl border border-line-strong p-0.5">
         {basemapOrder.map((id) => (
           <button type="button" key={id} aria-pressed={basemap === id} data-basemap={id}
-            className={`flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:text-sm ${
-              basemap === id ? 'bg-cyan-400/25 text-cyan-50' : 'text-slate-200 hover:bg-white/10'}`}
+            className={`chip flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:text-sm ${
+              basemap === id ? 'bg-mark/25 text-ink' : 'text-ink hover:bg-sunken'}`}
             onClick={() => onBasemap(id)}>{t(basemaps[id].label)}</button>
         ))}
       </div>
@@ -147,7 +147,7 @@ interface LegendProps {
 
 export function LegendList({ categories: selected, onCategories, dense = false }: LegendProps & { dense?: boolean }) {
   const t = useT()
-  const { mode, palette } = useColourMode()
+  const { mode } = useColourMode()
   return (
     <>
       <ul className={`grid gap-1 ${dense ? 'grid-cols-2 tap:grid-cols-3' : 'grid-cols-2'}`}>
@@ -156,9 +156,9 @@ export function LegendList({ categories: selected, onCategories, dense = false }
           return (
             <li key={category}>
               <button type="button" aria-pressed={selected.includes(category)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/10 ${
+                className={`chip flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-sunken ${
                   dense ? 'tap:min-h-[40px] tap:text-[13px]' : 'tap:min-h-[44px] tap:text-sm'} ${
-                  active ? 'text-slate-50' : 'text-slate-400'}`}
+                  active ? 'text-ink' : 'text-ink-3'}`}
                 onClick={() => onCategories(selected.includes(category)
                   ? selected.filter((item) => item !== category) : [...selected, category])}>
                 <ClassGlyph category={category} color={shipColor(category, mode)} size={16} dim={!active} />
@@ -168,14 +168,14 @@ export function LegendList({ categories: selected, onCategories, dense = false }
           )
         })}
       </ul>
-      <p className="mt-1 flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
+      <p className="mt-1 flex items-center gap-2 px-2 py-1 text-xs text-ink tap:text-sm"
         title={t('Shown as a ring when zoomed in, at the centre of its stay: reported at anchor or moored below 2 knots, lying in a stay, or 0.5 knots or less')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
           <circle cx="16" cy="16" r="9" fill="none" stroke={cssColor(mooredColor(mode))} strokeWidth="5" />
         </svg>
         {t('At anchor, berthed or stopped')}
       </p>
-      <p className="flex items-center gap-2 px-2 py-1 text-xs text-slate-200 tap:text-sm"
+      <p className="flex items-center gap-2 px-2 py-1 text-xs text-ink tap:text-sm"
         title={t('Drawn faded at its last known position, without a course vector. Not shown after 24 hours, or 7 days if it was stationary.')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 32 32" className="flex-none">
           <circle cx="16" cy="16" r="7" fill={cssColor(shipColor('Cargo', mode))} fillOpacity="0.35" />
@@ -183,8 +183,8 @@ export function LegendList({ categories: selected, onCategories, dense = false }
         {t('No report for over 3 hours')}
       </p>
       {selected.length > 0 && (
-        <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium hover:underline tap:min-h-[44px] tap:text-sm"
-          style={{ color: `rgb(${palette.info.join(' ')})` }} onClick={() => onCategories([])}>{t('Show all')}</button>
+        <button type="button" className="mt-1 w-full rounded-lg py-1 text-center text-xs font-medium text-accent-text underline-offset-2 hover:underline tap:min-h-[44px] tap:text-sm"
+          onClick={() => onCategories([])}>{t('Show all')}</button>
       )}
     </>
   )
@@ -198,12 +198,12 @@ interface DesktopLegendProps extends LegendProps {
 export function CategoryLegend({ categories: selected, onCategories, onRecognize, replay }: DesktopLegendProps) {
   const t = useT()
   const [open, setOpen] = useState(true)
-  const action = 'rounded-lg border border-white/15 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-white/10 tap:min-h-[44px]'
+  const action = 'chip rounded-lg border border-line-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-sunken tap:min-h-[44px]'
   return (
     <section aria-label={t('Vessel categories')} className="glass dock-left dock-bottom fixed z-20 w-56 rounded-2xl p-2.5 tap:w-[23rem] tap:max-w-[calc(100vw-1.5rem)]">
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="whitespace-nowrap rounded px-1 text-xs font-semibold uppercase tracking-wide text-slate-200 tap:min-h-[44px]">
+          className="whitespace-nowrap rounded px-1 text-xs font-semibold uppercase tracking-wide text-ink tap:min-h-[44px]">
           {t('Legend')} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
         <div className="flex gap-1.5">
@@ -239,14 +239,14 @@ export function MobileToolbar({ panel, onPanel, filters, onRecognize, replay }: 
   replay: { available: boolean; open: boolean; active: boolean; toggle: () => void }
 }) {
   const t = useT()
-  const item = 'relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-medium text-slate-100 hover:bg-white/10'
-  const on = 'bg-cyan-400/20 text-cyan-50'
+  const item = 'relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-medium text-ink hover:bg-sunken'
+  const on = 'bg-mark/20 text-ink'
   return (
     <nav aria-label={t('Map tools')}
       className="glass dock-left dock-right fixed bottom-[max(0.75rem,var(--sab))] z-20 flex gap-1 rounded-2xl p-1">
       <button type="button" className={`${item} ${panel === 'legend' || filters ? on : ''}`} aria-expanded={panel === 'legend'}
         onClick={() => onPanel(panel === 'legend' ? null : 'legend')}>
-        {toolbarIcons.legend}{t('Legend')}{filters > 0 && <span className="absolute right-2 top-1 rounded-full bg-cyan-300 px-1 text-[10px] font-bold text-slate-950">{filters}</span>}
+        {toolbarIcons.legend}{t('Legend')}{filters > 0 && <span className="absolute right-2 top-1 rounded-full bg-sign px-1 text-[10px] font-bold text-sign-ink">{filters}</span>}
       </button>
       <button type="button" className={`${item} ${panel === 'layers' ? on : ''}`} aria-expanded={panel === 'layers'}
         onClick={() => onPanel(panel === 'layers' ? null : 'layers')}>{toolbarIcons.layers}{t('Layers')}</button>
@@ -265,7 +265,7 @@ export function DocsLink() {
   const t = useT()
   return (
     <a href="/about" title={t('Documentation: sources, coverage and limits')}
-      className="hidden flex-none items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10 md:inline-flex">
+      className="hidden flex-none items-center gap-1.5 rounded-lg border border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-sunken md:inline-flex">
       {toolbarIcons.docs}{t('Docs')}
     </a>
   )

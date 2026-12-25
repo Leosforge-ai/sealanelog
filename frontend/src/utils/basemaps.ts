@@ -93,15 +93,18 @@ export function applyNavyOverrides(map: MapLibreMap) {
   const paint = (id: string, property: string, value: string) => {
     if (has(id)) safely(() => map.setPaintProperty(id, property, value))
   }
-  // Land clearly lighter than water: the two used to differ by only a few shades of navy.
-  paint('background', 'background-color', '#2a3a4f')
-  paint('water', 'fill-color', '#061629')
-  paint('waterway', 'line-color', '#0a2240')
+  // Brand neutrals for land and a deep blue sea. Land stays clearly lighter than water (about 1.8:1),
+  // so the coast reads without hue, a light shoreline adds an edge, and water labels pass 4.5:1 on the sea.
+  paint('background', 'background-color', '#363740')
+  paint('water', 'fill-color', '#060c17')
+  // A thin light shoreline, so the coast is a drawn edge and not only a change of lightness.
+  paint('water', 'fill-outline-color', '#6d7078')
+  paint('waterway', 'line-color', '#0e1c33')
   for (const id of ['landuse_residential', 'landcover_wood', 'landcover_ice_shelf', 'park']) {
-    paint(id, 'fill-color', '#2f4058')
+    paint(id, 'fill-color', '#3d3e45')
   }
-  paint('park_outline', 'line-color', '#3a4d66')
-  paint('water_name', 'text-color', '#4f7aa8')
+  paint('park_outline', 'line-color', '#52535a')
+  paint('water_name', 'text-color', '#8aaad6')
   const clutter = new Set(['transportation', 'transportation_name', 'building', 'aeroway', 'poi', 'housenumber'])
   for (const layer of layers) {
     const sourceLayer = layer['source-layer']
@@ -154,7 +157,7 @@ export function installOverlays(map: MapLibreMap, basemap: BasemapId) {
     map.addSource('graticule', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.addLayer({
       id: 'graticule', type: 'line', source: 'graticule', layout: { visibility: 'none' },
-      paint: { 'line-color': '#8fb4d9', 'line-opacity': 0.28, 'line-width': 0.7 },
+      paint: { 'line-color': '#a6a7ab', 'line-opacity': 0.28, 'line-width': 0.7 },
     })
   }
 }

@@ -4,6 +4,15 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+### Changed
+- The Leosforge "Cut" identity: the Sealanelog mark (the block cut by a wave) and lockup in the header and on the static pages, new favicons, app icons and social preview image, the neutral base and blue accent of the brand kit, and Host Grotesk (headings) and Atkinson Hyperlegible Next (text), both self-hosted from `/fonts/` with their licence files. The old logo, the Inter font reference and the old navy and cyan colour definitions are gone. The name is written Sealanelog, as in the logo.
+- Map layers, badges and states use the new palette. Basemap "Navy" now has neutral land and a deep-blue sea with a light shoreline. The ship-class colours are unchanged, because they must stay apart from each other in every colour-vision mode.
+- Switches, basemap choice and legend filters show a tick when on, so they no longer rely on colour. The selected drawer tab is underlined.
+- The red-green and blue-yellow modes' alert colour is lighter, to reach 4.5:1 for badge text.
+
+### Unchanged
+- API, data, Impressum, Datenschutz and About texts, the third-party hosts list (the fonts come from this site, not from another host).
+
 ## 0.4.0 (2026-12-16)
 
 ### Added

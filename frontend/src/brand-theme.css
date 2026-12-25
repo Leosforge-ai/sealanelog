@@ -1,0 +1,37 @@
+/*
+ * Leosforge Tailwind 4 theme (kit/tailwind-theme.css), on top of kit/tokens.css.
+ * Same utility names as airlanelog/site/src/styles.css (bg-surface, text-ink-2, border-line, bg-sign ...), plus text-mark,
+ * text-accent-text and font-display. A site keeps its own @theme block for type scale, widths and radii; Tailwind merges them.
+ */
+@import "./brand-tokens.css";
+
+@theme inline {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-sunken: var(--c-sunken);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-frame: var(--c-frame);
+  --color-frame-ink: var(--c-frame-ink);
+  --color-frame-ink-2: var(--c-frame-ink-2);
+  --color-sign: var(--c-sign);
+  --color-sign-ink: var(--c-sign-ink);
+  --color-link: var(--c-link);
+  --color-lower: var(--c-lower);
+  --color-lower-tint: var(--c-lower-tint);
+  --color-same: var(--c-same);
+  --color-same-tint: var(--c-same-tint);
+  --color-higher: var(--c-higher);
+  --color-higher-tint: var(--c-higher-tint);
+  --color-note: var(--c-note);
+  --color-note-line: var(--c-note-line);
+  --color-mark: var(--c-mark);
+  --color-mark-frame: var(--c-mark-frame);
+  --color-accent-text: var(--c-accent-text);
+}

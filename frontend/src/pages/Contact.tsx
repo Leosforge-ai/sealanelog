@@ -88,27 +88,27 @@ export default function Contact() {
       ) : (
         <form onSubmit={submit} className="grid max-w-xl gap-4">
           <label className="grid gap-1">{t('Name (optional)')}
-            <input name="name" maxLength={100} autoComplete="name" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+            <input name="name" maxLength={100} autoComplete="name" className="rounded border border-line-strong bg-surface px-3 py-2" />
           </label>
           <label className="grid gap-1">{t('Email address (for the reply)')}
-            <input name="email" type="email" required maxLength={200} autoComplete="email" className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+            <input name="email" type="email" required maxLength={200} autoComplete="email" className="rounded border border-line-strong bg-surface px-3 py-2" />
           </label>
           <label className="grid gap-1">{t('Message')}
-            <textarea name="message" required minLength={10} maxLength={2000} rows={7} className="rounded border border-white/20 bg-slate-900 px-3 py-2" />
+            <textarea name="message" required minLength={10} maxLength={2000} rows={7} className="rounded border border-line-strong bg-surface px-3 py-2" />
           </label>
           {/* Honeypot: people never see or fill it. */}
           <label aria-hidden="true" className="absolute left-[-9999px]">Website
             <input name="website" tabIndex={-1} autoComplete="off" />
           </label>
           <div ref={widget} />
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-ink-2">
             {t('Your details are used only to answer you and are not stored on this site. See the')} <a href="/datenschutz">{t('privacy notice')}</a> ({t('section 13')}).
           </p>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-ink-2">
             {t('You get no confirmation email. My reply comes from')} <ContactEmail />, {t('so please check your spam folder if you do not see it. This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.')}
           </p>
           <button type="submit" disabled={!token || status === 'sending'}
-            className="min-h-[44px] w-fit rounded-full border border-white/30 px-5 py-2 font-medium text-white hover:bg-white/10 disabled:opacity-50">
+            className="min-h-[44px] w-fit rounded-full border border-line-strong px-5 py-2 font-medium text-ink hover:bg-sunken disabled:opacity-50">
             {status === 'sending' ? t('Sending…') : t('Send')}
           </button>
           {status === 'error' && <p role="alert">{t('The message could not be sent')}{errorCode ? ` (code ${errorCode})` : ''}. {t('Please try again or write to')} <ContactEmail />.</p>}

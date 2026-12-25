@@ -32,8 +32,8 @@ Every data source used by this project, with its licence, the credit text to sho
 ## Third-party software, fonts and icons
 
 - Runtime dependencies are listed in `backend/uv.lock` and `frontend/package-lock.json`. They are permissive (MIT, BSD, Apache-2.0, ISC) apart from build-time and bundled-trust-store exceptions (`lightningcss`, `certifi`: MPL-2.0, unmodified). No GPL or AGPL dependency is used.
-- The frontend bundles no font files and no icon packs. `Inter` is named in the CSS and falls back to system fonts.
-- The logo wordmarks under `docs/brand/` are outlined from Noto Sans Bold, © The Noto Project Authors, licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). The font itself is not distributed.
+- The frontend serves two font families from its own origin (`frontend/public/fonts/`, WOFF2, with their licence texts next to them): Host Grotesk © 2023 The Host Grotesk Project Authors, and Atkinson Hyperlegible Next © Braille Institute of America, both under the SIL Open Font License 1.1 (https://openfontlicense.org). No font is loaded from another host, and the frontend bundles no icon packs.
+- The logo wordmark under `docs/brand/` is outlined from Host Grotesk Bold (same licence), so the SVGs need no font. The logo and marks are part of the Leosforge brand kit.
 - The map is rendered with MapLibre GL JS (BSD-3-Clause) and Deck.gl (MIT).
 
 ## Changing this file

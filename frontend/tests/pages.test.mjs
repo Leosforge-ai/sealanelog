@@ -32,7 +32,7 @@ const bundle = await build({
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'tsx',
   },
-  bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic',
+  bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic', loader: { '.svg': 'dataurl' },
   define: { 'import.meta.env': JSON.stringify(operatorEnv) },
   external: ['react', 'react-dom', 'react/jsx-runtime'],
 })

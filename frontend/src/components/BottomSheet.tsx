@@ -86,11 +86,11 @@ export default function BottomSheet({ label, snaps, initial = 0, title, onClose,
       <button ref={handle} type="button" aria-label={t('Resize {name}. Arrow keys or tap change height', { name: label })}
         className="grid h-[44px] flex-none touch-none place-items-center rounded-t-3xl"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setDrag(null) }}>
-        <span aria-hidden="true" className="h-1.5 w-11 rounded-full bg-slate-400/70" />
+        <span aria-hidden="true" className="h-1.5 w-11 rounded-full bg-ink-3" />
       </button>
       {title && (
         <div className="flex items-center justify-between px-4 pb-1">
-          <h2 className="text-base font-bold text-white">{title}</h2>
+          <h2 className="text-base font-bold text-ink">{title}</h2>
           <button type="button" className="close" aria-label={t('Close {name}', { name: title })} onClick={onClose}>×</button>
         </div>
       )}

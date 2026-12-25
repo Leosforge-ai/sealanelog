@@ -226,3 +226,11 @@ The smoke checks used dummy credentials and mocked transports only. Authenticate
 - Declared ETAs from the three feeds read the same: Digitraffic's packed AIS field and the JSON of Open Waters and BarentsWatch become "MM-DD HH:MM", and "not available" (month 0, day 0, hour 24, minute 60) becomes empty; 1.37 million stored Open Waters reports carry month 0.
 - Checked in a browser against the database copy (desktop and phone): the Legs tab, the table dialog and the CSV.
 - Tests: 351 backend tests pass (new: shifts by positions and by fallback, round trips, under way, lake hours, ETA formats), ruff clean; frontend typecheck, build and 62 tests pass.
+
+## Leosforge "Cut" identity (unreleased, branch `feat/leosforge-identity`)
+
+- Owner decision 2026-12-25: the Leosforge "Cut" identity (one block, one cut; Sealanelog's cut is a wave) replaces the earlier logo and the navy and cyan colours. Files: `frontend/public/` (favicons, manifest, social preview, `fonts/` with the two OFL texts), `frontend/src/assets/` (lockup, small mark), `frontend/src/brand-tokens.css` and `brand-theme.css` (the kit's tokens, copied), `docs/brand/` (kit rules and Sealanelog files; the old logo sets are removed).
+- The UI stays dark. Map base "Navy" is neutral land and deep-blue sea with a light shoreline; panels, badges and controls use the kit's neutrals and blue. The ship-class colours are unchanged (a test pins them and they must stay apart in every colour-vision mode); the status colours in the default mode follow the kit.
+- Not by colour alone: on/off switches, basemap choice and legend filters show a tick, the selected tab is underlined, every badge keeps its word or symbol.
+- Checked: 141 contrast checks (one at 2.99:1 instead of 3:1, a mark that has a dark casing), colour-blind simulations of the map, a vessel and the About page (protanopia, deuteranopia, tritanopia), screenshots before and after in `/tmp/sealanelog_identity_shots/`.
+- Tests: 351 backend tests pass, ruff clean; frontend typecheck, build and 62 tests pass (`make test` exit 0). New `.env` keys: none.

@@ -55,7 +55,7 @@ export default function RecognitionModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <dialog ref={dialog} className="recognition glass rounded-2xl text-slate-100" aria-labelledby="recognition-title"
+    <dialog ref={dialog} className="recognition glass rounded-2xl text-ink" aria-labelledby="recognition-title"
       onCancel={(event) => { event.preventDefault(); onClose() }}>
       <div className="inspector-heading">
         <h2 id="recognition-title">Recognize a vessel</h2>
