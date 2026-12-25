@@ -12,7 +12,7 @@ export default function ClassGlyph({ category, color, size = 14, dim = false }: 
   return (
     <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 32 32" className="flex-none"
       style={{ opacity: dim ? 0.35 : 1 }}>
-      <path d={hullPaths[shipClass]} fill={cssColor(color)} stroke="rgb(2 6 23 / 0.9)" strokeWidth="2" paintOrder="stroke" />
+      <path d={hullPaths[shipClass]} fill={cssColor(color)} stroke="var(--c-frame)" strokeWidth="2" paintOrder="stroke" />
     </svg>
   )
 }

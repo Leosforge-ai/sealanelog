@@ -30,6 +30,18 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 ### Changed
 - Cleaned (Silver) positions are now deleted after 90 days even when no Gold snapshot covers them, so the privacy notice's "at most 90 days" always holds. The job writes a Gold snapshot early when positions about to reach the limit are not in one yet, and logs an aggregate warning (counts and date range, no vessel) if it had to delete uncovered positions. The prune also runs after a failed job run and when the Silver/Gold job is off. `SILVER_RETENTION_DAYS` above 90 is rejected.
 
+### Changed: the visual identity
+- The Leosforge "Cut" identity: the SeaLaneLog mark (the block cut by a wave) and lockup in the header and on the static pages, new favicons, app icons and social preview image, the neutral base and blue accent of the brand kit, and Host Grotesk (headings) and Atkinson Hyperlegible Next (text), both self-hosted from `/fonts/` with their licence files. The old logo, the Inter font reference and the old navy and cyan colour definitions are gone. The name is written SeaLaneLog everywhere, as in the logo.
+- Map layers, badges and states use the new palette. Basemap "Navy" now has neutral land and a deep-blue sea with a light shoreline; towns, woods and parks are a shade darker than land, so every ship-class mark keeps 3:1 contrast on all of them. The ship-class colours are unchanged except Tug, a little lighter (`#af60fa`, was `#a855f7`) to reach 3:1 on land; they must stay apart from each other in every colour-vision mode.
+- Switches, basemap choice and legend filters show a tick when on, so they no longer rely on colour. The selected drawer tab is underlined.
+- The red-green and blue-yellow modes' alert colour is lighter, to reach 4.5:1 for badge text.
+- Link previews name the site and describe the social image (`og:site_name`, `og:url`, image size and alt text).
+- The diagrams in `docs/diagrams/` use the kit's neutrals and blue instead of the old navy and cyan.
+- The analysis and heat map pages, the track window picker and the port notes use the kit's neutrals and blue; the charts stay one hue with labelled values, the heat map keeps cividis (built for colour-vision deficiency) and the numbered legend. The text printed on heat steps now has 4.5:1 contrast on every step (dark text from step 4; step 4 had 3.45:1). The heat map's basemap gets the same land and sea as the live map. Figures, filters and suppression are unchanged.
+
+### Unchanged by the identity
+- API, data, analysis figures, Impressum, Datenschutz and About texts, the third-party hosts list (the fonts come from this site, not from another host).
+
 ## 0.4.0 (2026-12-16)
 
 ### Added

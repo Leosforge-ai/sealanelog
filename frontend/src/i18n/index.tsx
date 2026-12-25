@@ -58,7 +58,7 @@ export function LanguageSwitch({ className = '' }: { className?: string }) {
           {index > 0 && <span aria-hidden="true"> / </span>}
           <button type="button" lang={id} aria-pressed={lang === id} aria-label={name} title={name}
             className={`rounded px-1 underline-offset-2 hover:underline focus-visible:underline tap:min-h-[44px] tap:min-w-[44px] ${
-              lang === id ? 'font-bold text-white' : ''}`}
+              lang === id ? 'font-bold text-ink' : ''}`}
             onClick={() => setLang(id)}>{label}</button>
         </span>
       ))}

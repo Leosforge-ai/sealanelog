@@ -100,7 +100,7 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
       <label htmlFor="maritime-search" className="sr-only">{t('Find a vessel or port')}</label>
       <input ref={input} id="maritime-search" type="search" autoComplete="off" enterKeyHint="search"
         placeholder={t('Search vessel, MMSI, IMO, port')} value={query} onFocus={() => setOpen(true)}
-        className="glass-input w-full rounded-lg border border-white/20 px-2.5 py-1.5 text-xs text-slate-50 placeholder:text-slate-400 tap:min-h-[44px] tap:text-base"
+        className="glass-input w-full rounded-lg border border-line-strong px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-3 tap:min-h-[44px] tap:text-base"
         onChange={(event) => { setQuery(event.target.value); setOpen(true) }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false)
@@ -122,18 +122,18 @@ export default function SearchBar({ vessels, ports, onSelect }: Props) {
             <ul>
               {results.map((hit) => (
                 <li key={'mmsi' in hit ? hit.mmsi : hit.port_id}>
-                  <button type="button" data-result className="w-full rounded-md px-2 py-1.5 text-left hover:bg-white/10 tap:min-h-[44px]"
+                  <button type="button" data-result className="w-full rounded-md px-2 py-1.5 text-left hover:bg-sunken tap:min-h-[44px]"
                     onClick={() => select(hit)}>
-                    <strong className="block font-medium text-slate-100">{label(hit)}</strong>
-                    <small className="text-slate-300">{description(hit)}</small>
+                    <strong className="block font-medium text-ink">{label(hit)}</strong>
+                    <small className="text-ink-2">{description(hit)}</small>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-slate-300">{t('Searching…')}</p>}
+          {remote?.query !== term && !results.length && <p role="status" className="p-2 text-ink-2">{t('Searching…')}</p>}
           {remote?.query === term && !results.length && (
-            <p role="status" className="p-2 text-slate-300">{remote.incomplete ? t('No matches in available data.') : t('No matches.')}</p>
+            <p role="status" className="p-2 text-ink-2">{remote.incomplete ? t('No matches in available data.') : t('No matches.')}</p>
           )}
         </div>
       )}

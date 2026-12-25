@@ -67,10 +67,12 @@ export const palettes: Record<ColourMode, Palette> = {
       Passenger: [16, 185, 129],
       HighSpeed: [163, 230, 53],
       Fishing: [6, 182, 212],
-      Tug: [168, 85, 247],
-      Other: [148, 163, 184],
+      Tug: [175, 96, 250],
+      Other: [166, 167, 171],
     },
-    moored: [148, 163, 184], ok: [52, 211, 153], info: [56, 189, 248], warn: [251, 191, 36], alert: [250, 81, 217],
+    // Status colours follow the brand: neutral grey for rest, the kit's blue for fine, its yellow and orange for caution and alert.
+    // Every badge also carries a word or symbol, so none of them relies on hue.
+    moored: [166, 167, 171], ok: [90, 176, 234], info: [236, 235, 231], warn: [224, 184, 74], alert: [240, 138, 62],
   },
   // Okabe-Ito based: relies on the blue/yellow axis and lightness, which deuteranopes and protanopes keep.
   'red-green': {
@@ -81,9 +83,9 @@ export const palettes: Record<ColourMode, Palette> = {
       HighSpeed: [240, 140, 30],
       Fishing: [213, 94, 0],
       Tug: [0, 158, 115],
-      Other: [148, 163, 184],
+      Other: [166, 167, 171],
     },
-    moored: [148, 163, 184], ok: [86, 180, 233], info: [204, 121, 167], warn: [240, 228, 66], alert: [213, 94, 0],
+    moored: [166, 167, 171], ok: [86, 180, 233], info: [204, 121, 167], warn: [240, 228, 66], alert: [232, 114, 28],
   },
   // Avoids the blue/green and yellow/pink confusions of tritanopes.
   'blue-yellow': {
@@ -94,9 +96,9 @@ export const palettes: Record<ColourMode, Palette> = {
       HighSpeed: [255, 64, 255],
       Fishing: [120, 190, 255],
       Tug: [240, 228, 66],
-      Other: [148, 163, 184],
+      Other: [166, 167, 171],
     },
-    moored: [148, 163, 184], ok: [0, 210, 220], info: [255, 190, 215], warn: [240, 140, 30], alert: [235, 64, 72],
+    moored: [166, 167, 171], ok: [0, 210, 220], info: [255, 190, 215], warn: [240, 140, 30], alert: [255, 96, 104],
   },
   contrast: {
     classes: {

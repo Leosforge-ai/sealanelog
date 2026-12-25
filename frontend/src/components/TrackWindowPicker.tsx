@@ -37,7 +37,7 @@ export default function TrackWindowPicker({ value, onChange }: Props) {
       onChange(result)
     }
   }
-  const input = 'glass-input min-w-0 rounded-lg border border-white/20 px-2 py-1 text-xs text-slate-50 tap:min-h-[44px] tap:text-sm'
+  const input = 'glass-input min-w-0 rounded-lg border border-line-strong px-2 py-1 text-xs text-ink tap:min-h-[44px] tap:text-sm'
   return (
     <div className="mt-4">
       <div className="window-picker" role="group" aria-label={t('Track window')}>
@@ -62,7 +62,7 @@ export default function TrackWindowPicker({ value, onChange }: Props) {
             <span className="muted text-[11px]">{t('Up to the last 30 days, in your time zone.')}</span>
             <button type="submit" className="pill flex-none">{t('Show track')}</button>
           </span>
-          {error && <p role="alert" className="col-span-2 text-amber-200">{error}</p>}
+          {error && <p role="alert" className="col-span-2 text-modelled">{error}</p>}
         </form>
       )}
     </div>

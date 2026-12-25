@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
     server: { port, strictPort: true },
     build: {
       sourcemap: true,
+      // Logo files stay real files (never data: URIs), so a strict img-src policy keeps working.
+      assetsInlineLimit: 0,
       rollupOptions: {
         output: {
           // Long-lived vendor chunks cache across deploys; the HUD shell stays small.

@@ -1,8 +1,10 @@
-# The SeaLaneLog logo
+# SeaLaneLog identity
 
-Direction C (port gate): a hexagonal port geofence with a vessel marker leaving it. The files are in `sealanelog/`: lockups on dark and light (wordmark SEALANELOG with LANE in the accent colour), bare marks, app icons, `png/` renders and `comparison.png` (source `comparison.html`). `mark-small-*` and `app-icon-small.svg` are the simplified variants for 48 px and below. The web assets in `frontend/public` are copies of these files.
+The Leosforge "Cut" identity (chosen 2026-12-25): one solid block with one cut. SeaLaneLog's cut is a wave.
 
-- Wordmarks are outlined from Noto Sans (SIL Open Font License), so no font is needed to display the SVGs.
-- Regenerate: `PYTHONPATH=docs/brand uv run --with fonttools python docs/brand/build_sealanelog.py` (shared helpers in `build_brand.py`), then `node docs/brand/render_sealanelog.mjs` (needs `playwright-core`; set `CHROME` to a Chrome binary and, if playwright is not installed locally, `PLAYWRIGHT_RESOLVE_FROM` to a `node_modules/` path).
+- `BRAND.md`: the kit's rules (construction, clear space, colours, colour blindness, fonts, do and do not).
+- `sealanelog/svg/`: mark, small mark (16 to 32 px), wordmark and lockup in light, dark, black and white.
+- `sealanelog/favicon/`, `sealanelog/social/`: icons, manifest and social preview; the live copies are in `frontend/public/`.
+- `kit-sheet.png`: the whole kit on one sheet.
 
-Palette: navy `#071526`, cyan `#67e8f9` (dark contexts) / deep blue `#0b4a6f` (light contexts), amber `#fbbf24` / `#b45309` accent.
+The files come from the kit in the Leosforge brand repository and are used as they are. To update, copy the new files over these and over their copies in `frontend/public/`, `frontend/src/assets/`, `frontend/src/brand-tokens.css` and `frontend/src/brand-theme.css`.

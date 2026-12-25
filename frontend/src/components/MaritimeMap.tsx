@@ -229,8 +229,8 @@ export default function MaritimeMap({
         getPosition: position,
         getRadius: 4,
         radiusUnits: 'pixels',
-        getFillColor: mode === 'contrast' ? [255, 255, 255, 230] : [127, 176, 236, 160],
-        getLineColor: mode === 'contrast' ? [0, 0, 0] : [161, 206, 253],
+        getFillColor: mode === 'contrast' ? [255, 255, 255, 230] : [79, 142, 243, 190],
+        getLineColor: mode === 'contrast' ? [0, 0, 0] : [185, 208, 255],
         stroked: true,
         lineWidthUnits: 'pixels',
         getLineWidth: 1,
@@ -262,7 +262,7 @@ export default function MaritimeMap({
         getFillColor: (vessel) => alpha(shipColor(vessel.category, mode), fade(vessel, 255)),
         updateTriggers: { getFillColor: [mode, clock, replay], getLineColor: [clock, replay] },
         stroked: true,
-        getLineColor: (vessel) => [3, 9, 20, fade(vessel, 200)],
+        getLineColor: (vessel) => [10, 11, 12, fade(vessel, 200)],
         getLineWidth: 0.7,
         lineWidthUnits: 'pixels',
         pickable: true,
@@ -281,7 +281,7 @@ export default function MaritimeMap({
         getPosition: vesselPosition,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
-        getColor: (vessel) => [2, 8, 20, fade(vessel, mode === 'contrast' ? 255 : 190)],
+        getColor: (vessel) => [10, 11, 12, fade(vessel, mode === 'contrast' ? 255 : 190)],
         getSize: size + (mode === 'contrast' ? 6 : 4),
         sizeUnits: 'pixels',
         updateTriggers: { getColor: [mode, clock, replay] },
@@ -321,7 +321,7 @@ export default function MaritimeMap({
           id: 'vessel-track-glow',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: mode === 'contrast' ? [0, 0, 0, 200] : [56, 189, 248, 70],
+          getColor: mode === 'contrast' ? [0, 0, 0, 200] : [79, 142, 243, 70],
           getWidth: 7,
           widthUnits: 'pixels',
           capRounded: true,
@@ -331,7 +331,7 @@ export default function MaritimeMap({
           id: 'vessel-track-casing',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: [2, 8, 20, 215],
+          getColor: [10, 11, 12, 215],
           getWidth: mode === 'contrast' ? 6 : 5,
           widthUnits: 'pixels',
           capRounded: true,
@@ -341,7 +341,7 @@ export default function MaritimeMap({
           id: 'vessel-track',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: mode === 'contrast' ? [255, 255, 255, 255] : [186, 240, 255, 245],
+          getColor: mode === 'contrast' ? [255, 255, 255, 255] : [185, 208, 255, 245],
           getWidth: mode === 'contrast' ? 3.2 : 2.4,
           widthUnits: 'pixels',
           capRounded: true,
@@ -356,7 +356,7 @@ export default function MaritimeMap({
           radiusUnits: 'pixels',
           filled: false,
           stroked: true,
-          getLineColor: (vessel) => [224, 247, 255, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
+          getLineColor: (vessel) => [236, 235, 231, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
           lineWidthUnits: 'pixels',
           getLineWidth: 2,
           updateTriggers: { getRadius: [phase], getLineColor: [phase] },
@@ -396,24 +396,24 @@ export default function MaritimeMap({
           style={{ left: Math.min(hover.x + 14, window.innerWidth - 270), top: Math.max(8, hover.y - 10) }}>
           {vessel ? (
             <>
-              <p className="truncate text-sm font-semibold text-white">{vessel.name || `MMSI ${vessel.mmsi}`}</p>
-              <p className="flex items-center gap-1.5 text-slate-200">
+              <p className="truncate text-sm font-semibold text-ink">{vessel.name || `MMSI ${vessel.mmsi}`}</p>
+              <p className="flex items-center gap-1.5 text-ink">
                 <ClassGlyph category={vessel.category} color={shipColor(vessel.category, mode)} size={13} />
                 <span style={{ color: cssColor(shipColor(vessel.category, mode)) }}>{t(categoryLabel(vessel.category ?? 'Other'))}</span>
                 <span aria-hidden="true">·</span> {vessel.flag_iso2 ?? '—'}
               </p>
-              <p className="mt-1 tabular-nums font-mono text-slate-200">
+              <p className="mt-1 tabular-nums font-mono text-ink">
                 {t('SOG')} {vessel.sog != null ? vessel.sog.toFixed(1) : '—'} kn · {t('COG')} {vessel.cog != null ? `${vessel.cog.toFixed(0)}°` : '—'}
               </p>
-              <p className="truncate text-slate-300">{t('Dest.')} {vessel.destination || '—'}</p>
+              <p className="truncate text-ink-2">{t('Dest.')} {vessel.destination || '—'}</p>
               {!replay && isStale(vessel.ts, clock) && (
-                <p className="text-amber-200">{lastSeenText(vessel.ts, clock, t)} · {t('last known position')}</p>
+                <p className="text-modelled">{lastSeenText(vessel.ts, clock, t)} · {t('last known position')}</p>
               )}
             </>
           ) : (
             <>
-              <p className="text-sm font-semibold text-white">{port!.name}</p>
-              <p className="text-slate-200">{[port!.unlocode, port!.country_code].filter(Boolean).join(' · ')}</p>
+              <p className="text-sm font-semibold text-ink">{port!.name}</p>
+              <p className="text-ink">{[port!.unlocode, port!.country_code].filter(Boolean).join(' · ')}</p>
             </>
           )}
         </div>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import lockup from './assets/sealanelog-lockup-dark.svg'
+import markSmall from './assets/sealanelog-mark-small-dark.svg'
 import BottomSheet from './components/BottomSheet'
 import MaritimeMap from './components/MaritimeMap'
 import LegalLinks from './components/LegalLinks'
@@ -255,20 +257,20 @@ export default function App() {
       <span role="status" className="rounded-full px-2 py-0.5 font-medium" style={badgeStyle(palette.warn)}>
         {t('Snapshot Mode (R2)')}
       </span>
-      <button type="button" className="rounded-full border border-white/25 px-2.5 py-0.5 text-slate-50 hover:bg-white/10 tap:min-h-[44px] tap:px-4"
+      <button type="button" className="rounded-full border border-line-strong px-2.5 py-0.5 text-ink hover:bg-sunken tap:min-h-[44px] tap:px-4"
         onClick={retryLive}>{t('Retry Live')}</button>
     </>
   )
   const statusPill = (
     <div className="flex flex-none items-center gap-1.5 text-xs" aria-label={t('AIS feed status')}>
       {snapshot && !isMobile ? snapshotNotice : (
-        <span role="status" className="flex items-center gap-1.5 rounded-full border border-white/15 px-2 py-0.5 text-slate-100">
+        <span role="status" className="flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-ink">
           <span aria-hidden="true" className="size-2 rounded-full motion-safe:animate-pulse"
             style={{ backgroundColor: `rgb(${(live ? palette.ok : palette.warn).join(' ')})` }} />
           {replayActive ? t('Replay') : snapshot ? t('Snapshot') : t(status)}
         </span>
       )}
-      <span className="font-mono tabular-nums text-slate-200" title={t('Vessels in view')}>
+      <span className="font-mono tabular-nums text-ink" title={t('Vessels in view')}>
         {vessels.length.toLocaleString()}<span className="sr-only"> {t('vessels')}</span>
       </span>
     </div>
@@ -308,11 +310,12 @@ export default function App() {
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${
         drawerOpen ? 'md:max-lg:w-[calc(100vw-26.5rem)]' : ''}`}>
-        <h1 className="flex-none text-sm font-bold tracking-tight text-white">
+        <h1 className="flex-none">
           <a href="/about" title={t('About {name}', { name: PRODUCT_NAME })}
-            className="flex items-center gap-1.5 rounded-lg pl-1 pr-1 hover:text-cyan-100 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
-            <img src="/logo-mark.svg" alt="" aria-hidden="true" width="24" height="24" className="h-6 w-6 flex-none" />
-            <span className={drawerOpen ? 'max-lg:sr-only' : 'max-md:sr-only'}>{PRODUCT_NAME}</span>
+            className="flex items-center rounded-lg px-1 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
+            {/* The lockup where there is room, the small mark (drawn for 16 to 32 px) where there is not. */}
+            <img src={lockup} alt={PRODUCT_NAME} height="24" className={`h-6 w-auto flex-none ${drawerOpen ? 'max-lg:hidden' : 'max-md:hidden'}`} />
+            <img src={markSmall} alt={PRODUCT_NAME} width="28" height="28" className={`size-7 flex-none ${drawerOpen ? 'lg:hidden' : 'md:hidden'}`} />
           </a>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {
@@ -369,7 +372,7 @@ export default function App() {
             <BottomSheet label={t('Layers')} title={t('Layers')} snaps={[0.56]} onClose={() => setMobilePanel(null)}>
               <div className="flex flex-col gap-3 px-4 pb-2">
                 <MapSettings {...layerProps} />
-                <p className="text-xs leading-5 text-slate-300">
+                <p className="text-xs leading-5 text-ink-2">
                   {t('Map data:')}{' '}
                   {attribution.map(({ text, href }) => (
                     <a key={href} href={href} className="mr-2 underline">{text}</a>
@@ -378,7 +381,7 @@ export default function App() {
                     <a key={href} href={href} className="mr-2 underline">{text}</a>
                   ))}
                 </p>
-                <p className="text-xs leading-5 text-slate-300">
+                <p className="text-xs leading-5 text-ink-2">
                   <LegalLinks className="[&_a]:inline-block [&_a]:min-h-[44px] [&_a]:py-3 [&_a]:underline" />
                 </p>
               </div>
@@ -398,7 +401,7 @@ export default function App() {
       )}
       <ReplayBar open={replayOpen} onVessels={displayReplay} onStatus={setReplayUi} />
       <p className="pointer-events-none fixed inset-x-0 bottom-1 z-10 hidden justify-center px-2 md:flex">
-        <span className="glass pointer-events-auto max-w-[calc(100vw-1.5rem)] rounded-2xl px-3 py-0.5 text-center text-[11px] leading-4 text-slate-100">
+        <span className="glass pointer-events-auto max-w-[calc(100vw-1.5rem)] rounded-2xl px-3 py-0.5 text-center text-[11px] leading-4 text-ink">
           <LegalLinks className="mr-3" />
           {attribution.map(({ text, href }) => (
             <a key={href} href={href} className="mr-2 hover:underline">{text}</a>

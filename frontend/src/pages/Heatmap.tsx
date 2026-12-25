@@ -10,7 +10,7 @@ import { DataTable } from '../analysis/Table'
 import { binLabels, binOf, cellPolygon, formatNumber, formatTonnes, heatThresholds, type Lang } from '../analysis/format'
 import { BAR, CIVIDIS, inkOn, rgb } from '../analysis/palette'
 import { copy } from '../analysis/copy'
-import { basemaps } from '../utils/basemaps'
+import { applyNavyOverrides, basemaps } from '../utils/basemaps'
 
 type Metric = 'ship_hours' | 'co2_kg' | 'positions'
 const METRIC_INDEX: Record<Metric, number> = { ship_hours: 2, positions: 3, co2_kg: 4 }
@@ -57,6 +57,8 @@ export default function Heatmap() {
       setMapError(t('The map needs WebGL. The table below lists the busiest cells.'))
       return
     }
+    // The same brand land and sea as the live map's Navy basemap.
+    map.on('style.load', () => applyNavyOverrides(map))
     map.addControl(new NavigationControl({ showCompass: false }))
     map.touchZoomRotate.disableRotation()
     map.on('zoomend', () => setZoom(map.getZoom()))

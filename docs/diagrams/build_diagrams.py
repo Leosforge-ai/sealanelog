@@ -23,22 +23,24 @@ BOLD_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FAMILY = "'Noto Sans', 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "'Noto Sans Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace"
 
+# Leosforge "Cut" palette (docs/brand/BRAND.md): the kit's neutrals and the SeaLaneLog blue. Header fills
+# carry white text at 4.5:1 or more; every kind of table or box is also named in the legend.
 THEMES = {
     "light": {
-        "bg": "#ffffff", "ink": "#0b1b2e", "muted": "#5b6b7f", "line": "#9aa8b8",
-        "card": "#ffffff", "card_line": "#c9d3df", "row_alt": "#f4f7fa",
-        "fact": "#0f3a5f", "dim": "#0e7490", "src": "#475569", "ops": "#7c6a3a",
-        "bronze": "#b4783a", "silver": "#7b8a9a", "gold": "#b8901a",
-        "accent": "#0891b2", "warn": "#b45309", "ok": "#15803d", "badge": "#e2e8f0",
-        "e_vessel": "#0e7490", "e_port": "#b45309", "e_source": "#7c3aed", "e_other": "#64748b",
+        "bg": "#ffffff", "ink": "#16171a", "muted": "#55575d", "line": "#8c8c89",
+        "card": "#ffffff", "card_line": "#e1e0db", "row_alt": "#f6f5f2",
+        "fact": "#2c60c8", "dim": "#1d4691", "src": "#55575d", "ops": "#7a5d00",
+        "bronze": "#a0602a", "silver": "#6b6c70", "gold": "#8a6d00", "pk": "#8a6d00",
+        "accent": "#2c60c8", "warn": "#c4520a", "ok": "#15803d", "badge": "#ecebe6",
+        "e_vessel": "#2c60c8", "e_port": "#c4520a", "e_source": "#7c3aed", "e_other": "#66676a",
     },
     "dark": {
-        "bg": "#071526", "ink": "#e6edf5", "muted": "#9fb0c3", "line": "#5d7189",
-        "card": "#0d2238", "card_line": "#274463", "row_alt": "#102a44",
-        "fact": "#1d5a8f", "dim": "#0e7490", "src": "#475569", "ops": "#8b7a45",
-        "bronze": "#c98a45", "silver": "#8fa0b2", "gold": "#d4aa2c",
-        "accent": "#67e8f9", "warn": "#fbbf24", "ok": "#4ade80", "badge": "#1c3a5a",
-        "e_vessel": "#67e8f9", "e_port": "#fbbf24", "e_source": "#c4b5fd", "e_other": "#94a3b8",
+        "bg": "#111214", "ink": "#ecebe7", "muted": "#a6a7ab", "line": "#8a8a8d",
+        "card": "#18191c", "card_line": "#2b2c30", "row_alt": "#202125",
+        "fact": "#2c60c8", "dim": "#1d4691", "src": "#55575d", "ops": "#7a5d00",
+        "bronze": "#a2612b", "silver": "#707175", "gold": "#8b6d00", "pk": "#e0b84a",
+        "accent": "#4f8ef3", "warn": "#f08a3e", "ok": "#4ade80", "badge": "#202125",
+        "e_vessel": "#4f8ef3", "e_port": "#f08a3e", "e_source": "#c4b5fd", "e_other": "#8a8a8d",
     },
 }
 
@@ -173,7 +175,7 @@ class Table:
             if i % 2 == 1:
                 c.add(f'<rect x="{self.x + 1}" y="{ry}" width="{self.w - 2}" height="{ROW_H}" fill="{t["row_alt"]}"/>')
             if badge:
-                color = t["gold"] if badge == "PK" else t["accent"]
+                color = t["pk"] if badge == "PK" else t["accent"]
                 c.add(
                     f'<rect x="{self.x + 8}" y="{ry + 5}" width="22" height="15" rx="4" fill="none" '
                     f'stroke="{color}" stroke-width="1.4"/>'
