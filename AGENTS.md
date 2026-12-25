@@ -31,6 +31,13 @@ Build **SeaLaneLog**, a free, open-data maritime visualization, port-call tracki
    - When registering new FastAPI routers in `backend/app/main.py` or UI tabs in `VesselDrawer.tsx`, keep edits to minimal self-contained imports/blocks to make rebasing trivial.
 4. **Frozen Cross-Repo Contract:** `CONTRACT_CARBON_AGENTS.md` is the locked interface between SeaLaneLog and the separate `Carbon-Agents` repository. Never rename fields, change units, or alter enum strings defined in that file.
 
+## Branches, Pull Requests and Approval
+The code lives at `github.com/Leosforge-ai/sealanelog`; changes go through GitHub, not through local-only merges.
+1. Work on a branch (never commit directly to `main`), push the branch to `origin`, and open a pull request against `main`.
+2. Merges into `main`, tags, releases and deploys happen only with the owner's approval. Never merge your own pull request, force-push to `main`, or delete shared branches.
+3. Never commit secrets, `.env` files, keys, tokens, operator details or data files (`data/`, Parquet, DuckDB). CI runs a gitleaks scan on every push to `main`.
+4. Commit with the GitHub noreply address, never a personal email.
+
 ## Required Verification Commands
 Before reporting a phase complete, run and confirm exit code 0:
 - Backend tests: `cd backend && uv run pytest -q`
