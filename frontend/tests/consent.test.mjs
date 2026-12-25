@@ -154,6 +154,27 @@ test('text follows the language switch (English, German); the settings link reop
   await v2.ctx.close()
 })
 
+test('without a token nothing loads and no settings button shows, also not on the privacy page', { skip }, async () => {
+  const plain = mkdtempSync(join(tmpdir(), 'consent-plain-'))
+  const built = spawnSync(join(SITE, 'node_modules', '.bin', 'vite'), ['build', '--mode', 'check', '--outDir', plain, '--emptyOutDir'],
+    { cwd: SITE, env: { ...process.env, ...OPERATOR, VITE_CF_BEACON_TOKEN: '' }, encoding: 'utf8' })
+  assert.equal(built.status, 0, built.stderr + built.stdout)
+  const withToken = out
+  out = plain // the server reads from out
+  try {
+    for (const path of ['/', '/datenschutz', '/impressum']) {
+      const { ctx, page, hits } = await visit(path)
+      assert.equal(await page.locator('#consent').count(), 0, path)
+      assert.equal(await page.locator('[data-consent-open]:visible').count(), 0, path) // a visible button would do nothing
+      assert.deepEqual(hits, [], path)
+      await ctx.close()
+    }
+  } finally {
+    out = withToken
+    rmSync(plain, { recursive: true, force: true })
+  }
+})
+
 test('Accept and Decline are identical in size and styling', { skip }, async () => {
   const { ctx, page } = await visit('/about')
   const style = (sel) => page.locator(sel).evaluate((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect()
