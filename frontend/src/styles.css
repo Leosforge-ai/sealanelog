@@ -96,7 +96,8 @@ button { touch-action: manipulation; }
 .legs .leg-card:last-child { border-bottom: 0; }
 .leg-kind { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .legs-dialog { position: fixed; inset: 0; margin: auto; width: min(76rem, calc(100% - 24px)); max-height: 88dvh; padding: 0; }
-.legs-dialog::backdrop { background: color-mix(in srgb, var(--c-frame) 55%, transparent); }
+.legs-dialog::backdrop { background: color-mix(in srgb, var(--c-frame) 70%, transparent); }
+:root.theme-light .legs-dialog::backdrop { background: color-mix(in srgb, var(--c-frame) 55%, transparent); }
 .legs-dialog h2 { font-family: var(--font-display); font-size: 16px; font-weight: 700; flex: 1; }
 .legs-dialog .legs-table { max-height: calc(88dvh - 9rem); margin: 0 16px; }
 .legs-table tbody th { width: auto; min-width: 11rem; max-width: 16rem; overflow-wrap: normal; }
