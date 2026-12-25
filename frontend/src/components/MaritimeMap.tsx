@@ -5,7 +5,9 @@ import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map } from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bbox, Coordinates, LiveVessel, Port, TrackPoint } from '../types/maritime'
-import { basemaps, graticule, installOverlays, type BasemapId } from '../utils/basemaps'
+import { graticule, graticulePaint, installOverlays, styleFor, type BasemapId } from '../utils/basemaps'
+import { useTheme } from '../hooks/useTheme'
+import type { Theme } from '../utils/colourMode'
 import { useColourMode } from '../hooks/useColourMode'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { categoryClass, shipClasses, type ColourMode } from '../utils/colourMode'
@@ -39,6 +41,18 @@ function markerAtlas() {
 }
 
 const iconAtlas = markerAtlas()
+// Map furniture drawn by deck.gl, per theme: the casing is the ground colour of the panels, the ink the text colour.
+const furniture = {
+  dark: {
+    port: [79, 142, 243, 190], portLine: [185, 208, 255], casing: [10, 11, 12], glow: [79, 142, 243, 70],
+    track: [185, 208, 255, 245], ring: [236, 235, 231],
+  },
+  light: {
+    port: [44, 96, 200, 210], portLine: [255, 255, 255], casing: [255, 255, 255], glow: [44, 96, 200, 60],
+    track: [26, 66, 150, 255], ring: [22, 23, 26],
+  },
+} as const satisfies Record<Theme, Record<string, readonly number[]>>
+
 const alpha = (color: ArrayLike<number>, a: number): [number, number, number, number] => [color[0], color[1], color[2], a]
 const position = ({ longitude, latitude }: Coordinates): [number, number] => [longitude, latitude]
 // A vessel in a stay is drawn at the stay's centre, not where its last report swung to.
@@ -108,10 +122,14 @@ export default function MaritimeMap({
   const mapRef = useRef<Map | null>(null)
   const overlay = useRef<MapboxOverlay | null>(null)
   const syncRef = useRef<() => void>(() => {})
-  const options = useRef({ basemap, seamarks, grid, calm: false })
-  const shownBasemap = useRef(basemap)
+  const { theme } = useTheme()
+  const options = useRef({ basemap, seamarks, grid, calm: false, theme })
+  const shownStyle = useRef(styleFor(basemap, theme))
   const [mapError, setMapError] = useState('')
   const { mode } = useColourMode()
+  const paint = furniture[theme]
+  // High contrast flips with the theme: white on black at night, black on white by day.
+  const hc = theme === 'light' ? { fill: [0, 0, 0, 230], line: [255, 255, 255], glow: [255, 255, 255, 200], track: [0, 0, 0, 255] } : { fill: [255, 255, 255, 230], line: [0, 0, 0], glow: [0, 0, 0, 200], track: [255, 255, 255, 255] }
   const [lod, setLod] = useState(0)
   const [hover, setHover] = useState<Hover | null>(null)
   const [clock, setClock] = useState(Date.now)
@@ -123,14 +141,14 @@ export default function MaritimeMap({
   const canHover = useMediaQuery('(hover: hover)')
   const callbacks = useRef({ onViewport, onVessel, onPort, onMap })
   callbacks.current = { onViewport, onVessel, onPort, onMap }
-  options.current = { basemap, seamarks, grid, calm: selectedMmsi !== undefined }
+  options.current = { basemap, seamarks, grid, calm: selectedMmsi !== undefined, theme }
 
   useEffect(() => {
     let map: Map
     try {
       map = new Map({
         container: container.current!,
-        style: basemaps[options.current.basemap].style,
+        style: styleFor(options.current.basemap, options.current.theme),
         center: [22.8, 59.8],
         zoom: 5.2,
         maxPitch: 0,
@@ -173,7 +191,7 @@ export default function MaritimeMap({
     }))
     map.on('style.load', () => {
       try {
-        installOverlays(map, options.current.basemap)
+        installOverlays(map, options.current.basemap, options.current.theme)
         syncOverlays()
         setMapError('')
       } catch (error) {
@@ -200,10 +218,18 @@ export default function MaritimeMap({
   // Re-installs seamarks, graticule and bathymetry on the fresh style; deck.gl lives outside it.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || shownBasemap.current === basemap) return
-    shownBasemap.current = basemap
-    map.setStyle(basemaps[basemap].style, { diff: false })
-  }, [basemap])
+    const style = styleFor(basemap, theme)
+    if (!map || shownStyle.current === style) return
+    shownStyle.current = style
+    map.setStyle(style, { diff: false })
+  }, [basemap, theme])
+
+  // The graticule keeps its layer when only the theme changes (Chart, Satellite); its lines must still suit the ground.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map?.getLayer('graticule')) return
+    for (const [property, value] of Object.entries(graticulePaint(theme))) map.setPaintProperty('graticule', property, value)
+  }, [theme])
 
   useEffect(() => {
     syncRef.current()
@@ -229,8 +255,8 @@ export default function MaritimeMap({
         getPosition: position,
         getRadius: 4,
         radiusUnits: 'pixels',
-        getFillColor: mode === 'contrast' ? [255, 255, 255, 230] : [79, 142, 243, 190],
-        getLineColor: mode === 'contrast' ? [0, 0, 0] : [185, 208, 255],
+        getFillColor: mode === 'contrast' ? hc.fill as [number, number, number, number] : [...paint.port] as [number, number, number, number],
+        getLineColor: mode === 'contrast' ? hc.line as [number, number, number] : [...paint.portLine] as [number, number, number],
         stroked: true,
         lineWidthUnits: 'pixels',
         getLineWidth: 1,
@@ -260,9 +286,9 @@ export default function MaritimeMap({
         radiusUnits: 'pixels',
         radiusMinPixels: 2,
         getFillColor: (vessel) => alpha(shipColor(vessel.category, mode), fade(vessel, 255)),
-        updateTriggers: { getFillColor: [mode, clock, replay], getLineColor: [clock, replay] },
+        updateTriggers: { getFillColor: [mode, theme, clock, replay], getLineColor: [clock, replay] },
         stroked: true,
-        getLineColor: (vessel) => [10, 11, 12, fade(vessel, 200)],
+        getLineColor: (vessel) => [...paint.casing, fade(vessel, 200)] as [number, number, number, number],
         getLineWidth: 0.7,
         lineWidthUnits: 'pixels',
         pickable: true,
@@ -281,10 +307,10 @@ export default function MaritimeMap({
         getPosition: vesselPosition,
         getIcon: icon,
         getAngle: (vessel) => -course(vessel),
-        getColor: (vessel) => [10, 11, 12, fade(vessel, mode === 'contrast' ? 255 : 190)],
+        getColor: (vessel) => [...paint.casing, fade(vessel, mode === 'contrast' ? 255 : 190)] as [number, number, number, number],
         getSize: size + (mode === 'contrast' ? 6 : 4),
         sizeUnits: 'pixels',
-        updateTriggers: { getColor: [mode, clock, replay] },
+        updateTriggers: { getColor: [mode, theme, clock, replay] },
       }))
       layers.push(new IconLayer<LiveVessel>({
         id: 'vessel-icons',
@@ -298,14 +324,14 @@ export default function MaritimeMap({
           ? alpha(mooredColor(mode), fade(vessel, 230)) : alpha(shipColor(vessel.category, mode), fade(vessel, 255)),
         getSize: size,
         sizeUnits: 'pixels',
-        updateTriggers: { getColor: [mode, clock, replay] },
+        updateTriggers: { getColor: [mode, theme, clock, replay] },
         pickable: true,
         onHover: pick,
         onClick: ({ object }) => object && callbacks.current.onVessel(object),
       }))
     }
     return layers
-  }, [vessels, ports, lod, vectors, mode, canHover, clock, replay])
+  }, [vessels, ports, lod, vectors, mode, theme, canHover, clock, replay])
 
   const hoverMmsi = hover?.vessel?.mmsi
   const rings = useMemo(() => vessels.filter((vessel) =>
@@ -321,7 +347,7 @@ export default function MaritimeMap({
           id: 'vessel-track-glow',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: mode === 'contrast' ? [0, 0, 0, 200] : [79, 142, 243, 70],
+          getColor: mode === 'contrast' ? hc.glow as [number, number, number, number] : [...paint.glow] as [number, number, number, number],
           getWidth: 7,
           widthUnits: 'pixels',
           capRounded: true,
@@ -331,7 +357,7 @@ export default function MaritimeMap({
           id: 'vessel-track-casing',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: [10, 11, 12, 215],
+          getColor: [...paint.casing, 215] as [number, number, number, number],
           getWidth: mode === 'contrast' ? 6 : 5,
           widthUnits: 'pixels',
           capRounded: true,
@@ -341,7 +367,7 @@ export default function MaritimeMap({
           id: 'vessel-track',
           data: track.length > 1 ? [track] : [],
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
-          getColor: mode === 'contrast' ? [255, 255, 255, 255] : [185, 208, 255, 245],
+          getColor: mode === 'contrast' ? hc.track as [number, number, number, number] : [...paint.track] as [number, number, number, number],
           getWidth: mode === 'contrast' ? 3.2 : 2.4,
           widthUnits: 'pixels',
           capRounded: true,
@@ -356,7 +382,7 @@ export default function MaritimeMap({
           radiusUnits: 'pixels',
           filled: false,
           stroked: true,
-          getLineColor: (vessel) => [236, 235, 231, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230],
+          getLineColor: (vessel) => [...paint.ring, vessel.mmsi === selectedMmsi ? 140 + pulse * 115 : 230] as [number, number, number, number],
           lineWidthUnits: 'pixels',
           getLineWidth: 2,
           updateTriggers: { getRadius: [phase], getLineColor: [phase] },
@@ -367,7 +393,7 @@ export default function MaritimeMap({
 
   useEffect(() => {
     compose.current(0)
-  }, [heavy, rings, track, selectedMmsi, mode])
+  }, [heavy, rings, track, selectedMmsi, mode, theme])
 
   useEffect(() => {
     if (!selectedMmsi || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import lockup from './assets/sealanelog-lockup-dark.svg'
-import markSmall from './assets/sealanelog-mark-small-dark.svg'
+import { logos } from './assets/logos'
+import { useTheme } from './hooks/useTheme'
 import BottomSheet from './components/BottomSheet'
 import MaritimeMap from './components/MaritimeMap'
 import LegalLinks from './components/LegalLinks'
@@ -39,6 +39,7 @@ export default function App() {
   const isMobile = useIsMobile()
   const compactDock = useCompactDock()
   const { palette } = useColourMode()
+  const { theme } = useTheme()
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null)
   const [bbox, setBbox] = useState<Bbox>([10, 52, 33, 66])
   const [categories, setCategories] = useState<string[]>([])
@@ -314,8 +315,8 @@ export default function App() {
           <a href="/about" title={t('About {name}', { name: PRODUCT_NAME })}
             className="flex items-center rounded-lg px-1 tap:min-h-[44px] tap:min-w-[44px] tap:justify-center">
             {/* The lockup where there is room, the small mark (drawn for 16 to 32 px) where there is not. */}
-            <img src={lockup} alt={PRODUCT_NAME} height="24" className={`h-6 w-auto flex-none ${drawerOpen ? 'max-lg:hidden' : 'max-md:hidden'}`} />
-            <img src={markSmall} alt={PRODUCT_NAME} width="28" height="28" className={`size-7 flex-none ${drawerOpen ? 'lg:hidden' : 'md:hidden'}`} />
+            <img src={logos[theme].lockup} alt={PRODUCT_NAME} height="24" className={`h-6 w-auto flex-none ${drawerOpen ? 'max-lg:hidden' : 'max-md:hidden'}`} />
+            <img src={logos[theme].markSmall} alt={PRODUCT_NAME} width="28" height="28" className={`size-7 flex-none ${drawerOpen ? 'lg:hidden' : 'md:hidden'}`} />
           </a>
         </h1>
         <SearchBar vessels={vessels} ports={ports} onSelect={(hit) => {

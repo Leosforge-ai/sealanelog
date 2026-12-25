@@ -13,6 +13,7 @@ import {
 } from '../analysis/format'
 import { BAR, CIVIDIS, GRID, INK, MUTED, SURFACE, inkOn } from '../analysis/palette'
 import { copy } from '../analysis/copy'
+import { useTheme } from '../hooks/useTheme'
 
 const num = (row: Row, key: string) => (typeof row[key] === 'number' ? (row[key] as number) : null)
 const labelMargin = (labels: string[]) => Math.min(230, 12 + 6.6 * Math.max(4, ...labels.map((label) => label.length)))
@@ -87,6 +88,7 @@ function SourceLine({ names, refresh, extra }: { names: string[]; refresh?: bool
 }
 
 export default function Analysis() {
+  useTheme() // the charts read the chart palette; this re-renders the page when the theme changes
   const t = useT()
   const { lang } = useLang() as { lang: Lang }
   const text = copy[lang]

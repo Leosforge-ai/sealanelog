@@ -5,6 +5,7 @@ import { basemapOrder, basemaps, type BasemapId } from '../utils/basemaps'
 import { colourModeLabels, colourModeOrder, isColourMode } from '../utils/colourMode'
 import { categories, categoryLabel, cssColor, mooredColor, shipColor } from '../utils/shipColors'
 import ClassGlyph from './ClassGlyph'
+import { ThemeSegment } from './ThemeSwitch'
 import { useT } from '../i18n'
 
 const chip = 'chip rounded-full border px-3 py-1 text-xs font-medium transition-colors tap:min-h-[44px] tap:px-4 tap:text-sm'
@@ -105,6 +106,7 @@ export function MapSettings({
             onClick={() => onBasemap(id)}>{t(basemaps[id].label)}</button>
         ))}
       </div>
+      <ThemeSegment />
       <ColourVisionSelect />
     </>
   )

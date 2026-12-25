@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
-import { readMigrated } from './colourMode'
+import { readMigrated, type Theme } from './colourMode'
 
 export type BasemapId = 'navy' | 'chart' | 'satellite'
 
@@ -94,23 +94,40 @@ export const navyColours = {
   shoreline: '#6d7078', parkOutline: '#52535a', waterName: '#8aaad6',
 }
 
+// The light theme's Navy: the Positron style under the same overrides, in light neutrals and a pale blue sea. The sea is the
+// lighter-blue ground, land and towns are a little darker or lighter neutrals, and a dark shoreline (3:1 on both) draws the edge,
+// because lightness alone separates sea from land by only 1.1:1. Every ship-class mark keeps 3:1 on all four (tested), and sea
+// labels pass 4.5:1 on the sea.
+export const lightColours = {
+  land: '#f0eee8', landuse: '#e3e1da', water: '#c9dcef', waterway: '#c2d8ee',
+  shoreline: '#5c7391', parkOutline: '#c9c7bf', waterName: '#2f4f80',
+}
+
+/** The style a basemap loads in a theme. Only Navy changes: dark Fiord at night, Positron by day. */
+export const styleFor = (id: BasemapId, theme: Theme) =>
+  id === 'navy' && theme === 'light' ? basemaps.chart.style : basemaps[id].style
+
 // Deepens water, tones land and hides road/building/POI clutter below zoom 11 on the Fiord style.
-export function applyNavyOverrides(map: MapLibreMap) {
+export function applyNavyOverrides(map: MapLibreMap, theme: Theme = 'dark') {
+  const colours = theme === 'light' ? lightColours : navyColours
   const layers = (map.getStyle()?.layers ?? []) as AnyLayer[]
   const has = (id: string) => Boolean(map.getLayer(id))
   const paint = (id: string, property: string, value: string) => {
     if (has(id)) safely(() => map.setPaintProperty(id, property, value))
   }
-  paint('background', 'background-color', navyColours.land)
-  paint('water', 'fill-color', navyColours.water)
-  // A thin light shoreline, so the coast is a drawn edge and not only a change of lightness.
-  paint('water', 'fill-outline-color', navyColours.shoreline)
-  paint('waterway', 'line-color', navyColours.waterway)
+  paint('background', 'background-color', colours.land)
+  paint('water', 'fill-color', colours.water)
+  // A thin contrasting shoreline, so the coast is a drawn edge and not only a change of lightness.
+  paint('water', 'fill-outline-color', colours.shoreline)
+  paint('waterway', 'line-color', colours.waterway)
   for (const id of ['landuse_residential', 'landcover_wood', 'landcover_ice_shelf', 'park']) {
-    paint(id, 'fill-color', navyColours.landuse)
+    paint(id, 'fill-color', colours.landuse)
   }
-  paint('park_outline', 'line-color', navyColours.parkOutline)
-  paint('water_name', 'text-color', navyColours.waterName)
+  paint('park_outline', 'line-color', colours.parkOutline)
+  paint('water_name', 'text-color', colours.waterName)
+  if (theme === 'light') {
+    for (const id of ['water_name_point_label', 'water_name_line_label']) paint(id, 'text-color', colours.waterName)
+  }
   const clutter = new Set(['transportation', 'transportation_name', 'building', 'aeroway', 'poi', 'housenumber'])
   for (const layer of layers) {
     const sourceLayer = layer['source-layer']
@@ -134,8 +151,8 @@ export function applyEnglishLabels(map: MapLibreMap) {
   }
 }
 
-export function installOverlays(map: MapLibreMap, basemap: BasemapId) {
-  if (basemap === 'navy') applyNavyOverrides(map)
+export function installOverlays(map: MapLibreMap, basemap: BasemapId, theme: Theme = 'dark') {
+  if (basemap === 'navy') applyNavyOverrides(map, theme)
   if (basemap !== 'satellite') applyEnglishLabels(map)
   if (basemap === 'chart' && !map.getSource('gebco')) {
     map.addSource('gebco', {
@@ -163,10 +180,15 @@ export function installOverlays(map: MapLibreMap, basemap: BasemapId) {
     map.addSource('graticule', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.addLayer({
       id: 'graticule', type: 'line', source: 'graticule', layout: { visibility: 'none' },
-      paint: { 'line-color': '#a6a7ab', 'line-opacity': 0.28, 'line-width': 0.7 },
+      paint: graticulePaint(theme),
     })
   }
 }
+
+// Grey lines at about a quarter opacity: light on the dark map, dark on the light one.
+export const graticulePaint = (theme: Theme) => ({
+  'line-color': theme === 'light' ? '#3c3d42' : '#a6a7ab', 'line-opacity': theme === 'light' ? 0.35 : 0.28, 'line-width': 0.7,
+})
 
 // Straight meridians and parallels. GeoJSON order is [longitude, latitude].
 export function graticule(west: number, south: number, east: number, north: number, zoom: number) {
