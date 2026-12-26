@@ -137,6 +137,7 @@ export default function Analysis() {
     <PageShell title={t('Analysis')} path="/analysis" wide>
       <h1>{t('Shipping analysis')}</h1>
       <p className="lead">{text.lead}</p>
+      <p>Completed-leg distances and TTW CO₂ totals include estimated sea routes where AIS positions were missing. <a href="#methods">How routes are repaired</a></p>
       <nav aria-label={t('On this page')} className="toc">
         <a href="#lanes">{t('Lanes')}</a><a href="#ports">{t('Ports')}</a><a href="#fleet">{t('Fleet')}</a>
         <a href="#emissions">{t('Emissions')}</a><a href="#coverage">{t('Coverage')}</a>
@@ -430,6 +431,9 @@ export default function Analysis() {
 
       {/* METHODS */}
       <section id="methods">
+        <h3>Route repair · method 3</h3>
+        <p>For completed legs, we check AIS gaps of three hours or 50 km and land crossings, ignoring moves under 2 km. We prefer a repeated historical passage, then a clear direct passage or the shortest available sea-lane path. Estimates replace the gap distance in TTW calculations. Missing tracks, coarse coastlines, vessel restrictions and weather limit accuracy. GLEC adjustments stay downstream.</p>
+        <p>Routing by <a href="https://github.com/genthalili/searoute-py">Gent Halili, searoute-py</a> using ORNL and Eurostat lanes. Land checks by roaring-landmask using GSHHG (Wessel and Smith).</p>
         <h2>{t('Methods and sources')}</h2>
         {text.methods.map(([title, body]) => (
           <details key={title}><summary>{title}</summary><p>{body}</p></details>

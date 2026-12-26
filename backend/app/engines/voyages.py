@@ -12,6 +12,7 @@ from app.db.bronze import daily_files
 from app.db.connection import read_rows
 from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1, phase_for
 from app.engines.recognition import infer_glec_vessel_class
+from app.engines.sea_gap import repair
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY, COMMERCIAL_SAFE_SOURCES
 from app.schemas import AISPosition, PortCall, VesselEmissionsMRV, VesselStatic, Voyage, as_utc
 
@@ -142,6 +143,7 @@ class LegEmissions:
     calibrated: bool = False
     phase_kg: dict[str, float] = field(default_factory=dict)
     phase_h: dict[str, float] = field(default_factory=dict)
+    repairs: list[dict] = field(default_factory=list)
     method_version: int = METHOD_VERSION
 
 
@@ -158,6 +160,7 @@ def leg_emissions(
     version: int = METHOD_VERSION,
     *,
     count_stationary: bool = True,
+    history=None,
 ) -> LegEmissions:
     """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
 
@@ -170,6 +173,12 @@ def leg_emissions(
     result = LegEmissions(method_version=version)
     for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
+        if version >= 3 and segment_nm >= 2 / KM_PER_NM:
+            gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
+                         _haversine_nm, history)
+            if gap:
+                result.repairs.append(gap)
+                segment_nm = gap["filled_km"] / KM_PER_NM
         result.nm += segment_nm
         hours = (ts2 - ts1).total_seconds() / 3600
         if hours <= 0 or (not segment_nm and not count_stationary):
@@ -286,6 +295,9 @@ def assemble_leg(
 
     emissions = leg_emissions(
         [(p.ts, p.latitude, p.longitude, p.sog_knots, p.nav_status) for p in points], vessel, mrv,
+        history=route_history(
+            lambda fn: fn(db), origin.port_id, arrival.port_id, origin.departure_ts
+        ),
     )
     nm, co2_kg, calibrated = emissions.nm, emissions.co2_kg, emissions.calibrated
     if not nm:
@@ -329,3 +341,40 @@ def published_uri(db, dataset: str, newest: datetime | None) -> str | None:
         [dataset, newest],
     )
     return rows[0]["last_flush_uri"] if rows else None
+
+
+def route_history(read, origin, destination, departure):
+    from app.engines.sea_gap import common_route
+
+    def query(db):
+        if not db.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name='silver_ais_positions'"
+        ).fetchone()[0]:
+            return []
+        rows = db.execute(
+            """
+            WITH prior AS (
+                SELECT voyage_id,mmsi,departure_ts,arrival_ts FROM voyages
+                WHERE origin_port_id=? AND dest_port_id=? AND arrival_ts<?
+                AND commercial_safe AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
+                ORDER BY arrival_ts DESC, voyage_id LIMIT 12
+            )
+            SELECT voyage_id, ts, latitude, longitude FROM prior JOIN silver_ais_positions
+            USING(mmsi) WHERE ts BETWEEN departure_ts AND arrival_ts ORDER BY voyage_id, ts
+        """,
+            [origin, destination, departure.replace(tzinfo=None)],
+        ).fetchall()
+        groups = {}
+        for key, *point in rows:
+            groups.setdefault(key, []).append(point)
+        return list(groups.values())
+
+    tracks = None
+
+    def lookup(a, b, start):
+        nonlocal tracks
+        if tracks is None:
+            tracks = read(query)
+        return common_route(tracks, a, b, start, _haversine_nm)
+
+    return lookup

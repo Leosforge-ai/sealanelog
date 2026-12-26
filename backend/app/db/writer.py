@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
@@ -167,11 +168,12 @@ def _write(
                 _insert_sql("vessel_anomalies", ANOMALY_COLUMNS) + " ON CONFLICT DO NOTHING",
                 [anomalies],
             )
-        voyages, phases = [], []
+        voyages, phases, repairs = [], [], {}
         for arrival in batch["arrivals"]:
             assembled = assemble_leg(db, PortCall.model_validate(arrival), lake)
             if assembled:
                 voyages.append(assembled[0])
+                repairs[assembled[0].voyage_id] = assembled[1]
                 phases.append(phase_row(assembled[0].voyage_id, assembled[1], "assembled"))
         if voyages:
             inserted = {row[0] for row in db.execute(
@@ -182,6 +184,8 @@ def _write(
             # A leg already stored keeps its CO2 and its method version: marking it with the
             # current version would exempt an older value from the method change.
             phases = [row for row in phases if row["voyage_id"] in inserted]
+            for key in inserted:
+                store_repair(db, key, repairs[key], repairs[key].nm)
             if phases:
                 db.execute(
                     "INSERT INTO voyage_emissions BY NAME SELECT unnest(?, recursive := true)"
@@ -414,6 +418,9 @@ def purge_mmsis(
                     sql, {"now": now} if "$now" in sql else None
                 ).fetchone()[0]
             db.execute("DROP TABLE purge_windows")
+        db.execute(
+            "DELETE FROM voyage_repairs WHERE voyage_id NOT IN (SELECT voyage_id FROM voyages)"
+        )
         deleted["voyage_emissions"] = db.execute(
             "DELETE FROM voyage_emissions WHERE voyage_id NOT IN (SELECT voyage_id FROM voyages)"
         ).fetchone()[0]
@@ -850,3 +857,54 @@ class BatchWriter:
                             logger.info("DuckDB committed first 5-second hot buffer batch")
                             first_batch = False
         await self._flush()
+
+
+def store_repair(db, key, result, nm):
+    if not result.repairs:
+        return
+    filled = sum(g["filled_km"] for g in result.repairs)
+    methods = {g["method"] for g in result.repairs}
+    db.execute(
+        "INSERT OR REPLACE INTO voyage_repairs VALUES (?, true, ?, ?, ?, ?)",
+        [
+            key,
+            next(iter(methods)) if len(methods) == 1 else "mixed",
+            filled,
+            min(1.0, filled / (nm * 1.852)),
+            json.dumps(result.repairs),
+        ],
+    )
+
+
+def apply_repairs(db, changes):
+    db.begin()
+    try:
+        for leg, result, nm, tonnes in changes:
+            key = leg["voyage_id"]
+            store_repair(db, key, result, nm)
+            for table, where in [
+                ("voyages", "voyage_id = ?"),
+                ("fact_voyage", "voyage_key = substr(sha256(?),1,16)"),
+            ]:
+                if table_exists(db, table):
+                    db.execute(
+                        f"UPDATE {table} SET actual_sailed_nm=?, actual_sailed_km=?, "
+                        f"estimated_voyage_ttw_t_co2=?, ttw_kg_co2_per_nm=? WHERE {where}",
+                        [nm, nm * 1.852, tonnes, tonnes * 1000 / nm, key],
+                    )
+            phase = phase_row(
+                key,
+                result,
+                "positions",
+                scale=tonnes * 1000 / result.co2_kg,
+                previous_t_co2=leg["estimated_voyage_ttw_t_co2"],
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO voyage_emissions BY NAME "
+                "SELECT unnest(?, recursive := true)",
+                [[phase]],
+            )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise

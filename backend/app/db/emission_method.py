@@ -1,6 +1,7 @@
 """Bring the CO2 of stored legs to the current emission method version, once per version.
 
-Legs keep their stored distance, times and positions; only ``estimated_voyage_ttw_t_co2`` and
+Version 3 replaces missing sections and updates distance and CO2 on affected legs.
+Version 2 kept stored distance, times and positions. Only ``estimated_voyage_ttw_t_co2`` and
 ``ttw_kg_co2_per_nm`` change (same names, same units), in ``voyages`` and in ``fact_voyage``.
 The value before the change and the basis of the new one are kept in ``voyage_emissions``.
 
@@ -33,10 +34,10 @@ from statistics import median
 import duckdb
 
 from app.db.connection import migrate
-from app.db.writer import phase_row, table_exists
+from app.db.writer import apply_repairs, phase_row, table_exists
 from app.engines.emissions import METHOD_VERSION, class_key
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.voyages import LegEmissions, leg_emissions
+from app.engines.voyages import LegEmissions, leg_emissions, route_history
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
 logger = logging.getLogger(__name__)
@@ -86,15 +87,16 @@ def _vessel_for(leg: dict, vessels: dict, mrvs: dict) -> tuple[VesselStatic, Ves
     return vessel, mrv
 
 
-def _pending(db) -> list[dict]:
+def _pending(db, version=2) -> list[dict]:
     rows = db.execute(
-        """SELECT v.voyage_id, v.mmsi, v.imo, v.departure_ts, v.arrival_ts, v.actual_sailed_nm,
+        """SELECT v.voyage_id, v.mmsi, v.imo, v.origin_port_id, v.dest_port_id,
+                  v.departure_ts, v.arrival_ts, v.actual_sailed_nm,
                   v.estimated_voyage_ttw_t_co2
            FROM voyages v LEFT JOIN voyage_emissions e USING (voyage_id)
            WHERE (e.method_version IS NULL OR e.method_version < ?)
              AND v.estimated_voyage_ttw_t_co2 IS NOT NULL
            ORDER BY v.voyage_id""",
-        [METHOD_VERSION],
+        [version],
     )
     columns = [column[0] for column in rows.description]
     return [dict(zip(columns, row, strict=True)) for row in rows.fetchall()]
@@ -174,7 +176,7 @@ def _rescale_with_positions(serialized: Serialized, legs: list[dict]) -> int:
                 continue
             vessel, mrv = _vessel_for(leg, vessels, mrvs)
             old = leg_emissions(points, vessel, mrv, 1, count_stationary=True)
-            new = leg_emissions(points, vessel, mrv, METHOD_VERSION)
+            new = leg_emissions(points, vessel, mrv, 2)
             if old.co2_kg <= 0 or new.co2_kg <= 0:
                 continue
             previous = leg["estimated_voyage_ttw_t_co2"]
@@ -200,7 +202,7 @@ def _class_ratios(db) -> tuple[dict[str, tuple[float, dict]], tuple[float, dict]
         f"""SELECT v.mmsi, v.imo, v.estimated_voyage_ttw_t_co2 / e.previous_t_co2, {shares}
             FROM voyage_emissions e JOIN voyages v USING (voyage_id)
             WHERE e.basis = 'positions' AND e.method_version = ? AND e.previous_t_co2 > 0""",
-        [METHOD_VERSION],
+        [2],
     ).fetchall()
     vessels = _vessels(db, sorted({row[0] for row in rows}))
     grouped: dict[str, list[tuple]] = defaultdict(list)
@@ -230,7 +232,7 @@ def _rescale_by_class(serialized: Serialized, legs: list[dict]) -> int:
         previous = leg["estimated_voyage_ttw_t_co2"]
         new_t = previous * ratio
         updates.append({"voyage_id": leg["voyage_id"], "new_t": new_t})
-        split = LegEmissions(phase_kg={
+        split = LegEmissions(method_version=2, phase_kg={
             "UNDERWAY": shares["sea_kg"], "MANEUVERING": shares["manoeuvring_kg"],
             "ANCHORED": shares["anchored_kg"], "BERTHED": shares["berthed_kg"],
         })  # fmt: skip
@@ -257,6 +259,52 @@ def _totals(db) -> dict:
         f"{source}/{basis}": {"legs": n, "before_t": round(before, 1), "after_t": round(after, 1)}
         for source, basis, n, before, after in rows
     }
+
+
+def _repair_stored(serialized, start, end):
+    legs = [
+        v
+        for v in serialized(lambda db: _pending(db, METHOD_VERSION))
+        if start and start <= v["departure_ts"] and v["arrival_ts"] <= end
+    ]
+    count = 0
+    for first in range(0, len(legs), 500):
+        batch = legs[first : first + 500]
+
+        def read(db, batch=batch):
+            vessels = _vessels(db, sorted({v["mmsi"] for v in batch}))
+            return (
+                _fixes(db, batch),
+                vessels,
+                _mrv(db, sorted({v["imo"] for v in batch if v["imo"]})),
+            )
+
+        fixes, vessels, mrvs = serialized(read)
+        changes = []
+        for v in batch:
+            points = fixes.get(v["voyage_id"], [])
+            if len(points) < 2:
+                continue
+            vessel, mrv = _vessel_for(v, vessels, mrvs)
+            new = leg_emissions(
+                points,
+                vessel,
+                mrv,
+                history=route_history(
+                    serialized, v["origin_port_id"], v["dest_port_id"], v["departure_ts"]
+                ),
+            )
+            if not new.repairs or not new.co2_kg:
+                continue
+            old = leg_emissions(points, vessel, mrv, 2)
+            nm = v["actual_sailed_nm"] + (new.nm - old.nm)
+            if not old.co2_kg or nm * 1.852 + 1e-6 < sum(g["filled_km"] for g in new.repairs):
+                continue
+            changes.append((v, new, nm, v["estimated_voyage_ttw_t_co2"] * new.co2_kg / old.co2_kg))
+        if changes:
+            serialized(lambda db, c=changes: apply_repairs(db, c))
+            count += len(changes)
+    return count
 
 
 def apply_emission_method(serialized: Serialized, now: datetime | None = None) -> dict | None:
@@ -289,8 +337,11 @@ def apply_emission_method(serialized: Serialized, now: datetime | None = None) -
     if by_class != len(rest):
         raise ValueError("No reference legs yet for the method migration")
 
+    repaired = _repair_stored(serialized, start, end)
+
     def finish(db):
-        summary = {"method_version": METHOD_VERSION, "positions": with_positions,
+        summary = {"repaired": repaired, "method_version": METHOD_VERSION,
+                   "positions": with_positions,
                    "class_ratio": by_class, "totals": _totals(db)}  # fmt: skip
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.execute(

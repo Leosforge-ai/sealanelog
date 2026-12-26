@@ -380,3 +380,23 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Dark unchanged: the computed colours of every element on `/`, `/about`, `/impressum`, `/datenschutz` and `/analysis` in dark are the same as on main; only the new theme controls are added. One exception found and fixed: the legs dialog backdrop went from 70% to 55% in both themes; dark keeps 70% again, light uses 55%.
 - Light map furniture: port markers 3.0 to 3.8:1, track 6.6:1 or more, selection ring 12.8:1 or more against sea, land and towns.
 - Seen, not changed: the two lowest heat-map steps are 1.6 to 2.4:1 against the light sea and land (dark has the same limit, 1.3 to 2.2:1); cells carry numbers and a legend. Faded (stale) ships are about as faint in light (1.5 to 2.0:1) as in dark (1.4 to 2.4:1), by design. In high contrast, port markers and Passenger dots share black in light, as they share white in dark. A future CSP must allow `connect-src data:` (deck.gl loads the hull icon atlas from a data URL).
+
+## 2026-12-26 · Finished-leg route repair
+
+- Backend changes cover the new sea_gap engine, voyages, emissions, writer, migrations,
+  emission_method, legs, Python dependencies and lock, and sea-gap, analytics, schema and API tests.
+- Frontend changes cover App, MaritimeMap, VesselDrawer, LegsPanel, legs utilities and tests,
+  analysis copy, About and Analysis pages and the Deck.gl extension dependency and lock.
+  See [route repair](docs/ROUTE_REPAIR.md) for attribution, deployment and uncertainty.
+- An isolated checkpoint comparison found 6,817 stamps on 56,615 legs. Of 50,907 legs inside
+  the retained Silver span, 3,195 changed by over one metre. All accepted repairs used the
+  fallback. No historical cluster qualified. Totals moved from 6,627,593.34 to 6,876,467.18 km
+  and from 705,835.61 to 735,595.00 t TTW CO₂. All eligibility flags were preserved. All 6,811
+  matching Gold facts agreed with the revised measurements within 0.001 km and 0.001 t.
+- No new credentials. Check network-specific licensing before commercial redistribution.
+  Missing retained tracks and rejected candidates remain unrepaired. HORIZON JADE had no
+  completed legs in this checkpoint. The 19–22 December gap alone would measure 1,514.2 km
+  via Skagen compared with 917.8 km directly. Its live track remains unchanged.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  502 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 102,
+  skipped 8 and failed 0. Public context and replay requests returned 403 without Set-Cookie.

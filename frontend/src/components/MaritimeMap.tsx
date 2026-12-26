@@ -1,3 +1,5 @@
+import { splitTrack, type Repair } from "../utils/legs"
+import { PathStyleExtension } from "@deck.gl/extensions"
 import { useT } from '../i18n'
 import type { Layer } from '@deck.gl/core'
 import { IconLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers'
@@ -98,6 +100,7 @@ interface Hover { x: number; y: number; vessel?: LiveVessel; port?: Port }
 interface Props {
   vessels: LiveVessel[]
   ports: Port[]
+  repairs?: Repair[]
   track: TrackPoint[]
   selectedMmsi: number | undefined
   basemap: BasemapId
@@ -114,7 +117,7 @@ interface Props {
 }
 
 export default function MaritimeMap({
-  vessels, ports, track, selectedMmsi, basemap, seamarks, grid, vectors, target, replay = false,
+  vessels, ports, track, repairs = [], selectedMmsi, basemap, seamarks, grid, vectors, target, replay = false,
   onViewport, onVessel, onPort, onMap,
 }: Props) {
   const t = useT()
@@ -338,6 +341,7 @@ export default function MaritimeMap({
     vessel.mmsi === selectedMmsi || vessel.mmsi === hoverMmsi),
   [vessels, selectedMmsi, hoverMmsi])
 
+  const { observed, gaps } = useMemo(() => splitTrack(track, repairs), [track, repairs])
   const compose = useRef<(phase: number) => void>(() => {})
   compose.current = (phase) => {
     const pulse = 0.5 + 0.5 * Math.sin(phase / 380)
@@ -345,7 +349,7 @@ export default function MaritimeMap({
       layers: [
         new PathLayer<TrackPoint[]>({
           id: 'vessel-track-glow',
-          data: track.length > 1 ? [track] : [],
+          data: observed.filter(part => part.length > 1),
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
           getColor: mode === 'contrast' ? hc.glow as [number, number, number, number] : [...paint.glow] as [number, number, number, number],
           getWidth: 7,
@@ -355,7 +359,7 @@ export default function MaritimeMap({
         }),
         new PathLayer<TrackPoint[]>({
           id: 'vessel-track-casing',
-          data: track.length > 1 ? [track] : [],
+          data: observed.filter(part => part.length > 1),
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
           getColor: [...paint.casing, 215] as [number, number, number, number],
           getWidth: mode === 'contrast' ? 6 : 5,
@@ -365,13 +369,18 @@ export default function MaritimeMap({
         }),
         new PathLayer<TrackPoint[]>({
           id: 'vessel-track',
-          data: track.length > 1 ? [track] : [],
+          data: observed.filter(part => part.length > 1),
           getPath: (points) => points.map(([longitude, latitude]): [number, number] => [longitude, latitude]),
           getColor: mode === 'contrast' ? hc.track as [number, number, number, number] : [...paint.track] as [number, number, number, number],
           getWidth: mode === 'contrast' ? 3.2 : 2.4,
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
+        }),
+        new PathLayer({
+          id: 'estimated-route', data: gaps, getPath: g => g.path,
+          getColor: [...paint.track], getWidth: 4, widthUnits: 'pixels',
+          extensions: [new PathStyleExtension({ dash: true })], getDashArray: [3, 2],
         }),
         ...heavy,
         new ScatterplotLayer<LiveVessel>({
@@ -393,7 +402,7 @@ export default function MaritimeMap({
 
   useEffect(() => {
     compose.current(0)
-  }, [heavy, rings, track, selectedMmsi, mode, theme])
+  }, [heavy, rings, track, repairs, selectedMmsi, mode, theme])
 
   useEffect(() => {
     if (!selectedMmsi || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -416,6 +425,7 @@ export default function MaritimeMap({
       <div className="fixed inset-0" data-testid="map">
         <div ref={container} className="size-full" role="region" aria-label={t('Maritime map')} />
       </div>
+      {gaps.length > 0 && <div className="glass fixed bottom-12 left-4 z-10 rounded-xl p-2 text-sm">– – – Estimated sea route through missing AIS data</div>}
       {hover && (vessel || port) && (
         <div role="tooltip" data-testid="hover-tooltip"
           className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs leading-5"

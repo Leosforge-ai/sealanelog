@@ -241,3 +241,12 @@ CREATE TABLE IF NOT EXISTS mrv_berth (
     co2_tonnes DOUBLE CHECK (co2_tonnes >= 0),
     PRIMARY KEY (imo, reporting_year)
 );
+
+CREATE TABLE IF NOT EXISTS voyage_repairs (
+    voyage_id VARCHAR PRIMARY KEY,
+    repaired BOOLEAN NOT NULL,
+    gap_fill VARCHAR NOT NULL,
+    filled_km DOUBLE NOT NULL,
+    filled_share DOUBLE NOT NULL,
+    segments JSON NOT NULL
+);

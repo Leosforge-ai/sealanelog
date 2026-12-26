@@ -30,6 +30,7 @@ TABLE_MODELS = {
 SIDE_TABLES = {
     "port_call_provenance", "port_call_backfill_days", "mmsi_blocklist", "voyage_port_areas",
     "port_parents", "port_call_parents", "voyage_emissions", "emission_method_runs", "mrv_berth",
+    "voyage_repairs",
 }
 
 

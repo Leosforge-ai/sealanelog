@@ -1,3 +1,4 @@
+import { repairText, type Leg } from "../utils/legs"
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useColourMode } from '../hooks/useColourMode'
 import type { LiveVessel, TrackPoint, VesselDetail } from '../types/maritime'
@@ -56,6 +57,7 @@ interface Props {
   detail: VesselDetail | null
   detailStatus: string
   track: TrackPoint[]
+  repairedLegs?: Leg[]
   /** The cleaned track (stays at their centre), for the distance. */
   path?: TrackPoint[]
   trackWindow?: TrackWindow
@@ -70,7 +72,7 @@ interface Props {
 }
 
 export default function VesselDrawer({
-  vessel, detail, detailStatus, track, path = track, trackWindow = DEFAULT_WINDOW, onTrackWindow, trackSummary = null,
+  vessel, detail, detailStatus, track, repairedLegs = [], path = track, trackWindow = DEFAULT_WINDOW, onTrackWindow, trackSummary = null,
   trackStatus = '', mobile, replay = false, onClose,
 }: Props) {
   const t = useT()
@@ -226,6 +228,7 @@ export default function VesselDrawer({
         )}
         {tab === 'Emissions' && (
           <>
+            {repairedLegs.length > 0 && <details open><summary>Completed legs with missing AIS data</summary>{repairedLegs.map(leg => <p key={leg.voyage_id}>{leg.departed.slice(0,10)} · {repairText(leg)}</p>)}</details>}
             {estimate?.emissions_basis ? (
               <>
                 <span className="inline-block rounded-full px-2 py-0.5 font-mono text-xs"

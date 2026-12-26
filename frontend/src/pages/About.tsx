@@ -178,16 +178,31 @@ function AboutEn() {
       </ul>
       <p>
         Limits: values are estimates for a single ship at a single moment. They do not know the real engine, load, weather,
-        fuel type or cargo. They cover tank-to-wheel only: no fuel supply chain (well-to-tank), no shortest-route distance
-        and no allocation to cargo. Do not use them for reporting or compliance. Distances along a voyage are the sums of
-        the sailed AIS legs and are only as complete as the AIS coverage.
+        fuel type or cargo. They cover tank-to-wheel only: no fuel supply chain (well-to-tank), no GLEC adjustment
+        and no allocation to cargo. Do not use them for reporting or compliance. Completed legs can include estimated sea routes.
+      </p>
+      <h3>Missing positions on completed legs</h3>
+      <p>
+        Method 3 checks movements of at least 2 km when positions are three hours or 50 km apart,
+        or the line between them crosses land. For long gaps we look for a repeated passage on the same
+        port pair. Otherwise we use a clear direct path over water or the shortest available path in
+        the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
+        (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
+        We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
+        {' '}and GSHHG. We cannot confirm the ship’s actual course, clearance or canal access.
+      </p>
+      <p>
+        Dashes mark estimated routes. The Legs tab shows how much distance was estimated. This distance
+        feeds completed-leg CO₂ and analysis totals. Estimates may be high or low. Some gaps lack a
+        suitable route or retained positions and remain unrepaired. Live positions and unfinished legs
+        never receive estimated points. GLEC distance adjustments stay downstream.
       </p>
       <h3>Legs between port calls</h3>
       <p>
         The Legs tab of a vessel lists each leg from one port call to the next, newest first, with the actual departure and
         arrival times in UTC, the time between them, the distance sailed according to AIS, the tank-to-wheel CO₂ of the leg in
         tonnes, its intensity in kg CO₂ per nautical mile (for comparing legs and ships), the basis of the estimate and the AIS
-        coverage. With low coverage the distance and the CO₂ are lower bounds. The tab opens as a full table and downloads as
+        coverage. Missing positions can cause either underestimates or overestimates. The tab opens as a full table and downloads as
         CSV with unrounded values. Legs start on 1 December 2026; the leg a ship is sailing now shows its destination and ETA
         only as the crew typed them, and its distance and CO₂ follow on arrival.
       </p>

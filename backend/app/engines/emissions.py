@@ -1,6 +1,7 @@
 """Tank-to-wheel CO2 of a ship from its AIS activity.
 
-Method version 2 (``METHOD_VERSION``), from the Fourth IMO GHG Study 2020 (IMO, MEPC 75/7/15):
+Method version 3 uses repaired sea distances with the version 2 rates,
+from the Fourth IMO GHG Study 2020 (IMO, MEPC 75/7/15):
 
 - **Phase** from speed over ground, after Table 16 (p. 66): at most 1 kn is at berth when AIS
   says moored, otherwise anchored; over 1 and up to 3 kn is anchored; over 3 and up to 5 kn is
@@ -34,7 +35,7 @@ from typing import Literal
 
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
-METHOD_VERSION = 2
+METHOD_VERSION = 3
 Mode = Literal["UNDERWAY", "MANEUVERING", "ANCHORED", "BERTHED"]
 Fuel = Literal["VLSFO", "MGO"]
 # Table 17 column order: at berth, anchored, manoeuvring, at sea.
