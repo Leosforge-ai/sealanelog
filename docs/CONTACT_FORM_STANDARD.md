@@ -37,7 +37,13 @@ Above the form, the same sentences on every site (DE: "Ihre Nachricht geht als E
 - From `noreply@contact-form.leosforge.xyz` for every site (the sending subdomain that is onboarded and tested). The site is named in the subject and in the body, not in the sender.
 - To `contact@leosforge.xyz`; Reply-To the visitor's `email`.
 - Subject `<Site> Kontaktformular` with `<Site>` = `Leosforge`, `SeaLaneLog`, `AirLaneLog` or `Faretakt`. The subject is fixed text on purpose: the provider keeps subjects for 31 days (delivery metrics), so no message words go into it. (A variant with the first words of the message is possible, but then every privacy notice has to say so.)
-- Body: `Name: …` / `E-Mail: …` / blank / message / blank / `--` / a footer line naming the host and that the site stores nothing.
+- Body (changed 2026-12-26, item 159): one request with a `text` part and an `html` part (the Cloudflare Email Service REST API takes both and builds the multipart message). Same layout on every site, built by one `mailContent()` function that is copied unchanged into each handler:
+  - Header: the site name and "Neue Nachricht über das Kontaktformular", under a 5 px line in the site's Cut mark colour (Leosforge `#f45c3b`, SeaLaneLog `#4f8ef3`, AirLaneLog `#e6b219`, Faretakt `#1fcf9c`, PairSorter `#c27aae`).
+  - Fields as a list: Name (or "keine Angabe / not given"), E-Mail (a `mailto:` link in the HTML part), Sprache (only where the form knows it: the static bilingual sites and AirLaneLog's English page), Zeit (`dd.mm.yyyy, hh:mm (Europe/Berlin)`, the moment the function ran; no new data, the mail's Date header says the same).
+  - Message: its own block with a coloured left edge, line breaks kept (`<br>` in HTML).
+  - Footer: "Gesendet über das Kontaktformular auf <host>. Antworten geht an den Absender (Reply-To). Die Seite speichert diese Nachricht nicht. Nach Erledigung löschen, spätestens 3 Monate nach dem letzten Kontakt (siehe /datenschutz)."
+  - HTML part: tables and inline styles only, no images, no remote resources, no links except the `mailto:`, no tracking; `color-scheme` meta plus a `prefers-color-scheme: dark` block for light and dark; every visitor value HTML-escaped (`& < > " '`). The text part has the same fields, unescaped, in aligned columns.
+  - The subject, From, To and Reply-To are unchanged. No new data is collected or kept, so the privacy notices stay as they are.
 - Cloudflare Email Service REST API, `POST /accounts/{id}/email/sending/send`, with the site's own token (`<SITE>_EMAIL_API_KEY`, Email Sending: Edit); account ID in `EMAIL_ACCOUNT_ID`; Turnstile secret `<SITE>_TURNSTILE_SECRET_KEY`. The sender and recipient are constants in the code (they are public); no address sits in a secret.
 - Nothing is stored and nothing is logged.
 
