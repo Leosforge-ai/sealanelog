@@ -181,7 +181,7 @@ function DatenschutzDe() {
       <p>
         Im Kontaktformular (<code>/contact</code>) geben Sie Ihre E-Mail-Adresse, eine Nachricht und freiwillig einen Namen ein. Beim Absenden geht das an eine Cloudflare-Funktion dieser Seite, die es prüft und als eine E-Mail von
         <code>noreply@contact-form.leosforge.xyz</code> an meine Adresse schickt, um Ihre Anfrage zu beantworten (Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO). Die Anwendung speichert nichts: keine Datenbank, keine Datei, kein eigenes Cookie, und die Nachricht wird nicht protokolliert.
-        Der Versand läuft über Cloudflare Email Service (Cloudflare, Inc., USA). Cloudflare hält nach den eigenen Angaben für die Zustellung bis zu 31 Tage lang Absender und Empfänger (beides meine eigenen Adressen), den Betreff (immer derselbe Text)
+        Der Versand läuft über Cloudflare Email Service (Cloudflare, Inc., USA). Cloudflare hält nach den eigenen Angaben für die Zustellung bis zu 31 Tage lang Absender und Empfänger (meine eigenen Adressen), die von Ihnen angegebene Antwortadresse, den Betreff (immer derselbe Text)
         und den Zustellstatus fest, nicht den Inhalt, wenn die E-Mail-Vorschau abgeschaltet ist. Die E-Mail in meinem Postfach lösche ich, sobald die Anfrage erledigt ist, spätestens drei Monate nach dem letzten Kontakt, soweit keine Aufbewahrungspflicht besteht.
         Cloudflare handelt als Auftragsverarbeiter; eine Übermittlung in die USA stützt sich wie in Abschnitt 3 beschrieben auf den EU-US Data Privacy Framework, soweit Cloudflare zertifiziert ist, im Übrigen auf Standardvertragsklauseln. Das Formular ist freiwillig; Sie können mir jederzeit direkt an <ContactEmail /> schreiben.
       </p>
@@ -321,7 +321,7 @@ function DatenschutzEn() {
         <p>
           In the contact form (<code>/contact</code>) you enter your email address, a message and, optionally, a name. When you send it, it goes to a Cloudflare function of this site, which checks it and sends it as one email from
           <code>noreply@contact-form.leosforge.xyz</code> to my address, to answer your request (Art. 6(1)(b) or (f) GDPR). The application stores nothing: no database, no file, no cookie of its own, and the message is not logged.
-          Sending runs through Cloudflare Email Service (Cloudflare, Inc., USA). According to Cloudflare, it keeps for up to 31 days the sender and recipient (both my own addresses), the subject (always the same text) and the delivery status
+          Sending runs through Cloudflare Email Service (Cloudflare, Inc., USA). According to Cloudflare, it keeps for up to 31 days the sender and recipient (my own addresses), the reply address you give, the subject (always the same text) and the delivery status
           for delivery purposes, but not the content when email preview is switched off. I delete the email in my mailbox once the request is dealt with, at the latest three months after the last contact, unless a retention duty applies.
           Cloudflare acts as a processor; a transfer to the USA relies, as described in section 3, on the EU-US Data Privacy Framework where Cloudflare is certified, and otherwise on standard contractual clauses.
           The form is voluntary; you can always write to me directly at <ContactEmail />.

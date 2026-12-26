@@ -33,3 +33,9 @@ test('labels, note, privacy link and the widget settings use the standard', () =
   assert.match(source, /render\(element, \{ sitekey: SITE_KEY, theme, language \}\)/)
   assert.match(source, /render=explicit/)
 })
+
+test('the privacy notice names the reply address among the delivery metadata', () => {
+  const notice = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'pages', 'Datenschutz.tsx'), 'utf8')
+  assert.match(notice, /die von Ihnen angegebene Antwortadresse, den Betreff/)
+  assert.match(notice, /the reply address you give, the subject/)
+})
