@@ -27,7 +27,13 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
     old = leg_emissions(fixes, SHIP, MRV, 2)
     result = leg_emissions(fixes, SHIP, MRV)
     assert old.nm * 1.852 == pytest.approx(917.8, abs=1)
-    assert result.nm * 1.852 == pytest.approx(1514, abs=2)
+    # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures.
+    assert result.nm * 1.852 == pytest.approx(1474, abs=2)
+    path = result.repairs[0]["path"]
+    for a, n1, n2 in ((path[0], path[1], path[2]), (path[-1], path[-2], path[-3])):
+        hop = _haversine_nm(a[1], a[0], n1[1], n1[0]) + _haversine_nm(n1[1], n1[0], n2[1], n2[0])
+        direct = _haversine_nm(a[1], a[0], n2[1], n2[0])
+        assert hop - direct < 1 or crosses(a, n2, direct * 1.852)
     assert result.co2_kg > old.co2_kg
     assert result.co2_kg / old.co2_kg == pytest.approx(result.nm / old.nm)
     assert max(lat for lon, lat in result.repairs[0]["path"]) >= 57.8
@@ -183,7 +189,7 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert gap["snaps"] == {}
-    assert gap["filled_km"] == pytest.approx(2035.5, abs=1)
+    assert gap["filled_km"] == pytest.approx(2015.4, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -196,3 +202,14 @@ def test_same_graph_node_cannot_turn_rounding_into_a_repair():
     assert result.nm == leg_emissions(fixes, SHIP, MRV, 2).nm
     assert not result.repairs
     assert result.rejected[0]["reason"] == "no_path"
+
+
+def test_port_far_from_the_graph_is_not_joined_across_land():
+    # Barranquilla's nearest graph node is about 64 km away near Santa Marta, across land.
+    port = Port(port_id="WPI:11930", name="Barranquilla", latitude=10.97, longitude=-74.758,
+                country_code="CO", source="WPI")
+    fixes = [(START, 11.6, -75.8, 12, 0), (START + timedelta(hours=14), 10.969, -74.758, 12, 0)]
+    result = leg_emissions(fixes, SHIP, MRV, ports=lambda: PortIndex([port]))
+    # Without the limit: 134 km direct drawn as 238 km through the node near Santa Marta.
+    assert not result.repairs
+    assert result.rejected[0]["reason"] == "unsafe_path"

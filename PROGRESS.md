@@ -453,3 +453,26 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
   509 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
   skipped 8 and failed 0.
+
+### Review fixes, 26 December 2026
+
+- No backtrack to the nearest graph node: searoute joins each fix to its nearest node, which
+  can lie behind the ship. At a fix on water, nodes are skipped while the straight join to the
+  next node is clear of GSHHG land. On the snapshot above this backtracking had added about
+  82,000 km (Skagen test gap 1,514 to 1,474 km, as searoute itself measures).
+- Port approaches over 30 km are rejected: the graph does not reach the port and the
+  untested straight line cut across land (Barranquilla to Santa Marta 134 to 238 km,
+  Grand-Couronne to Dieppe, Itajaí 73 km north and back).
+- Fresh isolated comparison of 57,172 legs, 50,845 inside the Silver span: 2,550 repairs
+  only, 701 mixed, 5,712 rejections only. All 3,251 repaired legs changed distance; no
+  unchanged leg is stamped repaired. Rejected gaps: 5,018 endpoint_on_land, 3,248 no_path,
+  2,004 unsafe_path, 238 speed, 51 invalid_detour. Distance 6,739,123.08 to 6,933,782.88 km
+  (+2.9%), TTW CO₂ 718,052.04 to 741,807.76 t (+3.3%). Implied gap speed median 8.8 kn,
+  p99 21.7 kn, the six above 30 kn are high-speed craft. No eligibility flag changed; all
+  56,316 matching Gold facts agreed within 0.001. Interior edges of the 4,021 repaired routes
+  sampled against GSHHG: none crosses Denmark, Italy or the Panama isthmus outside the canal;
+  the longest land runs are rivers and canals (Scheldt, Paraná, Panama, Dardanelles, Corinth,
+  Menai) and clipped capes (Rio Grande do Sul coast 36 km, Cape Wrath 18 km, Cape Spartel
+  13 km, Cape Malea 10 km, Kefalonia 6 km), which shorten rather than lengthen a route.
+- Isolated `make test` exited 0: backend 510 passed, ruff clean, TypeScript and Vite passed,
+  node 103 passed, 8 skipped, 0 failed.

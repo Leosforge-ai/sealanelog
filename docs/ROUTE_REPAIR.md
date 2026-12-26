@@ -20,7 +20,13 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    If a fix falls on mapped land, allow its connection only inside an active port geofence
    or terminal zone. Record the matched port in `snaps` and include the whole connection
    in the estimated distance. This straight connector approximates the river or estuary
-   approach. It cannot reproduce every bend.
+   approach. It cannot reproduce every bend. An approach longer than 30 km is rejected: the
+   graph does not reach that port, and the straight line would cut across land (Barranquilla
+   to Santa Marta, Grand-Couronne to Dieppe).
+   searoute joins each fix to its nearest graph node, which can lie behind the ship. At a fix
+   on water, nodes are skipped while the straight join to the next node stays clear of land,
+   so the route does not run back to that node first. On the 26 December snapshot this
+   backtracking had added about 82,000 km.
    Reject unknown land endpoints, other connectors crossing land, antimeridian jumps,
    missing paths, detours above five times the chord and implied speeds above 1.25 times
    the fastest SOG reported on the leg (floor 15 kn, cap 60 kn). Keep the original distance
