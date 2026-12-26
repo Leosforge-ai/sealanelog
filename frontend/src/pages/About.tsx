@@ -197,15 +197,14 @@ function AboutEn() {
       </p>
       <h3>Missing positions on completed legs</h3>
       <p>
-        Method 3 checks movements of at least 2 km when positions are three hours or 50 km apart,
-        or the line between them crosses land. For long gaps we look for a repeated passage on the same
-        port pair. Otherwise we use a clear direct path over water or the shortest available path in
+        Method 3 checks movements of at least 2 km between positions at least one hour apart.
+        Clear direct paths remain unchanged. When the line crosses land, we try the shortest route in
         the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
         (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
         We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
         {' '}and GSHHG. An estimate is rejected when the ship could not have sailed it in the time between
         the two positions at up to 1.25 times the fastest speed it reported on the leg (at least 15 knots). The
-        network has no Kiel Canal, so a canal transit is not redrawn around Skagen; it keeps the measured distance.
+        network has no Kiel Canal, so a canal transit is not redrawn around Skagen; a rejected gap keeps the straight-line distance.
         We cannot confirm the ship’s actual course, draught clearance or canal access.
       </p>
       <p>
@@ -331,9 +330,8 @@ function AboutDe() {
       </p>
       <h3>Fehlende Positionen auf abgeschlossenen Fahrten</h3>
       <p>
-        Methode 3 prüft Bewegungen von mindestens 2 km, wenn zwei Positionen drei Stunden oder 50 km auseinanderliegen
-        oder die Linie zwischen ihnen über Land führt. Bei langen Lücken suchen wir eine wiederholte Passage auf demselben
-        Hafenpaar. Sonst nehmen wir eine freie direkte Linie über Wasser oder den kürzesten Weg im Netz
+        Methode 3 prüft Bewegungen ab 2 km, wenn zwischen den Positionen mindestens eine Stunde liegt.
+        Direkte Wege über Wasser bleiben unverändert. Führt die Linie über Land, prüfen wir den kürzesten Weg im Netz
         von <a href="https://github.com/genthalili/searoute-py">searoute-py</a> (ORNL
         und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir
         mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Eine Schätzung wird

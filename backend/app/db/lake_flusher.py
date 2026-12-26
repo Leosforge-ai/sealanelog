@@ -39,6 +39,7 @@ REFILE = threading.Lock()
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
 MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"
 VOYAGE_EXPRESSIONS = {
+    "estimated_route_km": "coalesce(filled_km, 0) AS estimated_route_km",
     "boundary": (
         "CASE WHEN coalesce(boundary, 'TTW') = 'TTW' THEN 'TTW' "
         "ELSE error('Voyage emissions boundary must be TTW') END AS boundary"
@@ -63,7 +64,8 @@ EVENTS = {
         WHERE detection_source IN ('LOCAL_GEOFENCE', 'DIGITRAFFIC', 'HK_MARDEP')
           AND {NOT_BLOCKED}
     """,
-    "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages WHERE {NOT_BLOCKED}",
+    "voyages": f"SELECT {VOYAGE_FIELDS} FROM voyages "
+               f"LEFT JOIN voyage_repairs USING (voyage_id) WHERE {NOT_BLOCKED}",
 }
 
 

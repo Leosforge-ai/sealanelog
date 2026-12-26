@@ -860,18 +860,21 @@ class BatchWriter:
 
 
 def store_repair(db, key, result, nm):
-    if not result.repairs:
+    if not result.repairs and not result.rejected:
         return
     filled = sum(g["filled_km"] for g in result.repairs)
-    methods = {g["method"] for g in result.repairs}
+    kind = "sea_route_shortest" if result.repairs else "not_repaired"
+    if result.repairs and result.rejected:
+        kind = "mixed"
     db.execute(
-        "INSERT OR REPLACE INTO voyage_repairs VALUES (?, true, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO voyage_repairs VALUES (?, ?, ?, ?, ?, ?)",
         [
             key,
-            next(iter(methods)) if len(methods) == 1 else "mixed",
+            bool(result.repairs),
+            kind,
             filled,
             min(1.0, filled / (nm * 1.852)),
-            json.dumps(result.repairs),
+            json.dumps(result.repairs + result.rejected),
         ],
     )
 
@@ -882,6 +885,8 @@ def apply_repairs(db, changes):
         for leg, result, nm, tonnes in changes:
             key = leg["voyage_id"]
             store_repair(db, key, result, nm)
+            if not result.repairs:
+                continue
             for table, where in [
                 ("voyages", "voyage_id = ?"),
                 ("fact_voyage", "voyage_key = substr(sha256(?),1,16)"),

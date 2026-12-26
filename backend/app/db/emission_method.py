@@ -37,7 +37,7 @@ from app.db.connection import migrate
 from app.db.writer import apply_repairs, phase_row, table_exists
 from app.engines.emissions import METHOD_VERSION, class_key
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.voyages import LegEmissions, leg_emissions, route_history
+from app.engines.voyages import LegEmissions, leg_emissions
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
 logger = logging.getLogger(__name__)
@@ -286,24 +286,28 @@ def _repair_stored(serialized, start, end):
             if len(points) < 2:
                 continue
             vessel, mrv = _vessel_for(v, vessels, mrvs)
-            new = leg_emissions(
-                points,
-                vessel,
-                mrv,
-                history=route_history(
-                    serialized, v["origin_port_id"], v["dest_port_id"], v["departure_ts"]
-                ),
-            )
-            if not new.repairs or not new.co2_kg:
+            new = leg_emissions(points, vessel, mrv)
+            if not new.repairs and not new.rejected:
                 continue
-            old = leg_emissions(points, vessel, mrv, 2)
-            nm = v["actual_sailed_nm"] + (new.nm - old.nm)
-            if not old.co2_kg or nm * 1.852 + 1e-6 < sum(g["filled_km"] for g in new.repairs):
-                continue
-            changes.append((v, new, nm, v["estimated_voyage_ttw_t_co2"] * new.co2_kg / old.co2_kg))
+            nm = v["actual_sailed_nm"]
+            tonnes = v["estimated_voyage_ttw_t_co2"]
+            if new.repairs:
+                old = leg_emissions(points, vessel, mrv, 2)
+                revised = nm + (new.nm - old.nm)
+                filled = sum(g["filled_km"] for g in new.repairs)
+                if old.co2_kg and new.co2_kg and revised * 1.852 + 1e-6 >= filled:
+                    nm = revised
+                    tonnes *= new.co2_kg / old.co2_kg
+                else:
+                    for gap in new.repairs:
+                        new.rejected.append(dict(start=gap["start"], end=gap["end"],
+                            direct_km=gap["direct_km"], method="not_repaired",
+                            reason="inconsistent_history", filled_km=0.0))
+                    new.repairs.clear()
+            changes.append((v, new, nm, tonnes))
         if changes:
             serialized(lambda db, c=changes: apply_repairs(db, c))
-            count += len(changes)
+            count += sum(bool(result.repairs) for _, result, _, _ in changes)
     return count
 
 

@@ -29,6 +29,7 @@ def _voyages(
 ):
     columns = ", ".join(
         {
+            "estimated_route_km": "coalesce(r.filled_km, 0) AS estimated_route_km",
             "imo": "coalesce(v.imo, registry.imo) AS imo",
             "commercial_safe": "v.commercial_safe IS TRUE AS commercial_safe",
         }.get(column, f"v.{column}")
@@ -52,6 +53,7 @@ def _voyages(
     return read_rows(
         db,
         f"""SELECT {columns}, v.created_at FROM voyages v
+            LEFT JOIN voyage_repairs r USING (voyage_id)
             LEFT JOIN vessels registry USING (mmsi)
             WHERE {where}
             ORDER BY v.arrival_ts DESC, v.departure_ts DESC, v.voyage_id
@@ -214,6 +216,7 @@ def _exact(db, legs, settings):
         "arrival_ts": utc_string(last["arrival_ts"]),
         "actual_sailed_km": sum(leg["actual_sailed_km"] for leg in legs),
         "actual_sailed_nm": sum(distances),
+        "estimated_route_km": sum(leg["estimated_route_km"] for leg in legs),
         "avg_sog_knots": _weighted(legs, "avg_sog_knots", times),
         "ais_coverage_pct": _weighted(legs, "ais_coverage_pct", times),
     }

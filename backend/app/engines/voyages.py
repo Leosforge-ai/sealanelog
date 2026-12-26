@@ -21,7 +21,7 @@ KM_PER_NM = 1.852
 STITCH_WINDOW = timedelta(days=90)
 VOYAGE_PARQUET_COLUMNS = tuple(
     name for name in Voyage.model_fields if name not in {"ais_position_count", "created_at"}
-)
+) + ("estimated_route_km",)
 MRV_PARQUET_COLUMNS = (
     "imo",
     "reporting_year",
@@ -143,6 +143,7 @@ class LegEmissions:
     calibrated: bool = False
     phase_kg: dict[str, float] = field(default_factory=dict)
     phase_h: dict[str, float] = field(default_factory=dict)
+    rejected: list[dict] = field(default_factory=list)
     repairs: list[dict] = field(default_factory=list)
     method_version: int = METHOD_VERSION
 
@@ -160,7 +161,6 @@ def leg_emissions(
     version: int = METHOD_VERSION,
     *,
     count_stationary: bool = True,
-    history=None,
 ) -> LegEmissions:
     """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
 
@@ -179,8 +179,10 @@ def leg_emissions(
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
         if version >= 3 and segment_nm >= 2 / KM_PER_NM:
             gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                         _haversine_nm, history, max_kn)
-            if gap:
+                         _haversine_nm, max_kn)
+            if gap and gap["method"] == "not_repaired":
+                result.rejected.append(gap)
+            elif gap:
                 result.repairs.append(gap)
                 segment_nm = gap["filled_km"] / KM_PER_NM
         result.nm += segment_nm
@@ -299,9 +301,6 @@ def assemble_leg(
 
     emissions = leg_emissions(
         [(p.ts, p.latitude, p.longitude, p.sog_knots, p.nav_status) for p in points], vessel, mrv,
-        history=route_history(
-            lambda fn: fn(db), origin.port_id, arrival.port_id, origin.departure_ts
-        ),
     )
     nm, co2_kg, calibrated = emissions.nm, emissions.co2_kg, emissions.calibrated
     if not nm:
@@ -345,40 +344,3 @@ def published_uri(db, dataset: str, newest: datetime | None) -> str | None:
         [dataset, newest],
     )
     return rows[0]["last_flush_uri"] if rows else None
-
-
-def route_history(read, origin, destination, departure):
-    from app.engines.sea_gap import common_route
-
-    def query(db):
-        if not db.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_name='silver_ais_positions'"
-        ).fetchone()[0]:
-            return []
-        rows = db.execute(
-            """
-            WITH prior AS (
-                SELECT voyage_id,mmsi,departure_ts,arrival_ts FROM voyages
-                WHERE origin_port_id=? AND dest_port_id=? AND arrival_ts<?
-                AND commercial_safe AND mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
-                ORDER BY arrival_ts DESC, voyage_id LIMIT 12
-            )
-            SELECT voyage_id, ts, latitude, longitude FROM prior JOIN silver_ais_positions
-            USING(mmsi) WHERE ts BETWEEN departure_ts AND arrival_ts ORDER BY voyage_id, ts
-        """,
-            [origin, destination, departure.replace(tzinfo=None)],
-        ).fetchall()
-        groups = {}
-        for key, *point in rows:
-            groups.setdefault(key, []).append(point)
-        return list(groups.values())
-
-    tracks = None
-
-    def lookup(a, b, start):
-        nonlocal tracks
-        if tracks is None:
-            tracks = read(query)
-        return common_route(tracks, a, b, start, _haversine_nm)
-
-    return lookup

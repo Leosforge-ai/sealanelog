@@ -7,34 +7,30 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
 
 ## Decision and uncertainty
 
-1. Ignore displacement under 2 km, nonpositive elapsed time and antimeridian jumps.
-   Check for at least 3 hours, 50 km, or land sampled about every kilometre along the line.
-   These are local detection thresholds. Narrow islands or channels may be missed.
-2. For gaps of at least 50 km, consider the 12 most recent earlier commercially eligible legs
-   on that directed port pair, excluding blocked vessels. Match the nearest fixes in order,
-   with endpoint connectors and consecutive hops at most 3 nautical miles and intervals
-   at most 30 minutes. Group by midpoint fix rounded to a quarter degree. Require at least
-   three matching passages and a strict majority of qualifying tracks. Use a representative
-   passage from that group if clear of sampled land.
-3. Otherwise use a direct open-water segment when clear (`direct`). For a land crossing, use
+1. Check movements of at least 2 km separated by at least one hour. Ignore shorter
+   intervals even when the join crosses land. Sample land about every kilometre along the
+   line. Narrow islands or channels may be missed.
+2. Keep clear direct passages unchanged and unstamped. For a land crossing, use
    the shortest path on the available maritime graph, including connectors to the actual fixes.
-   Reject sampled land crossings, antimeridian jumps, detours above five times the chord
+   Reject endpoints on land, sampled land crossings, antimeridian jumps, detours above five times the chord
    and implied speeds above 1.25 times the fastest SOG the ship reported on the leg
    (SOG 102.3 ignored; at least 15 and at most 60 knots). Rejected gaps retain the original
-   measurement. A clear direct gap is flagged without changing distance.
+   straight-line measurement and are labelled as unrepaired.
    The graph has no Kiel Canal, and its edges through canals and narrow straits often cross
    GSHHG land. A canal transit with a gap is therefore either rejected by the land test or
    by the speed limit (Elbe mouth to Rostock in 20 h at 12 kn would need 27 kn around
    Skagen); it keeps the measured chord.
-4. Sum great-circle distances along accepted segments. Vessel draught, traffic rules, locks,
+3. Sum great-circle distances along accepted segments. Vessel draught, traffic rules, locks,
    ice, weather and the actual passage remain unknown. The graph approximates channels and
    straits. Estimates can err in either direction and must never guide navigation.
 
 ## Audit and rollout
 
-The side table `voyage_repairs` records repaired, gap_fill (sea_route_common, sea_route_shortest,
-direct or mixed), filled_km (entire replacement length), filled_share (fraction of the revised distance)
-and the time bounds, original distance and GeoJSON-order path of each gap. The legs endpoint
+The side table `voyage_repairs` records repaired, gap_fill (sea_route_shortest,
+not_repaired or mixed), filled_km (entire replacement length), filled_share (fraction of the revised distance)
+and the time bounds, original distance and either a GeoJSON-order path or rejection reason.
+Only a changed distance sets repaired. A mixed leg includes both repaired and rejected gaps.
+The voyage export reports the included replacement length as `estimated_route_km`. The legs endpoint
 returns the stamp alongside the original fields. Eligibility and AIS coverage remain unchanged.
 
 Version 3 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where

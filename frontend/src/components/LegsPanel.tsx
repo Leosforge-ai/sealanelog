@@ -58,7 +58,7 @@ function LegCard({ leg }: { leg: Leg }) {
       <p className="tabular-nums">{utcTime(leg.departed)} → {utcTime(leg.arrived)} UTC · {elapsedText(leg.elapsed_s)}</p>
       <p className="tabular-nums">
         {nmText(leg.sailed_nm)} nm · <strong>{tonnesText(leg.ttw_t_co2)} t</strong> {t('TTW CO₂')} · {intensityText(leg.ttw_kg_co2_per_nm)} kg CO₂/nm
-        {leg.repaired && <strong className="block">{repairText(leg, t)}</strong>}
+        {leg.gap_fill && <strong className="block">{repairText(leg, t)}</strong>}
       </p>
       <p className="text-ink-3">{basisText(leg, t)} · {t('AIS coverage {value}', { value: coverageText(leg.ais_coverage_pct) })}</p>
     </li>
@@ -104,7 +104,7 @@ function LegsTable({ mmsi, data, onClose }: { mmsi: number; data: LegsResponse; 
                 <td>{portLabel(leg.to)}</td>
                 <td>{elapsedText(leg.elapsed_s)}</td>
                 <td className="num">{nmText(leg.sailed_nm)}</td>
-                <td className="num">{tonnesText(leg.ttw_t_co2)}{leg.repaired && <strong> · {t('Route repaired')}</strong>}</td>
+                <td className="num">{tonnesText(leg.ttw_t_co2)}{leg.repaired && <strong> · {t('Route repaired')}</strong>}{(leg.gap_fill === 'not_repaired' || leg.gap_fill === 'mixed') && <strong> · {t('Gap not repaired')}</strong>}</td>
                 <td className="num">{intensityText(leg.ttw_kg_co2_per_nm)}</td>
                 <td>{basisText(leg, t)}</td>
                 <td className="num">{coverageText(leg.ais_coverage_pct)}</td>

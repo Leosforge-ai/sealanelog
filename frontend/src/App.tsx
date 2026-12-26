@@ -94,7 +94,7 @@ export default function App() {
     const controller = new AbortController()
     fetch(`${API_BASE_URL}/api/vessels/${selectedMmsi}/legs`, {signal: controller.signal})
       .then(response => response.json())
-      .then((body: LegsResponse) => setRepairData({mmsi: selectedMmsi, legs: body.legs.filter(l => l.repaired)}))
+      .then((body: LegsResponse) => setRepairData({mmsi: selectedMmsi, legs: body.legs.filter(l => l.gap_fill)}))
       .catch(() => { if (!controller.signal.aborted) setRepairData(undefined) })
     return () => controller.abort()
   }, [selectedMmsi, replayActive])

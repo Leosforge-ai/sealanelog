@@ -389,8 +389,7 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
   analysis copy, About and Analysis pages and the Deck.gl extension dependency and lock.
   See [route repair](docs/ROUTE_REPAIR.md) for attribution, deployment and uncertainty.
 - An isolated checkpoint comparison found 6,817 stamps on 56,615 legs. Of 50,907 legs inside
-  the retained Silver span, 3,195 changed by over one metre. All accepted repairs used the
-  fallback. No historical cluster qualified. Totals moved from 6,627,593.34 to 6,876,467.18 km
+  the retained Silver span, 3,195 changed by over one metre. Totals moved from 6,627,593.34 to 6,876,467.18 km
   and from 705,835.61 to 735,595.00 t TTW CO₂. All eligibility flags were preserved. All 6,811
   matching Gold facts agreed with the revised measurements within 0.001 km and 0.001 t.
 - No new credentials. Check network-specific licensing before commercial redistribution.
@@ -407,10 +406,29 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
   reported on the leg (15 to 60 kn), no longer a flat 60 kn. Before, a Kiel Canal transit with a
   20 h gap (Elbe mouth to Rostock at 12 kn) was redrawn around Skagen at 1,011 km and 27 kn.
   The snapshot figures above predate this rule and must be measured again on a copy.
-- A clear direct line is stamped `direct`, not `sea_route_shortest`.
+- The initial direct-line stamp was superseded by the one-hour rule below.
 - German About text, German UI strings, the analysis methods entry (EN and DE) and the
   source credits (About table, README, DATA_SOURCES.md) for searoute-py, Eurostat, ORNL,
   GSHHG and roaring-landmask. The high-contrast dash uses the high-contrast track colour.
 - Tests: canal regression, `direct` label, implied-speed rejection, and the method run on a
   stored leg (repaired once, distance difference added, CO₂ scaled, version 3, rerun is a no-op).
 - Loading the GSHHG mask adds about 1.1 GB resident memory to the backend process.
+
+## 2026-12-26 · Route repair review, one-hour minimum
+
+- Updated the contract, voyage routes, lake export, voyage and gap engines, leg queries,
+  migration and writer. The additive `estimated_route_km` field is the replacement length
+  included in the existing distance. A rejected gap contributes zero. No new credentials.
+- Updated App, LegsPanel, leg helpers, German translations, About, analysis text and
+  [route repair documentation](docs/ROUTE_REPAIR.md). Updated the backend voyage, lake,
+  route and frontend leg tests. The only repair method is the shortest available sea path.
+  Method 3 remains unreleased. The snapshot contained only version 2 legs.
+- Fresh isolated comparison of 56,943 finished legs, including 50,851 within the retained
+  Silver window. Of these, 1,174 had successful repairs only, 482 had both outcomes and
+  7,876 had rejected gaps only. All 1,656 repaired legs changed distance. Total distance
+  rose from 6,695,869.12 to 6,896,240.49 km. TTW CO₂ rose from 713,256.50 to 738,256.20 t.
+  The API and Parquet query agreed on 1,113,023.88 km of replacement passages.
+  No revised Gold fact differed by over 0.001 km or 0.001 t. Deleted the snapshot after checks.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  504 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
+  skipped 8 and failed 0.

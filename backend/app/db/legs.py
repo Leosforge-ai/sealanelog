@@ -264,7 +264,7 @@ def vessel_legs(
             "sailed_nm": row["actual_sailed_nm"],
             "repaired": bool(row["repaired"]), "gap_fill": row["gap_fill"],
             "filled_km": row["filled_km"] or 0, "filled_share": row["filled_share"] or 0,
-            "segments": json.loads(row["segments"] or "[]"),
+            "segments": [g for g in json.loads(row["segments"] or "[]") if "path" in g],
             "ttw_t_co2": row["estimated_voyage_ttw_t_co2"],
             "ttw_kg_co2_per_nm": row["ttw_kg_co2_per_nm"],
             "basis": row["intensity_source"],

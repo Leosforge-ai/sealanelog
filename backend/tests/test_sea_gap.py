@@ -3,11 +3,13 @@ from datetime import datetime, timedelta
 import duckdb
 import pytest
 
+from app.api.routes_voyages import _voyages
 from app.db.connection import migrate
 from app.db.drift_pipeline import ensure_schema
 from app.db.emission_method import apply_emission_method
-from app.db.writer import apply_repairs
-from app.engines.sea_gap import common_route, crosses
+from app.db.lake_flusher import EVENTS
+from app.db.writer import apply_repairs, store_repair
+from app.engines.sea_gap import crosses
 from app.engines.voyages import _haversine_nm, leg_emissions
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
@@ -44,6 +46,11 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
                         JOIN voyage_emissions USING(voyage_id)""").fetchone()
         assert row[:5] == (True, "sea_route_shortest", 1, True, 3)
         assert row[5] == pytest.approx(row[6])
+        exported = db.execute(EVENTS["voyages"]).fetchone()
+        assert exported[-1] == pytest.approx(row[6])
+        assert exported[-2] is True
+        [listed] = _voyages(db, None, SHIP.mmsi, commercial_safe_only=True)
+        assert listed["estimated_route_km"] == pytest.approx(row[6])
         assert row[7] == pytest.approx(result.co2_kg / 1000)
 
 
@@ -55,8 +62,10 @@ def test_time_distance_and_land_detection():
 
     assert not segment(1, 4.1).repairs
     assert not segment(12, 4.001).repairs
-    assert segment(4, 4.1).repairs
-    assert segment(2.5, 5).repairs[0]["method"] == "direct"
+    assert not segment(4, 4.1).repairs
+    assert not segment(2.5, 5).repairs
+    assert not segment(0.999, 5).rejected
+    assert segment(1, 5).rejected[0]["reason"] == "speed"
     # 64 km in one hour is 35 kn: a position error, not a passage to estimate.
     assert not segment(1, 5).repairs
     assert crosses([8, 55], [11, 55], 190)
@@ -69,17 +78,19 @@ def test_canal_transit_is_not_redrawn_around_skagen():
         (START, 54.0, 8.45, 12, 0),
         (START + timedelta(hours=20), 54.25, 12.1, 12, 0),
     ]
-    assert not leg_emissions(fixes, SHIP, MRV).repairs
+    result = leg_emissions(fixes, SHIP, MRV)
+    assert not result.repairs
+    assert result.nm == leg_emissions(fixes, SHIP, MRV, 2).nm
+    assert result.rejected[0]["method"] == "not_repaired"
+    with duckdb.connect(":memory:") as db:
+        migrate(db)
+        store_repair(db, "a>b", result, result.nm)
+        assert db.execute("SELECT repaired,gap_fill,filled_km FROM voyage_repairs").fetchone() == (
+            False, "not_repaired", 0.0
+        )
     # A ship that reported 25 kn on the leg could have sailed around Skagen in that time.
     fast = [(START, 54.0, 8.45, 25, 0), (START + timedelta(hours=20), 54.25, 12.1, 25, 0)]
     assert leg_emissions(fast, SHIP, MRV).repairs[0]["method"] == "sea_route_shortest"
-
-
-def test_repeated_dense_passage_required():
-    track = [(START + timedelta(minutes=10 * i), 55, 4 + i / 20) for i in range(21)]
-    args = ([4, 55], [5, 55], START + timedelta(days=1), _haversine_nm)
-    assert not common_route([track] * 2, *args)
-    assert common_route([track] * 3, *args)[10] == [4.45, 55]
 
 
 def test_stored_leg_is_repaired_once_by_the_method_run():
@@ -115,3 +126,21 @@ def test_stored_leg_is_repaired_once_by_the_method_run():
         assert nm == pytest.approx(direct + 10 + (filled_km / 1.852 - direct))
         assert t > 100 and previous == 100 and version == 3
         assert apply_emission_method(lambda operation: operation(db)) is None
+
+
+def test_land_rejection_and_mixed_stamp_exclude_unrepaired_distance():
+    fixes = [
+        (START, 54.041613, 8.014983, 12, 0),
+        (START + timedelta(hours=73), 58.355787, 20.704868, 12, 0),
+        (START + timedelta(hours=100), 58.4, 15.62, 12, 0),
+    ]
+    result = leg_emissions(fixes, SHIP, MRV)
+    assert result.rejected[0]["reason"] == "endpoint_on_land"
+    assert result.nm * 1.852 == pytest.approx(
+        result.repairs[0]["filled_km"] + result.rejected[0]["direct_km"]
+    )
+    with duckdb.connect(":memory:") as db:
+        migrate(db)
+        store_repair(db, "a>b", result, result.nm)
+        stamp = db.execute("SELECT repaired, gap_fill, filled_km FROM voyage_repairs").fetchone()
+        assert stamp == (True, "mixed", result.repairs[0]["filled_km"])

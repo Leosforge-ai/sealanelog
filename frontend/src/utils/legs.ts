@@ -121,10 +121,13 @@ export interface Repair {
 }
 
 /** Plain words, not colour alone: the leg's route was repaired because AIS positions were missing. */
-export function repairText(leg: Pick<Leg, 'filled_km' | 'filled_share'>, t: Translate = english) {
-  return t('Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.', {
+export function repairText(leg: Pick<Leg, 'gap_fill' | 'filled_km' | 'filled_share'>, t: Translate = english) {
+  const rejected = t('Gap not repaired. AIS positions were missing, so distance and CO₂ still use the straight line across this gap.')
+  if (leg.gap_fill === 'not_repaired') return rejected
+  const repaired = t('Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.', {
     km: fixed(leg.filled_km ?? 0, 1), share: `${fixed((leg.filled_share ?? 0) * 100, 1)}%`,
   })
+  return leg.gap_fill === 'mixed' ? `${repaired} ${rejected}` : repaired
 }
 
 /** Only stored repairs wholly inside this window may interrupt the observed line. */

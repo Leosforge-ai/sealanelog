@@ -379,6 +379,8 @@ export const de: Record<string, string> = {
   'The number 403 means the bot check failed: reload the page and try again. If you write, please mention the number after “code=” in the address bar.': 'Bei der Zahl 403 hat die Bot-Prüfung nicht geklappt: Laden Sie die Seite neu und versuchen Sie es noch einmal. Wenn Sie schreiben, nennen Sie bitte die Zahl hinter „code=“ in der Adresszeile.',
   'Back to the form': 'Zurück zum Formular',
   'Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.': 'Weg repariert, weil AIS-Positionen fehlten: {km} km ({share}) dieser Fahrt sind ein geschätzter Seeweg. Strecke und CO₂ enthalten ihn.',
+  'Gap not repaired': 'Lücke nicht geschlossen',
+  'Gap not repaired. AIS positions were missing, so distance and CO₂ still use the straight line across this gap.': 'Lücke nicht geschlossen. AIS-Positionen fehlten. Für Strecke und CO₂ gilt in dieser Lücke weiterhin die direkte Verbindung zwischen den Positionen.',
   'Route repaired': 'Weg repariert',
   'Completed-leg distances and TTW CO₂ totals include estimated sea routes where AIS positions were missing.': 'Strecken und TTW-CO₂-Summen abgeschlossener Fahrten enthalten geschätzte Seewege, wo AIS-Positionen fehlten.',
   'How routes are repaired': 'Wie Wege repariert werden',

@@ -60,3 +60,11 @@ test('only completed gaps get a dashed path and the solid line stops at both end
   assert.deepEqual(legs.splitTrack(track.slice(2), [gap]).gaps, [])
   assert.match(legs.repairText({filled_km: 122, filled_share: 0.6}), /^Route repaired because AIS positions were missing: 122\.0 km \(60\.0%\).*Distance and CO₂ include it/)
 })
+
+test('rejected gaps disclose the unchanged distance, including on mixed legs', () => {
+  const rejected = legs.repairText({ gap_fill: 'not_repaired' })
+  assert.match(rejected, /^Gap not repaired.*straight line/)
+  assert.doesNotMatch(rejected, /Route repaired/)
+  assert.match(legs.repairText({ gap_fill: 'mixed', filled_km: 15, filled_share: 0.3 }),
+    /Route repaired.*15\.0 km.*Gap not repaired/)
+})
