@@ -1,0 +1,3 @@
+# False positive: the fake Web Analytics token of the consent browser test (commit 6667d50; later written so the scan ignores it).
+6667d50d800ff33b6313438f17562f95d8a0cd7d5fbaeaea804f059876cc2553:frontend/tests/consent.test.mjs:generic-api-key:19
+d749bcb3091306d00c073d035a1867cced74108aa84cbb0c9db6fe00d054192c:frontend/tests/consent.test.mjs:generic-api-key:19

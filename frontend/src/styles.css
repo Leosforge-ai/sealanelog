@@ -244,3 +244,24 @@ button { touch-action: manipulation; }
   .an-map { height: 54vh; }
   .an-filters label, .an-filters select { max-width: 100%; }
 }
+
+/* ---- Statistics consent (public/consent.js). A bar at the bottom that reserves its own height (--consent-h), so it never covers text.
+   Accept and Decline share every property: same size, border, fill and weight; they differ by their words only. ---- */
+html.consent-open body { padding-bottom: var(--consent-h, 0); }
+.consent-only { display: none; }
+html.consent-on .consent-only { display: inline; }
+.linkbtn { font: inherit; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; display: inline-block; min-height: 44px; padding-block: 0.75rem; }
+.doc .linkbtn, .consent .linkbtn { color: var(--c-link); min-height: 0; padding-block: 0; display: inline; }
+.consent { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2000; max-height: 70vh; overflow-y: auto; background: var(--c-surface); color: var(--c-ink); border-top: 4px solid var(--c-ink); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.18); font: 16px/1.5 "Atkinson Hyperlegible Next", system-ui, sans-serif; }
+.consent:focus-visible { outline: 3px solid var(--c-focus); outline-offset: -6px; }
+.consent-in { width: min(100% - 2rem, 50rem); margin-inline: auto; padding: 1rem 0 1.1rem; }
+.consent .consent-title { font-size: 1.25rem; line-height: 1.25; margin: 0 0 0.4rem; font-weight: 700; }
+.consent p { margin: 0 0 0.75rem; font-size: 1rem; }
+.consent a { color: var(--c-link); text-decoration: underline; }
+.consent .consent-state { font-weight: 700; }
+.consent-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.consent-btn { font: inherit; font-weight: 700; min-height: 48px; width: 11rem; padding: 0 1rem; border: 2px solid var(--c-ink); border-radius: 8px; background: var(--c-bg); color: var(--c-ink); cursor: pointer; }
+.consent-btn:hover { background: var(--c-sunken); text-decoration: underline; text-underline-offset: 0.18em; }
+.consent-close { font: inherit; border: 0; background: none; color: var(--c-link); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; min-height: 44px; padding: 0 0.5rem; margin-left: auto; }
+.consent-btn:focus-visible, .consent-close:focus-visible, .linkbtn:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 3px; }
+@media (max-width: 30rem) { .consent-btn { flex: 1 1 0; width: auto; } .consent-close { margin-left: 0; } }

@@ -52,6 +52,7 @@ export const de: Record<string, string> = {
   'Theme: {name}. Switch to {next}.': 'Darstellung: {name}. Wechseln zu {next}.',
   'Connecting': 'Verbinde',
   'Contact': 'Kontakt',
+  'Statistics settings': 'Statistik-Einstellungen',
   'Current port': 'Aktueller Hafen',
   'Cursor coordinates': 'Cursor-Koordinaten',
   'Data delivered by BarentsWatch · Norwegian Coastal Administration': 'Daten bereitgestellt von BarentsWatch · Norwegische Küstenverwaltung',
