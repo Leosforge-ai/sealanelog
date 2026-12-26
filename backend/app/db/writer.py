@@ -864,6 +864,9 @@ def store_repair(db, key, result, nm):
         # A recompute can leave a leg with nothing to disclose: drop an older stamp.
         db.execute("DELETE FROM voyage_repairs WHERE voyage_id = ?", [key])
         return
+    for gap in result.repairs:
+        # The tonnes the estimate adds to the stored leg; a later method takes them back.
+        gap.setdefault("extra_t", gap.get("extra_kg", 0.0) / 1000)
     filled = sum(g["filled_km"] for g in result.repairs)
     kind = "sea_route_shortest" if result.repairs else "not_repaired"
     if result.repairs and result.rejected:
@@ -882,17 +885,15 @@ def store_repair(db, key, result, nm):
 
 
 def apply_repairs(db, changes):
+    """Store recomputed legs: stamps, distance and CO2, and the method version of each leg.
+
+    Every leg handled gets a ``voyage_emissions`` row of the current version, also when its
+    values did not change, so it is not counted as migrated while still on the old version."""
     db.begin()
     try:
         for leg, result, nm, tonnes, *_ in changes:
             key = leg["voyage_id"]
             store_repair(db, key, result, nm)
-            unchanged = (nm == leg.get("actual_sailed_nm")
-                         and tonnes == leg["estimated_voyage_ttw_t_co2"])
-            if unchanged or not result.co2_kg or (
-                not result.repairs and "actual_sailed_nm" not in leg
-            ):
-                continue
             for table, where in [
                 ("voyages", "voyage_id = ?"),
                 ("fact_voyage", "voyage_key = substr(sha256(?),1,16)"),
@@ -903,18 +904,27 @@ def apply_repairs(db, changes):
                         f"estimated_voyage_ttw_t_co2=?, ttw_kg_co2_per_nm=? WHERE {where}",
                         [nm, nm * 1.852, tonnes, tonnes * 1000 / nm, key],
                     )
-            phase = phase_row(
-                key,
-                result,
-                "positions",
-                scale=tonnes * 1000 / result.co2_kg,
-                previous_t_co2=leg["estimated_voyage_ttw_t_co2"],
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO voyage_emissions BY NAME "
-                "SELECT unnest(?, recursive := true)",
-                [[phase]],
-            )
+            if result.co2_kg:
+                phase = phase_row(key, result, "positions", scale=tonnes * 1000 / result.co2_kg,
+                                  previous_t_co2=leg["estimated_voyage_ttw_t_co2"])
+                db.execute(
+                    "INSERT OR REPLACE INTO voyage_emissions BY NAME "
+                    "SELECT unnest(?, recursive := true)",
+                    [[phase]],
+                )
+            else:
+                # Rolled back without positions: the stored phase split, scaled to the new total.
+                old = leg["estimated_voyage_ttw_t_co2"]
+                ratio = tonnes / old if old else 1.0
+                db.execute(
+                    """UPDATE voyage_emissions SET method_version = ?, previous_t_co2 = ?,
+                           sea_kg = sea_kg * ?, manoeuvring_kg = manoeuvring_kg * ?,
+                           anchored_kg = anchored_kg * ?, berthed_kg = berthed_kg * ?,
+                           computed_at = ?
+                       WHERE voyage_id = ?""",
+                    [result.method_version, old, ratio, ratio, ratio, ratio,
+                     datetime.now(UTC).replace(tzinfo=None), key],
+                )
         db.commit()
     except BaseException:
         db.rollback()

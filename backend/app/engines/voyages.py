@@ -20,6 +20,9 @@ from app.schemas import AISPosition, PortCall, VesselEmissionsMRV, VesselStatic,
 logger = logging.getLogger(__name__)
 KM_PER_NM = 1.852
 STITCH_WINDOW = timedelta(days=90)
+# Real positions on each side of a gap that an estimate may not overlap.
+TRACK_FIXES = 10
+GAP = timedelta(hours=1)
 VOYAGE_PARQUET_COLUMNS = tuple(
     name for name in Voyage.model_fields if name not in {"ais_position_count", "created_at"}
 ) + ("estimated_route_km",)
@@ -155,6 +158,21 @@ def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * EARTH_RADIUS_M * asin(min(1, sqrt(h))) / (1000 * KM_PER_NM)
 
 
+def segment_kg(vessel, mrv, version, sog, nav, nm, hours, with_rate=False):
+    """Phase and CO2 of one segment between two fixes, as ``leg_emissions`` counts it."""
+    if hours <= 0:
+        return ("UNDERWAY", 0.0, None) if with_rate else ("UNDERWAY", 0.0)
+    speed = sog if sog is not None else nm / hours
+    if version == 1:
+        mode = "MANEUVERING" if speed <= 1 or nav in (1, 5) else "UNDERWAY"
+        rate = estimate_ttw_v1(vessel, speed, mode, mrv)
+    else:
+        mode = phase_for(speed, nav)
+        rate = estimate_ttw(vessel, speed, mode, mrv)
+    kg = rate.kg_per_nm * nm if rate.kg_per_nm is not None and nm else rate.kg_per_hour * hours
+    return (mode, kg, rate) if with_rate else (mode, kg)
+
+
 def leg_emissions(
     fixes: list[Fix],
     vessel: VesselStatic,
@@ -178,32 +196,38 @@ def leg_emissions(
     # margin and a 15 kn floor, bounds the speed a repaired passage may imply.
     top = max((fix[3] for fix in fixes if fix[3] is not None and 0 < fix[3] < 50), default=0)
     max_kn = min(60, max(15, 1.25 * top))
-    for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
+    lonlat = [[lon, lat] for _, lat, lon, _, _ in fixes]
+    for i, ((ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _)) in enumerate(pairwise(fixes)):
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
+        hours = (ts2 - ts1).total_seconds() / 3600
         if version >= 3 and segment_nm >= 2 / KM_PER_NM:
+            # The real track next to the gap, which an estimate may not run over: positions less
+            # than an hour apart, up to TRACK_FIXES each side. Another gap's straight line is no
+            # real track.
+            first, last = i, i + 1
+            while first > max(0, i - TRACK_FIXES) and fixes[first][0] - fixes[first - 1][0] < GAP:
+                first -= 1
+            while (last < min(len(fixes) - 1, i + 1 + TRACK_FIXES)
+                   and fixes[last + 1][0] - fixes[last][0] < GAP):  # fmt: skip
+                last += 1
+            track = (lonlat[first : i + 1], lonlat[i + 1 : last + 1])
             gap = repairer(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                           _haversine_nm, max_kn, ports)
+                           _haversine_nm, max_kn, ports, track)
             if gap and gap["method"] == "not_repaired":
                 result.rejected.append(gap)
             elif gap:
+                filled_nm = gap["filled_km"] / KM_PER_NM
+                # The CO2 the estimate adds, kept with it so it can be taken back exactly.
+                gap["extra_kg"] = (
+                    segment_kg(vessel, mrv, version, sog1, nav1, filled_nm, hours)[1]
+                    - segment_kg(vessel, mrv, version, sog1, nav1, segment_nm, hours)[1]
+                )
                 result.repairs.append(gap)
-                segment_nm = gap["filled_km"] / KM_PER_NM
+                segment_nm = filled_nm
         result.nm += segment_nm
-        hours = (ts2 - ts1).total_seconds() / 3600
         if hours <= 0 or (not segment_nm and not count_stationary):
             continue
-        speed = sog1 if sog1 is not None else segment_nm / hours
-        if version == 1:
-            mode = "MANEUVERING" if speed <= 1 or nav1 in (1, 5) else "UNDERWAY"
-            rate = estimate_ttw_v1(vessel, speed, mode, mrv)
-        else:
-            mode = phase_for(speed, nav1)
-            rate = estimate_ttw(vessel, speed, mode, mrv)
-        kg = (
-            rate.kg_per_nm * segment_nm
-            if rate.kg_per_nm is not None and segment_nm
-            else rate.kg_per_hour * hours
-        )
+        mode, kg, rate = segment_kg(vessel, mrv, version, sog1, nav1, segment_nm, hours, True)
         result.co2_kg += kg
         result.phase_kg[mode] = result.phase_kg.get(mode, 0.0) + kg
         result.phase_h[mode] = result.phase_h.get(mode, 0.0) + hours

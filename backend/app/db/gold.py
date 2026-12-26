@@ -895,7 +895,8 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             classified = writer.serialized(classify_pending)
             logger.info("Legs checked against their port areas: %s", classified)
             try:
-                if rescaled := apply_emission_method(writer.serialized):
+                lake = settings.lake_base_uri
+                if rescaled := apply_emission_method(writer.serialized, lake=lake):
                     logger.info("Stored legs moved to emission method %s: %s",
                                 METHOD_VERSION, rescaled)
                 method_done = True

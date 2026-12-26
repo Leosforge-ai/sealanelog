@@ -1109,14 +1109,14 @@ def test_job_publishes_analysis_only_once_the_method_change_is_complete(
 ):
     from app.db import gold
 
-    def unfinished(serialized):
+    def unfinished(serialized, **_):
         raise ValueError("No reference legs yet for the method migration")
 
     settings = settings_for(tmp_path)
     monkeypatch.setattr(gold, "apply_emission_method", unfinished)
     make_silver_gold_job(writer, settings)()
     assert not table_exists(writer.db, "analysis_runs") or count(writer.db, "analysis_runs") == 0
-    monkeypatch.setattr(gold, "apply_emission_method", lambda serialized: None)
+    monkeypatch.setattr(gold, "apply_emission_method", lambda serialized, **_: None)
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "analysis_runs") == 1
 

@@ -447,7 +447,15 @@ def test_stored_legs_move_to_version_2_by_the_ratio_on_the_same_positions(db):
     row = one(db, "SELECT basis, previous_t_co2, method_version, sea_kg + manoeuvring_kg"
                   " + anchored_kg + berthed_kg FROM voyage_emissions WHERE voyage_id = ?",
               [leg[0]])  # fmt: skip
-    assert row[:3] == ("positions", 10.0, 2)
+    stamp = one(db, "SELECT count(*), bool_or(repaired) FROM voyage_repairs WHERE voyage_id = ?",
+                [leg[0]])  # fmt: skip
+    if stamp[0]:
+        # The method 4 run then stamped a gap it could not repair: the value is unchanged and
+        # the leg moves to version 4, keeping the method 2 value as the one before.
+        assert not stamp[1] and row[0] == "positions" and row[2] == 4
+        assert row[1] == pytest.approx(stored[0])
+    else:
+        assert row[:3] == ("positions", 10.0, 2)
     assert row[3] == pytest.approx(stored[0] * 1000)  # phases add up to the stored total
     assert one(db, "SELECT count(*) FROM lake_watermarks WHERE dataset = 'voyages'")[0] == 0
     assert summary["positions"] >= 1

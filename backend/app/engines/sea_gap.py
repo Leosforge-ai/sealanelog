@@ -21,6 +21,8 @@ PULL_KM = 300
 PORT_KM = 5
 # Sea margin kept by a join from a fix to the graph (km).
 MARGIN_KM = 0.5
+# An estimate keeps at least this far from the real track next to it (km).
+OVERLAP_KM = 0.3
 
 
 @cache
@@ -51,48 +53,91 @@ def port_index(db):
 def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.25):
     """Whether a straight join passes over land or within ``margin_km`` of it.
 
-    Sampled every ``step_km``, on the line and on both sides at the margin. Within 1 km of either
-    end only the line itself is tested: a fix may lie close to the shore."""
+    Sampled every ``step_km`` on the line and on two lines each side, at half and the full
+    margin. Near either end the margin narrows to the distance from that end, so a fix may lie
+    close to the shore while the join beyond it still keeps clear."""
     steps = max(1, ceil(km / step_km))
-    scale = cos(radians((a[1] + b[1]) / 2))
+    scale = cos(radians((a[1] + b[1]) / 2)) or 1e-9
     dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
     norm = hypot(dx, dy) or 1.0
-    # Unit normal in degrees of latitude, then converted back to longitude.
-    ox, oy = -dy / norm * margin_km / 111.2, dx / norm * margin_km / 111.2
-    ox = ox / scale if scale else 0.0
+    # Unit normal, as degrees of longitude and latitude per km.
+    nx, ny = -dy / norm / 111.2 / scale, dx / norm / 111.2
     for i in range(1, steps):
         x, y = a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps
         if land().contains(x, y):
             return True
-        from_end = min(i, steps - i) * km / steps
-        if from_end > 1 and (land().contains(x + ox, y + oy) or land().contains(x - ox, y - oy)):
-            return True
+        margin = min(margin_km, min(i, steps - i) * km / steps)
+        for offset in (margin / 2, margin, -margin / 2, -margin):
+            if land().contains(x + nx * offset, y + ny * offset):
+                return True
+    return False
+
+
+def overlaps(path, track, distance, within_km=OVERLAP_KM, skip_km=2.0, step_km=0.5):
+    """Whether an estimate runs over the real track next to it.
+
+    ``track`` holds polylines of real positions before and after the gap. Points of the
+    estimate further than ``skip_km`` from both ends may not come within ``within_km`` of them."""
+    segments = [(p, q) for line in track for p, q in pairwise(line)]
+    if not segments or len(path) < 2:
+        return False
+    lat0 = path[0][1]
+    kx, ky = 111.2 * cos(radians(lat0)), 111.2
+
+    def xy(p):
+        return p[0] * kx, p[1] * ky
+
+    def gap(point, p, q):
+        (x, y), (x1, y1), (x2, y2) = xy(point), xy(p), xy(q)
+        dx, dy = x2 - x1, y2 - y1
+        t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy or 1.0)))
+        return hypot(x - x1 - t * dx, y - y1 - t * dy)
+
+    total = sum(distance(p[1], p[0], q[1], q[0]) * 1.852 for p, q in pairwise(path))
+    walked = 0.0
+    for p, q in pairwise(path):
+        span = distance(p[1], p[0], q[1], q[0]) * 1.852
+        steps = max(1, ceil(span / step_km))
+        for k in range(steps + 1):
+            along = walked + span * k / steps
+            if along < skip_km or total - along < skip_km:
+                continue
+            point = (p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps)
+            if any(gap(point, u, v) < within_km for u, v in segments):
+                return True
+        walked += span
     return False
 
 
 def pull(fix, line, clear, distance, reach_km=PULL_KM, step_km=2):
     """``line`` from the point furthest along it, within ``reach_km``, that ``fix`` sees.
 
-    The point may lie part way along an edge; the nodes before it are dropped."""
+    The point may lie part way along an edge; the nodes before it are dropped. Points beyond
+    ``reach_km`` along the line, also inside a long edge, are not considered."""
     candidates, walked = [line], 0.0
     for i, (p, q) in enumerate(pairwise(line)):
         span = distance(p[1], p[0], q[1], q[0]) * 1.852
         steps = max(1, ceil(span / step_km))
         for k in range(1, steps):
+            if walked + span * k / steps > reach_km:
+                break
             t = k / steps
             candidates.append([[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], *line[i + 1:]])
+        if walked + span > reach_km:
+            break
         candidates.append(line[i + 1:])
         walked += span
-        if walked >= reach_km:
-            break
     for rest in reversed(candidates):
         if clear(fix, rest[0]):
             return rest
     return line
 
 
-def repair(start, end, a, b, km, distance, max_kn=60, ports=None):
-    """Return a detour, an explicit rejection or None for an unchanged clear passage."""
+def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=()):
+    """Return a detour, an explicit rejection or None for an unchanged clear passage.
+
+    ``track`` holds the real positions before and after the gap (GeoJSON polylines): an
+    estimate may fill only the stretch between them, never run over them."""
     hours = (end - start).total_seconds() / 3600
     if hours < 1 or km < 2:
         return None
@@ -158,15 +203,21 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None):
         # The coarse coast mask misses channels. Trust network edges and known port
         # approaches, but check every other connection from an AIS fix to the graph.
         side = "start" if i == 0 else "end" if i == len(nodes) else None
-        if not isfinite(span) or (side and side not in snaps and not clear(p, q)):
+        if not isfinite(span):
             return rejected("unsafe_path")
-        # An untested port approach longer than this means the graph does not reach the port;
-        # the straight line would cut across land (Barranquilla to Santa Marta, Rouen to Dieppe).
-        if side in snaps and span > SNAP_MAX_KM:
+        if side and side not in snaps and not clear(p, q):
             return rejected("unsafe_path")
+        # A port approach may cross the coarse shoreline only near the port itself, and longer
+        # than this the graph does not reach the port (Barranquilla to Santa Marta).
+        if side in snaps:
+            fix, node = (p, q) if side == "start" else (q, p)
+            if span > SNAP_MAX_KM or not clear_from_port(fix, node):
+                return rejected("unsafe_path")
         length += span
     if length > limit:
         return rejected("speed")
     if length > km * 5 or length <= km + 0.001:
         return rejected("invalid_detour")
+    if overlaps(path, track, distance):
+        return rejected("overlaps_track")
     return dict(**gap, path=path, method="sea_route_shortest", filled_km=length, snaps=snaps)

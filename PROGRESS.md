@@ -517,3 +517,35 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - No double counting: a clean method 4 run on the pre-PR-20 backup (method 2) matches the
   upgraded copy on 50,836 of 50,839 legs inside both Silver spans (total difference 1.2 km,
   0.1 t); the 3 others gained a Silver fix since the backup.
+
+### Review fixes for method 4, 27 December 2026
+
+An independent review of c880dbf found eight issues; each has a test that fails on c880dbf.
+
+1. A gap that gained a real position was missed by the replay, its stamp dropped but its CO2
+   kept. The unrepaired values now come from the stamps: distance minus `filled_km` plus
+   `direct_km`; CO2 from `previous_t_co2` (legs the method 3 run repaired), the stamp's CO2 at
+   its start fix (legs the writer built) or, from method 4 on, the stamp's `extra_t`.
+2. Legs without positions were skipped for good. Stamped legs beyond Silver are recomputed from
+   the hot buffer and lake as the writer read them; with no positions left they are rolled back.
+3. The map replaced the real end positions with stored coordinates. An estimate is now drawn only
+   between two consecutive real positions at its exact times and starts and ends at them.
+4. A failed port join was accepted unchecked up to 30 km. It must be clear beyond 5 km of the
+   port fix.
+5. Unchanged legs stayed on version 3 although counted. Every handled leg gets version 4.
+6. A 667 km edge passed the 300 km reach. The reach now applies inside an edge.
+7. Clearance sampled three lines and skipped the first and last kilometre. Now five lines
+   (0, ±0.25, ±0.5 km), the margin narrowing towards the fixes instead of being skipped.
+8. No check against the adjacent real track. An estimate within 0.3 km of the real track on
+   either side (beyond 2 km of its ends) is rejected as `overlaps_track`.
+
+Fresh read-only production copy (57,526 legs), method 3 to 4: 3,455 legs changed distance
+(-41,031.5 km) and 3,157 CO2 (-3,529.55 t). Totals 7,036,470.71 to 6,995,439.22 km and
+751,622.48 to 748,092.93 t. Stamps: 2,218 sea_route_shortest, 638 mixed, 6,345 not_repaired.
+Rejected gaps: 5,162 endpoint_on_land, 3,304 no_path, 2,629 unsafe_path, 258 overlaps_track,
+54 speed, 37 invalid_detour. Heading reversals over 120 degrees: 203 of 3,537 repaired gaps.
+No stamped leg left on an old version; no repaired gap without `extra_t`; Gold all matches.
+No double counting: equal to a clean run from the pre-PR-20 backup on 50,802 of 50,808 legs
+inside both Silver spans (1.2 km, 0.09 t; Silver positions or vessel data changed since).
+20 legs are rolled back approximately in this copy because the scratch run had no lake access;
+production passes the lake path.

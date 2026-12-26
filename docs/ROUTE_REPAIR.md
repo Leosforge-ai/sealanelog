@@ -26,18 +26,24 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    If a fix falls on mapped land, allow its connection only inside an active port geofence
    or terminal zone. Record the matched port in `snaps` and include the whole connection
    in the estimated distance. This straight connector approximates the river or estuary
-   approach. It cannot reproduce every bend. An approach longer than 30 km is rejected: the
-   graph does not reach that port, and the straight line would cut across land (Barranquilla
-   to Santa Marta, Grand-Couronne to Dieppe).
+   approach. It cannot reproduce every bend. The approach may cross the coarse shoreline only
+   within 5 km of the port fix, and it is rejected when longer than 30 km: the graph does not
+   reach that port, and the straight line would cut across land (Barranquilla to Santa Marta,
+   Grand-Couronne to Dieppe).
    searoute joins each fix to its nearest graph node, which can lie behind the ship, so the
    route ran back over water the ship had already sailed with real positions (SICILIA, Palma
    to Valencia on 26 December: a Z east of Ibiza, 148.6 km for a 78 km gap). Each fix now
-   joins the graph at the point furthest along the path, within 300 km, that it sees over
-   water, also part way along an edge; the end fix may also join the start's own connection.
-   A fix snapped to a port counts land only beyond 5 km from it. A join from a fix to the
-   graph keeps a 0.5 km sea margin: it is sampled every 250 m on the line and 0.5 km to
-   either side (only the line itself within 1 km of the fix), so it cannot clip a cape or an
-   islet (the north-east tip of Ibiza clipped by 0.1 km in an earlier version). On the 27 December data
+   joins the graph at the point furthest along the path, within 300 km along it (also inside a
+   longer edge), that it sees over water, also part way along an edge; the end fix may also
+   join the start's own connection. A fix snapped to a port counts land only beyond 5 km from
+   it. A join from a fix to the graph keeps a 0.5 km sea margin: it is sampled every 250 m on
+   the line and on two lines each side, at 0.25 and 0.5 km; near the fix the margin narrows to
+   the distance from it, so a fix may lie close to the shore. It cannot clip a cape or an islet
+   (the north-east tip of Ibiza clipped by 0.1 km in an earlier version).
+   Real positions take precedence: an estimate may not come within 0.3 km of the real track on
+   either side of the gap (up to ten positions less than an hour apart; another gap's straight
+   line is no real track), except within 2 km of its ends. Such a gap is rejected as
+   `overlaps_track` and keeps its straight line. On the 27 December data
    this shortened 2,616 repaired legs by 37,268 km in total and cut heading reversals of
    more than 120 degrees from 1,026 to 271 gaps; those left are bends around land and port
    approaches.
@@ -72,13 +78,23 @@ and refresh cached analysis and legs responses. Never run the offline migration 
 
 Version 4 replaces version 3, which joined a gap to the nearest graph node even behind the ship.
 A leg repaired under version 3 already holds that estimate in its distance and CO2. The version 4
-run reproduces the version 3 run from the stored gaps, takes the leg back to its unrepaired
-distance (stored distance minus each old `filled_km` plus its `direct_km`) and applies only the
-difference to the new run; a stamp the new run does not confirm is removed with its distance.
-The result equals a clean version 4 run from the version 2 values: on the 27 December production
-copy, 50,836 of 50,839 legs inside both Silver spans matched exactly, and the three others differ
-because Silver gained a fix since the backup. A leg is done once its `voyage_emissions` row carries
-version 4, so an interrupted run resumes, and a finished run does nothing.
+run takes it back from the stored stamps, never by detecting the gaps again (a gap may have gained
+a real position since): the distance loses each old `filled_km` and regains its `direct_km`; the
+CO2 returns to the value before the version 3 run (`previous_t_co2`) for legs that run repaired,
+or loses the CO2 each estimate added at the fix where it began for legs the writer built. From
+version 4 on every repaired gap carries `extra_kg` and `extra_t`, the CO2 it adds to the raw run
+and to the stored leg, so a later method can take it back exactly. The new run is applied to the
+unrepaired values once. A stamped leg the retained Silver track does not fully cover is recomputed
+from the positions it was built from (hot buffer and lake, as the writer reads them); with none
+left it is rolled back to its unrepaired values, by the leg's own intensity when the fix an old
+estimate began at is gone (reported as `approximate`). Every leg handled gets version 4, also when
+its values did not change, so an interrupted run resumes and a finished run does nothing.
+
+On the 27 December production copy (57,526 legs) the result equals a clean version 4 run from the
+pre-version-3 backup on 50,802 of the 50,808 legs inside both Silver spans (6,111,026.08 against
+6,111,024.90 km, 664,501.09 against 664,501.00 t). Three of the six gained a Silver position since
+the backup; the other three differ by at most 0.017 t because their vessel data (MRV calibration)
+changed since the backup.
 
 ## Sources and terms
 

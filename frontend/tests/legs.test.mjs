@@ -71,6 +71,18 @@ test('real positions always win over an estimate', () => {
   assert.deepEqual(split.observed, [track])
 })
 
+test('an estimate starts and ends at the real positions, which the solid line keeps', () => {
+  const times = [1, 2, 3, 4].map(hour => `2026-12-19T0${hour}:00:00Z`)
+  const track = times.map((ts, i) => [8 + i, 54 + i / 100, ts, null])
+  // The stored estimate was built from slightly different coordinates than the track shows now.
+  const gap = { start: times[1], end: times[2], path: [[9.01, 53.99], [10, 58], [10.02, 54.05]] }
+  const split = legs.splitTrack(track, [gap])
+  assert.deepEqual(split.observed, [track.slice(0, 2), track.slice(2)])
+  assert.deepEqual(split.gaps[0].path, [[track[1][0], track[1][1]], [10, 58], [track[2][0], track[2][1]]])
+  // No real position at the stored start time: the estimate cannot be anchored and is not drawn.
+  assert.deepEqual(legs.splitTrack(track, [{ ...gap, start: '2026-12-19T01:30:00Z' }]).gaps, [])
+})
+
 test('the real track is drawn above the estimate and the estimate key is not under the legend', async () => {
   const source = await readFile(new URL('../src/components/MaritimeMap.tsx', import.meta.url), 'utf8')
   assert.ok(source.indexOf("id: 'estimated-route'") < source.indexOf("id: 'vessel-track-glow'"))
