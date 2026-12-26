@@ -58,5 +58,5 @@ test('only completed gaps get a dashed path and the solid line stops at both end
   assert.deepEqual(split.gaps[0].path, gap.path)
   assert.deepEqual(legs.splitTrack(track, []).observed, [track])
   assert.deepEqual(legs.splitTrack(track.slice(2), [gap]).gaps, [])
-  assert.match(legs.repairText({filled_km: 122, filled_share: 0.6}), /122.0 km .*60.0%.*Emissions use/)
+  assert.match(legs.repairText({filled_km: 122, filled_share: 0.6}), /^Route repaired because AIS positions were missing: 122\.0 km \(60\.0%\).*Distance and CO₂ include it/)
 })

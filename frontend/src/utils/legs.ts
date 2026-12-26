@@ -120,8 +120,11 @@ export interface Repair {
   path: [number, number][]
 }
 
-export function repairText(leg: Leg) {
-  return `Route repaired. ${leg.filled_km?.toFixed(1)} km (${((leg.filled_share ?? 0)*100).toFixed(1)}%) lacked position data. Emissions use the estimated sea route.`
+/** Plain words, not colour alone: the leg's route was repaired because AIS positions were missing. */
+export function repairText(leg: Pick<Leg, 'filled_km' | 'filled_share'>, t: Translate = english) {
+  return t('Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.', {
+    km: fixed(leg.filled_km ?? 0, 1), share: `${fixed((leg.filled_share ?? 0) * 100, 1)}%`,
+  })
 }
 
 /** Only stored repairs wholly inside this window may interrupt the observed line. */

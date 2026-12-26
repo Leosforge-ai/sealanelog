@@ -159,6 +159,8 @@ SeaLaneLog is built on openly published data. The same list, with the same credi
 | [GEBCO](https://www.gebco.net/) | Bathymetry (sea depth) shading on the Chart basemap. | © GEBCO. See gebco.net for terms of use. |
 | [OpenSeaMap](https://www.openseamap.org/) | Seamark overlay (buoys, beacons, lights). | © OpenSeaMap contributors. |
 | [EOX Sentinel-2 cloudless](https://s2maps.eu/) | Satellite basemap. | Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0 (non-commercial, share-alike). Contains modified Copernicus Sentinel data. |
+| [searoute-py / Eurostat SeaRoute / ORNL](https://github.com/genthalili/searoute-py) | Maritime network for estimating the sea route of a finished leg where AIS positions are missing. Only the estimated route is drawn and measured; the network itself is not published. | searoute-py by Gent Halili, Apache 2.0. Network based on Oak Ridge National Laboratory CTA Transportation Network Group, Global Shipping Lane Network, World, 2000, enriched by Eurostat SeaRoute (EUPL 1.2) and extended by searoute-py. |
+| [GSHHG / roaring-landmask](https://www.soest.hawaii.edu/pwessel/gshhg/) | Land and sea test for estimated routes: a route that crosses land is rejected. | GSHHG by Wessel and Smith (J. Geophys. Res. 101, 8741-8743, 1996), GNU LGPL 3.0, read through roaring-landmask (MIT). |
 
 The full list with retrieval notes is in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 

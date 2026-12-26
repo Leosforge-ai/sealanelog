@@ -171,11 +171,15 @@ def leg_emissions(
     compressed to a few points (Silver), so that both versions see the same activity.
     """
     result = LegEmissions(method_version=version)
+    # The fastest speed the ship reported on this leg (AIS 102.3 means not available), with a
+    # margin and a 15 kn floor, bounds the speed a repaired passage may imply.
+    top = max((fix[3] for fix in fixes if fix[3] is not None and 0 < fix[3] < 50), default=0)
+    max_kn = min(60, max(15, 1.25 * top))
     for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
         if version >= 3 and segment_nm >= 2 / KM_PER_NM:
             gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                         _haversine_nm, history)
+                         _haversine_nm, history, max_kn)
             if gap:
                 result.repairs.append(gap)
                 segment_nm = gap["filled_km"] / KM_PER_NM

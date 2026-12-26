@@ -400,3 +400,17 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
   502 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 102,
   skipped 8 and failed 0. Public context and replay requests returned 403 without Set-Cookie.
+
+### Review fixes, 26 December 2026
+
+- Implied speed limit: a repaired passage may imply at most 1.25 times the fastest SOG the ship
+  reported on the leg (15 to 60 kn), no longer a flat 60 kn. Before, a Kiel Canal transit with a
+  20 h gap (Elbe mouth to Rostock at 12 kn) was redrawn around Skagen at 1,011 km and 27 kn.
+  The snapshot figures above predate this rule and must be measured again on a copy.
+- A clear direct line is stamped `direct`, not `sea_route_shortest`.
+- German About text, German UI strings, the analysis methods entry (EN and DE) and the
+  source credits (About table, README, DATA_SOURCES.md) for searoute-py, Eurostat, ORNL,
+  GSHHG and roaring-landmask. The high-contrast dash uses the high-contrast track colour.
+- Tests: canal regression, `direct` label, implied-speed rejection, and the method run on a
+  stored leg (repaired once, distance difference added, CO₂ scaled, version 3, rerun is a no-op).
+- Loading the GSHHG mask adds about 1.1 GB resident memory to the backend process.

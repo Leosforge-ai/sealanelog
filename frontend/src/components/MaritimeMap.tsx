@@ -379,7 +379,7 @@ export default function MaritimeMap({
         }),
         new PathLayer({
           id: 'estimated-route', data: gaps, getPath: g => g.path,
-          getColor: [...paint.track], getWidth: 4, widthUnits: 'pixels',
+          getColor: mode === 'contrast' ? hc.track as [number, number, number, number] : [...paint.track] as [number, number, number, number], getWidth: 4, widthUnits: 'pixels',
           extensions: [new PathStyleExtension({ dash: true })], getDashArray: [3, 2],
         }),
         ...heavy,
@@ -425,7 +425,7 @@ export default function MaritimeMap({
       <div className="fixed inset-0" data-testid="map">
         <div ref={container} className="size-full" role="region" aria-label={t('Maritime map')} />
       </div>
-      {gaps.length > 0 && <div className="glass fixed bottom-12 left-4 z-10 rounded-xl p-2 text-sm">– – – Estimated sea route through missing AIS data</div>}
+      {gaps.length > 0 && <div className="glass fixed bottom-12 left-4 z-10 rounded-xl p-2 text-sm">– – – {t('Estimated sea route through missing AIS data')}</div>}
       {hover && (vessel || port) && (
         <div role="tooltip" data-testid="hover-tooltip"
           className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs leading-5"

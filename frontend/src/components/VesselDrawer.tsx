@@ -228,7 +228,7 @@ export default function VesselDrawer({
         )}
         {tab === 'Emissions' && (
           <>
-            {repairedLegs.length > 0 && <details open><summary>Completed legs with missing AIS data</summary>{repairedLegs.map(leg => <p key={leg.voyage_id}>{leg.departed.slice(0,10)} · {repairText(leg)}</p>)}</details>}
+            {repairedLegs.length > 0 && <details open><summary>{t('Completed legs with missing AIS data')}</summary>{repairedLegs.map(leg => <p key={leg.voyage_id}>{leg.departed.slice(0,10)} · {repairText(leg, t)}</p>)}</details>}
             {estimate?.emissions_basis ? (
               <>
                 <span className="inline-block rounded-full px-2 py-0.5 font-mono text-xs"

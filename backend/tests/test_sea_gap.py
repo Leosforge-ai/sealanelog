@@ -4,6 +4,8 @@ import duckdb
 import pytest
 
 from app.db.connection import migrate
+from app.db.drift_pipeline import ensure_schema
+from app.db.emission_method import apply_emission_method
 from app.db.writer import apply_repairs
 from app.engines.sea_gap import common_route, crosses
 from app.engines.voyages import _haversine_nm, leg_emissions
@@ -54,8 +56,23 @@ def test_time_distance_and_land_detection():
     assert not segment(1, 4.1).repairs
     assert not segment(12, 4.001).repairs
     assert segment(4, 4.1).repairs
-    assert segment(1, 5).repairs
+    assert segment(2.5, 5).repairs[0]["method"] == "direct"
+    # 64 km in one hour is 35 kn: a position error, not a passage to estimate.
+    assert not segment(1, 5).repairs
     assert crosses([8, 55], [11, 55], 190)
+
+
+def test_canal_transit_is_not_redrawn_around_skagen():
+    # Elbe mouth to Rostock in 20 h at 12 kn fits the Kiel Canal (about 290 km); the sea graph
+    # has no canal and would go around Skagen (about 1,010 km, 27 kn). The gap stays unrepaired.
+    fixes = [
+        (START, 54.0, 8.45, 12, 0),
+        (START + timedelta(hours=20), 54.25, 12.1, 12, 0),
+    ]
+    assert not leg_emissions(fixes, SHIP, MRV).repairs
+    # A ship that reported 25 kn on the leg could have sailed around Skagen in that time.
+    fast = [(START, 54.0, 8.45, 25, 0), (START + timedelta(hours=20), 54.25, 12.1, 25, 0)]
+    assert leg_emissions(fast, SHIP, MRV).repairs[0]["method"] == "sea_route_shortest"
 
 
 def test_repeated_dense_passage_required():
@@ -63,3 +80,38 @@ def test_repeated_dense_passage_required():
     args = ([4, 55], [5, 55], START + timedelta(days=1), _haversine_nm)
     assert not common_route([track] * 2, *args)
     assert common_route([track] * 3, *args)[10] == [4.45, 55]
+
+
+def test_stored_leg_is_repaired_once_by_the_method_run():
+    fixes = [(START, 54.041613, 8.014983), (START + timedelta(hours=73), 58.355787, 20.704868)]
+    direct = _haversine_nm(*fixes[0][1:], *fixes[1][1:])
+    with duckdb.connect(":memory:") as db:
+        migrate(db)
+        ensure_schema(db)
+        db.executemany(
+            "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots,"
+            " nav_status, source, record_kind) VALUES (?, ?, ?, ?, 12, 0, 'test', 'underway')",
+            [(SHIP.mmsi, *fix) for fix in fixes],
+        )
+        # The stored distance came from raw positions and is 10 nm longer than the Silver chord.
+        db.execute(
+            """INSERT INTO voyages (voyage_id, mmsi, origin_port_id, dest_port_id, departure_ts,
+                   arrival_ts, actual_sailed_km, actual_sailed_nm, estimated_voyage_ttw_t_co2,
+                   ttw_kg_co2_per_nm, intensity_source, commercial_safe)
+               VALUES ('a>b', ?, 'a', 'b', ?, ?, ?, ?, 100, 1, 'AIS_PHYSICS', true)""",
+            [SHIP.mmsi, fixes[0][0], fixes[1][0], (direct + 10) * 1.852, direct + 10],
+        )
+        db.execute("INSERT INTO voyage_emissions (voyage_id, method_version, basis, computed_at)"
+                   " VALUES ('a>b', 2, 'positions', ?)", [START])  # fmt: skip
+        summary = apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
+        assert summary["repaired"] == 1
+        nm, t, gap_fill, filled_km, version, previous = db.execute(
+            """SELECT actual_sailed_nm, estimated_voyage_ttw_t_co2, gap_fill, filled_km,
+                      method_version, previous_t_co2
+               FROM voyages JOIN voyage_repairs USING (voyage_id)
+               JOIN voyage_emissions USING (voyage_id)"""
+        ).fetchone()
+        assert gap_fill == "sea_route_shortest"
+        assert nm == pytest.approx(direct + 10 + (filled_km / 1.852 - direct))
+        assert t > 100 and previous == 100 and version == 3
+        assert apply_emission_method(lambda operation: operation(db)) is None

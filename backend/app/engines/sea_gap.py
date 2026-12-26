@@ -27,7 +27,9 @@ def crosses(a, b, km):
     )
 
 
-def repair(start, end, a, b, km, distance, history=None):
+def repair(start, end, a, b, km, distance, history=None, max_kn=60):
+    """``max_kn`` caps the implied speed along the estimate; a detour the ship could not have
+    sailed in the time (a Kiel Canal transit drawn around Skagen) is rejected."""
     hours = (end - start).total_seconds() / 3600
     if hours <= 0 or km < 2 or abs(a[0] - b[0]) > 180:
         return None
@@ -43,7 +45,7 @@ def repair(start, end, a, b, km, distance, history=None):
     if path:
         method = "sea_route_common"
     elif not blocked:
-        path = [a, b]
+        path, method = [a, b], "direct"
     else:
         try:
             route = searoute.searoute(a, b, append_orig_dest=True)
@@ -58,7 +60,7 @@ def repair(start, end, a, b, km, distance, history=None):
         if abs(p[0] - q[0]) > 180 or crosses(p, q, span):
             return None
         length += span
-    if length > hours * 60 * 1.852 or length > km * 5:
+    if length > hours * max_kn * 1.852 or length > km * 5:
         return None
     return dict(
         start=utc(start), end=utc(end), path=path, method=method, filled_km=length, direct_km=km

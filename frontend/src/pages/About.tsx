@@ -89,6 +89,18 @@ export const sources = [
     licence: 'Sentinel-2 cloudless by EOX, CC BY-NC-SA 4.0 (non-commercial, share-alike). Contains modified Copernicus Sentinel data.',
     href: 'https://s2maps.eu/',
   },
+  {
+    name: 'searoute-py / Eurostat SeaRoute / ORNL',
+    use: 'Maritime network for estimating the sea route of a finished leg where AIS positions are missing. Only the estimated route is drawn and measured; the network itself is not published.',
+    licence: 'searoute-py by Gent Halili, Apache 2.0. Network based on Oak Ridge National Laboratory CTA Transportation Network Group, Global Shipping Lane Network, World, 2000, enriched by Eurostat SeaRoute (EUPL 1.2) and extended by searoute-py.',
+    href: 'https://github.com/genthalili/searoute-py',
+  },
+  {
+    name: 'GSHHG / roaring-landmask',
+    use: 'Land and sea test for estimated routes: a route that crosses land is rejected.',
+    licence: 'GSHHG by Wessel and Smith (J. Geophys. Res. 101, 8741-8743, 1996), GNU LGPL 3.0, read through roaring-landmask (MIT).',
+    href: 'https://www.soest.hawaii.edu/pwessel/gshhg/',
+  },
 ]
 
 
@@ -108,6 +120,8 @@ const usedForDe: Record<string, string> = {
   'GEBCO': 'Bathymetrie (Meerestiefe) als Schattierung der Basiskarte Chart.',
   'OpenSeaMap': 'Seezeichen-Ebene (Tonnen, Baken, Feuer).',
   'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
+  'searoute-py / Eurostat SeaRoute / ORNL': 'Seewegenetz, mit dem der Seeweg einer abgeschlossenen Fahrt geschätzt wird, wo AIS-Positionen fehlen. Nur der geschätzte Weg wird gezeichnet und gemessen; das Netz selbst wird nicht veröffentlicht.',
+  'GSHHG / roaring-landmask': 'Land-See-Prüfung geschätzter Wege: Ein Weg über Land wird verworfen.',
 }
 function AboutEn() {
   return (
@@ -178,8 +192,8 @@ function AboutEn() {
       </ul>
       <p>
         Limits: values are estimates for a single ship at a single moment. They do not know the real engine, load, weather,
-        fuel type or cargo. They cover tank-to-wheel only: no fuel supply chain (well-to-tank), no GLEC adjustment
-        and no allocation to cargo. Do not use them for reporting or compliance. Completed legs can include estimated sea routes.
+        fuel type or cargo. They cover tank-to-wheel only: no fuel supply chain (well-to-tank), no shortest feasible
+        port-to-port distance or GLEC distance adjustment, and no allocation to cargo. Do not use them for reporting or compliance. Completed legs can include estimated sea routes.
       </p>
       <h3>Missing positions on completed legs</h3>
       <p>
@@ -189,7 +203,10 @@ function AboutEn() {
         the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
         (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
         We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
-        {' '}and GSHHG. We cannot confirm the ship’s actual course, clearance or canal access.
+        {' '}and GSHHG. An estimate is rejected when the ship could not have sailed it in the time between
+        the two positions at up to 1.25 times the fastest speed it reported on the leg (at least 15 knots). The
+        network has no Kiel Canal, so a canal transit is not redrawn around Skagen; it keeps the measured distance.
+        We cannot confirm the ship’s actual course, draught clearance or canal access.
       </p>
       <p>
         Dashes mark estimated routes. The Legs tab shows how much distance was estimated. This distance
@@ -309,16 +326,35 @@ function AboutDe() {
       </ul>
       <p>
         Grenzen: Die Werte sind Schätzungen für ein einzelnes Schiff zu einem einzelnen Zeitpunkt. Sie kennen weder den tatsächlichen Motor, die Last, das Wetter,
-        die Treibstoffart noch die Ladung. Sie decken nur Tank-to-Wheel ab: keine Treibstoff-Lieferkette (Well-to-Tank), keine kürzeste Route
-        und keine Zuordnung zur Ladung. Verwenden Sie sie nicht für Berichte oder Nachweise. Strecken einer Reise sind die Summen der gefahrenen AIS-Abschnitte
-        und nur so vollständig wie die AIS-Abdeckung.
+        die Treibstoffart noch die Ladung. Sie decken nur Tank-to-Wheel ab: keine Treibstoff-Lieferkette (Well-to-Tank), keine kürzeste
+        Hafen-zu-Hafen-Distanz oder GLEC-Distanzanpassung und keine Zuordnung zur Ladung. Verwenden Sie sie nicht für Berichte oder Nachweise. Abgeschlossene Fahrten können geschätzte Seewege enthalten.
+      </p>
+      <h3>Fehlende Positionen auf abgeschlossenen Fahrten</h3>
+      <p>
+        Methode 3 prüft Bewegungen von mindestens 2 km, wenn zwei Positionen drei Stunden oder 50 km auseinanderliegen
+        oder die Linie zwischen ihnen über Land führt. Bei langen Lücken suchen wir eine wiederholte Passage auf demselben
+        Hafenpaar. Sonst nehmen wir eine freie direkte Linie über Wasser oder den kürzesten Weg im Netz
+        von <a href="https://github.com/genthalili/searoute-py">searoute-py</a> (ORNL
+        und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir
+        mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Eine Schätzung wird
+        verworfen, wenn das Schiff sie in der Zeit zwischen den beiden Positionen nicht hätte fahren können, bei höchstens
+        dem 1,25-Fachen der schnellsten auf der Fahrt gemeldeten Geschwindigkeit (mindestens 15 Knoten). Das Netz kennt
+        den Nord-Ostsee-Kanal nicht; eine Kanalpassage wird daher nicht um Skagen umgeleitet und behält die gemessene
+        Strecke. Den tatsächlichen Kurs, den Tiefgang und die Kanalzulassung des Schiffs kennen wir nicht.
+      </p>
+      <p>
+        Gestrichelte Linien zeigen geschätzte Wege. Der Reiter Fahrten zeigt, wie viel Strecke geschätzt wurde. Diese
+        Strecke geht in das CO₂ abgeschlossener Fahrten und in die Summen der Analyse ein. Schätzungen können zu hoch oder
+        zu niedrig sein. Manche Lücken haben keinen passenden Weg oder keine gespeicherten Positionen mehr und bleiben
+        ungeschätzt. Live-Positionen und laufende Fahrten erhalten nie geschätzte Punkte. GLEC-Distanzanpassungen
+        erfolgen nachgelagert, nicht hier.
       </p>
       <h3>Fahrten zwischen Hafenanläufen</h3>
       <p>
         Der Reiter Fahrten eines Schiffs listet jede Fahrt von einem Hafenanlauf zum nächsten, neueste zuerst, mit der
         tatsächlichen Abfahrts- und Ankunftszeit in UTC, der Dauer, der laut AIS gefahrenen Strecke, dem Tank-to-Wheel-CO₂ der
         Fahrt in Tonnen, seiner Intensität in kg CO₂ pro Seemeile (zum Vergleich von Fahrten und Schiffen), der Grundlage der
-        Schätzung und der AIS-Abdeckung. Bei geringer Abdeckung sind Strecke und CO₂ Untergrenzen. Der Reiter öffnet sich als
+        Schätzung und der AIS-Abdeckung. Fehlende Positionen können zu Unter- oder Überschätzungen führen. Der Reiter öffnet sich als
         vollständige Tabelle und lässt sich als CSV mit ungerundeten Werten herunterladen. Die Fahrten beginnen am 1. Dezember
         2026; die Fahrt, auf der ein Schiff gerade ist, zeigt Ziel und ETA nur so, wie die Besatzung sie eingegeben hat, und
         Strecke und CO₂ folgen bei Ankunft.
