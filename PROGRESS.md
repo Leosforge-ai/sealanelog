@@ -476,3 +476,22 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
   13 km, Cape Malea 10 km, Kefalonia 6 km), which shorten rather than lengthen a route.
 - Isolated `make test` exited 0: backend 510 passed, ruff clean, TypeScript and Vite passed,
   node 103 passed, 8 skipped, 0 failed.
+
+## 2026-12-27 · Route repair: no run-back over the real track; real positions take precedence
+
+- Cause: searoute joins each fix to its nearest graph node even when it lies behind the
+  ship. The earlier fix skipped such nodes only when the next node was visible, so the route
+  still ran back over water the ship had sailed with real positions. Example: SICILIA, Palma
+  to Valencia, 26 December, a Z east of Ibiza, 148.6 km for a 78 km gap (now 83 km).
+- Fix (`sea_gap.pull`): each fix joins the graph at the point furthest along the path, within
+  300 km, that it sees over water, also part way along an edge; the end fix may also join
+  the start's connection; a port-snapped fix counts land only beyond 5 km.
+- Measured on a read-only production copy (27 December, 3,339 repaired legs, 4,129 gaps):
+  2,616 legs shorten, 37,268 km in total. Gaps with a heading reversal over 120 degrees fall
+  from 1,026 (953 legs) to 271; those left are bends around land and port approaches.
+- Owner rule: real positions always take precedence. Estimates fill only the stretch between
+  two real positions; the map draws the real track above the dashes and drops an estimate
+  whenever the shown track has a real position inside it. Methodology, About and analysis
+  text (EN and DE). The estimate key moved from under the legend to the top centre.
+- Tests: SICILIA regression (no reversal over 120 degrees, under 115 km, connectors clear),
+  updated distances, frontend precedence and layer order tests.

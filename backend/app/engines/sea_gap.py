@@ -15,6 +15,10 @@ from app.geo import Point
 from app.schemas import Port
 
 SNAP_MAX_KM = 30
+# How far along the graph path a fix may join it directly (km).
+PULL_KM = 300
+# Around a fix snapped to a port, land within this distance is the port itself (km).
+PORT_KM = 5
 
 
 @cache
@@ -40,6 +44,27 @@ def port_index(db):
 
     ports = [Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")]
     return PortIndex(active_ports(ports), terminal_zones())
+
+
+def pull(fix, line, clear, distance, reach_km=PULL_KM, step_km=2):
+    """``line`` from the point furthest along it, within ``reach_km``, that ``fix`` sees.
+
+    The point may lie part way along an edge; the nodes before it are dropped."""
+    candidates, walked = [line], 0.0
+    for i, (p, q) in enumerate(pairwise(line)):
+        span = distance(p[1], p[0], q[1], q[0]) * 1.852
+        steps = max(1, ceil(span / step_km))
+        for k in range(1, steps):
+            t = k / steps
+            candidates.append([[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], *line[i + 1:]])
+        candidates.append(line[i + 1:])
+        walked += span
+        if walked >= reach_km:
+            break
+    for rest in reversed(candidates):
+        if clear(fix, rest[0]):
+            return rest
+    return line
 
 
 def repair(start, end, a, b, km, distance, max_kn=60, ports=None):
@@ -83,15 +108,22 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None):
         km = distance(p[1], p[0], q[1], q[0]) * 1.852
         return abs(p[0] - q[0]) <= 180 and not crosses(p, q, km)
 
-    # searoute joins each fix to its nearest graph node, which can lie behind the ship. Skip
-    # such nodes while the straight join to the next one stays over water. A snapped port
-    # endpoint lies on the coarse shoreline and cannot be tested, so it keeps its node.
-    if "start" not in snaps:
-        while len(nodes) > 1 and clear(a, nodes[1]):
-            nodes.pop(0)
-    if "end" not in snaps:
-        while len(nodes) > 1 and clear(nodes[-2], b):
-            nodes.pop()
+    def clear_from_port(p, q):
+        # A snapped fix lies on the coarse shoreline of its port: land counts only beyond it.
+        km = distance(p[1], p[0], q[1], q[0]) * 1.852
+        if km <= PORT_KM:
+            return True
+        t = PORT_KM / km
+        return clear([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], q)
+
+    # searoute joins each fix to its nearest graph node, which can lie behind the ship, so the
+    # route ran back to it first, over water the ship had already sailed with real positions.
+    # Join each fix instead to the point furthest along the graph path that it sees over
+    # water, also part way along an edge, so an estimate never runs back over the real track.
+    nodes = pull(a, nodes, clear_from_port if "start" in snaps else clear, distance)
+    # The end may also join the start's own connection, when the path has passed it by.
+    back = pull(b, [*nodes[::-1], a], clear_from_port if "end" in snaps else clear, distance)
+    nodes = back[::-1][1:] or nodes
     path = [a, *nodes, b]
     length = 0
     for i, (p, q) in enumerate(pairwise(path)):

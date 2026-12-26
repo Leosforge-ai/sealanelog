@@ -28,7 +28,7 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
     result = leg_emissions(fixes, SHIP, MRV)
     assert old.nm * 1.852 == pytest.approx(917.8, abs=1)
     # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures.
-    assert result.nm * 1.852 == pytest.approx(1474, abs=2)
+    assert result.nm * 1.852 == pytest.approx(1470, abs=2)
     path = result.repairs[0]["path"]
     for a, n1, n2 in ((path[0], path[1], path[2]), (path[-1], path[-2], path[-3])):
         hop = _haversine_nm(a[1], a[0], n1[1], n1[0]) + _haversine_nm(n1[1], n1[0], n2[1], n2[0])
@@ -180,7 +180,7 @@ def test_known_hamburg_approach_is_included_only_in_port(terminal):
     assert gap["snaps"] == {"start": "UN:DEHAM"}
     assert gap["path"][0] == [9.97, 53.545]
     assert gap["path"][1] != gap["path"][0]
-    assert gap["filled_km"] == pytest.approx(150.814, abs=0.1)
+    assert gap["filled_km"] == pytest.approx(148.875, abs=0.1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -189,7 +189,7 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert gap["snaps"] == {}
-    assert gap["filled_km"] == pytest.approx(2015.4, abs=1)
+    assert gap["filled_km"] == pytest.approx(2000.0, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -213,3 +213,26 @@ def test_port_far_from_the_graph_is_not_joined_across_land():
     # Without the limit: 134 km direct drawn as 238 km through the node near Santa Marta.
     assert not result.repairs
     assert result.rejected[0]["reason"] == "unsafe_path"
+
+
+def _turns(path):
+    """Heading changes in degrees between consecutive legs of a GeoJSON path."""
+    from math import atan2, degrees
+
+    bearings = [degrees(atan2(q[0] - p[0], q[1] - p[1])) for p, q in zip(path, path[1:])
+                if (q[0] - p[0], q[1] - p[1]) != (0, 0)]
+    return [abs((b - a + 180) % 360 - 180) for a, b in zip(bearings, bearings[1:])]
+
+
+def test_route_does_not_run_back_to_a_node_behind_the_ship():
+    # SICILIA, Palma to Valencia, 26 December: the line passes over Ibiza. The nearest graph
+    # node to the first fix lay 30 km east, behind the ship, and the route ran back to it
+    # (148.6 km, a Z over open water). The fix now joins the graph part way along that edge.
+    fixes = [(START, 39.025, 1.751, 18, 0), (START + timedelta(hours=4), 38.977, 0.85, 18, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert max(_turns(gap["path"])) < 120
+    assert gap["filled_km"] < 115
+    path = gap["path"]
+    for p, q in zip(path, path[1:]):
+        if p in (path[0], path[-1]) or q in (path[0], path[-1]):
+            assert not crosses(p, q, _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852)

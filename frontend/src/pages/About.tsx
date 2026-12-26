@@ -214,7 +214,9 @@ function AboutEn() {
         Dashes mark estimated routes. The Legs tab shows how much distance was estimated. This distance
         feeds completed-leg CO₂ and analysis totals. Estimates may be high or low. Some gaps lack a
         suitable route or retained positions and remain unrepaired. Live positions and unfinished legs
-        never receive estimated points. GLEC distance adjustments stay downstream.
+        never receive estimated points. Real positions always take precedence: an estimate only fills the
+        stretch between two real positions, never replaces or overlaps them, and the real track is drawn above
+        it. GLEC distance adjustments stay downstream.
       </p>
       <h3>Legs between port calls</h3>
       <p>
@@ -350,7 +352,9 @@ function AboutDe() {
         Gestrichelte Linien zeigen geschätzte Wege. Der Reiter Fahrten zeigt, wie viel Strecke geschätzt wurde. Diese
         Strecke geht in das CO₂ abgeschlossener Fahrten und in die Summen der Analyse ein. Schätzungen können zu hoch oder
         zu niedrig sein. Manche Lücken haben keinen passenden Weg oder keine gespeicherten Positionen mehr und bleiben
-        ungeschätzt. Live-Positionen und laufende Fahrten erhalten nie geschätzte Punkte. GLEC-Distanzanpassungen
+        ungeschätzt. Live-Positionen und laufende Fahrten erhalten nie geschätzte Punkte. Echte Positionen haben immer
+        Vorrang: Eine Schätzung füllt nur die Strecke zwischen zwei echten Positionen, ersetzt oder überlagert sie nie,
+        und die echte Spur wird darüber gezeichnet. GLEC-Distanzanpassungen
         erfolgen nachgelagert, nicht hier.
       </p>
       <h3>Fahrten zwischen Hafenanläufen</h3>

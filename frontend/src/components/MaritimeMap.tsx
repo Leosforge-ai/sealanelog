@@ -347,6 +347,12 @@ export default function MaritimeMap({
     const pulse = 0.5 + 0.5 * Math.sin(phase / 380)
     overlay.current?.setProps({
       layers: [
+        // Drawn first: the real track always lies above an estimate.
+        new PathLayer({
+          id: 'estimated-route', data: gaps, getPath: g => g.path,
+          getColor: mode === 'contrast' ? hc.track as [number, number, number, number] : [...paint.track] as [number, number, number, number], getWidth: 4, widthUnits: 'pixels',
+          extensions: [new PathStyleExtension({ dash: true })], getDashArray: [3, 2],
+        }),
         new PathLayer<TrackPoint[]>({
           id: 'vessel-track-glow',
           data: observed.filter(part => part.length > 1),
@@ -376,11 +382,6 @@ export default function MaritimeMap({
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
-        }),
-        new PathLayer({
-          id: 'estimated-route', data: gaps, getPath: g => g.path,
-          getColor: mode === 'contrast' ? hc.track as [number, number, number, number] : [...paint.track] as [number, number, number, number], getWidth: 4, widthUnits: 'pixels',
-          extensions: [new PathStyleExtension({ dash: true })], getDashArray: [3, 2],
         }),
         ...heavy,
         new ScatterplotLayer<LiveVessel>({
@@ -425,7 +426,11 @@ export default function MaritimeMap({
       <div className="fixed inset-0" data-testid="map">
         <div ref={container} className="size-full" role="region" aria-label={t('Maritime map')} />
       </div>
-      {gaps.length > 0 && <div className="glass fixed bottom-12 left-4 z-10 rounded-xl p-2 text-sm">– – – {t('Estimated sea route through missing AIS data')}</div>}
+      {gaps.length > 0 && (
+        <p className="glass pointer-events-none fixed left-1/2 top-[calc(max(0.75rem,var(--sat))+4.25rem)] z-20 max-w-[calc(100vw-7rem)] -translate-x-1/2 rounded-xl px-3 py-1.5 text-center text-sm">
+          – – – {t('Estimated sea route through missing AIS data')}
+        </p>
+      )}
       {hover && (vessel || port) && (
         <div role="tooltip" data-testid="hover-tooltip"
           className="glass pointer-events-none fixed z-30 max-w-64 rounded-xl px-3 py-2 text-xs leading-5"

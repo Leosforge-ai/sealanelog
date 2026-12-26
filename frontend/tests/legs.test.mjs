@@ -61,6 +61,23 @@ test('only completed gaps get a dashed path and the solid line stops at both end
   assert.match(legs.repairText({filled_km: 122, filled_share: 0.6}), /^Route repaired because AIS positions were missing: 122\.0 km \(60\.0%\).*Distance and CO₂ include it/)
 })
 
+test('real positions always win over an estimate', () => {
+  const times = [1, 2, 3, 4].map(hour => `2026-12-19T0${hour}:00:00Z`)
+  const track = times.map((ts, i) => [8 + i, 54, ts, null])
+  // A stored estimate from 01:00 to 04:00 would hide the real positions at 02:00 and 03:00.
+  const gap = { start: times[0], end: times[3], path: [[8, 54], [9, 56], [11, 54]] }
+  const split = legs.splitTrack(track, [gap])
+  assert.deepEqual(split.gaps, [])
+  assert.deepEqual(split.observed, [track])
+})
+
+test('the real track is drawn above the estimate and the estimate key is not under the legend', async () => {
+  const source = await readFile(new URL('../src/components/MaritimeMap.tsx', import.meta.url), 'utf8')
+  assert.ok(source.indexOf("id: 'estimated-route'") < source.indexOf("id: 'vessel-track-glow'"))
+  const key = source.slice(source.indexOf("t('Estimated sea route through missing AIS data')") - 400)
+  assert.doesNotMatch(key.slice(0, 400), /bottom-/)
+})
+
 test('rejected gaps disclose the unchanged distance, including on mixed legs', () => {
   const rejected = legs.repairText({ gap_fill: 'not_repaired' })
   assert.match(rejected, /^Gap not repaired.*straight line/)

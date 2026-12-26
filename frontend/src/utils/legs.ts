@@ -130,11 +130,13 @@ export function repairText(leg: Pick<Leg, 'gap_fill' | 'filled_km' | 'filled_sha
   return leg.gap_fill === 'mixed' ? `${repaired} ${rejected}` : repaired
 }
 
-/** Only stored repairs wholly inside this window may interrupt the observed line. */
+/** Only stored repairs wholly inside this window may interrupt the observed line. Real positions
+ * always win: an estimate is drawn only where the track has no position between its two ends. */
 export function splitTrack(track: TrackPoint[], repairs: Repair[]) {
   const times = track.map(p => Date.parse(p[2]))
   const gaps = repairs.map(g => ({ ...g, from: Date.parse(g.start), to: Date.parse(g.end) }))
     .filter(g => times[0] <= g.from && g.to <= times[times.length - 1])
+    .filter(g => !times.some(time => g.from < time && time < g.to))
     .sort((a, b) => a.from - b.from)
   const observed: TrackPoint[][] = []
   let current: TrackPoint[] = []

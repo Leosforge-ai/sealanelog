@@ -2,7 +2,13 @@
 
 A repair describes a missing passage between two fixes within a finished port-to-port leg.
 No estimated fix enters AIS storage, live vessel state, replay, observed position counts or coverage.
-The general track statistics still describe the observed data. The map uses dashes when both
+The general track statistics still describe the observed data.
+
+Real positions always take precedence over estimates. An estimate fills only the stretch
+between two consecutive real positions of a finished leg; it never replaces, overlaps or
+contradicts a real position. Live tracks and unfinished legs show real positions only. The map
+draws the real track above the dashed estimate and leaves out an estimate wherever the
+displayed track holds a real position between its two ends. The map uses dashes when both
 endpoints of a stored repair fall in the displayed window and the leg is among the last 200.
 
 ## Decision and uncertainty
@@ -23,10 +29,15 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    approach. It cannot reproduce every bend. An approach longer than 30 km is rejected: the
    graph does not reach that port, and the straight line would cut across land (Barranquilla
    to Santa Marta, Grand-Couronne to Dieppe).
-   searoute joins each fix to its nearest graph node, which can lie behind the ship. At a fix
-   on water, nodes are skipped while the straight join to the next node stays clear of land,
-   so the route does not run back to that node first. On the 26 December snapshot this
-   backtracking had added about 82,000 km.
+   searoute joins each fix to its nearest graph node, which can lie behind the ship, so the
+   route ran back over water the ship had already sailed with real positions (SICILIA, Palma
+   to Valencia on 26 December: a Z east of Ibiza, 148.6 km for a 78 km gap). Each fix now
+   joins the graph at the point furthest along the path, within 300 km, that it sees over
+   water, also part way along an edge; the end fix may also join the start's own connection.
+   A fix snapped to a port counts land only beyond 5 km from it. On the 27 December data
+   this shortened 2,616 repaired legs by 37,268 km in total and cut heading reversals of
+   more than 120 degrees from 1,026 to 271 gaps; those left are bends around land and port
+   approaches.
    Reject unknown land endpoints, other connectors crossing land, antimeridian jumps,
    missing paths, detours above five times the chord and implied speeds above 1.25 times
    the fastest SOG reported on the leg (floor 15 kn, cap 60 kn). Keep the original distance
