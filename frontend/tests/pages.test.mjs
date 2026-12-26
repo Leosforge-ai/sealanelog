@@ -50,6 +50,8 @@ test('static pages resolve from their pathnames', () => {
   assert.equal(pageForPath('/impressum'), 'impressum')
   assert.equal(pageForPath('/datenschutz'), 'datenschutz')
   assert.equal(pageForPath('/contact'), 'contact')
+  assert.equal(pageForPath('/contact/sent'), 'contact-sent')
+  assert.equal(pageForPath('/contact/error'), 'contact-error')
   assert.equal(pageForPath('/Impressum/'), 'impressum')
   for (const path of ['/', '', '/index.html', '/api/health', '/ws/live', '/impressum/x', '/aboutus', '/__proto__', '/constructor']) {
     assert.equal(pageForPath(path), null, path)
@@ -68,7 +70,7 @@ test('direct loads of the legal pages stay off the worker and fall back to the S
   const routes = JSON.parse(await readFile(new URL('../dist/_routes.json', import.meta.url), 'utf8'))
   const matches = (path) => routes.include.some((rule) => path.startsWith(rule.replace(/\*$/, ''))) 
     && !routes.exclude.some((rule) => path.startsWith(rule.replace(/\*$/, '')))
-  for (const path of ['/about', '/impressum', '/datenschutz', '/contact', '/impressum/', '/']) assert.equal(matches(path), false, path)
+  for (const path of ['/about', '/impressum', '/datenschutz', '/contact', '/contact/sent', '/contact/error', '/impressum/', '/']) assert.equal(matches(path), false, path)
   assert.equal(matches('/api/vessels'), true)
   assert.equal(matches('/ws/live'), true)
   assert.match(await readFile(new URL('../dist/_redirects', import.meta.url), 'utf8'), /^\/\*\s+\/index\.html\s+200/m)

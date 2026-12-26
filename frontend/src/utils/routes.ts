@@ -1,11 +1,13 @@
 // The map is the default view; these static pages are served by the same SPA shell.
-export type PageId = 'about' | 'impressum' | 'datenschutz' | 'contact' | 'analysis' | 'heatmap'
+export type PageId = 'about' | 'impressum' | 'datenschutz' | 'contact' | 'contact-sent' | 'contact-error' | 'analysis' | 'heatmap'
 
 const pages: Record<string, PageId> = {
   '/about': 'about',
   '/impressum': 'impressum',
   '/datenschutz': 'datenschutz',
   '/contact': 'contact',
+  '/contact/sent': 'contact-sent',
+  '/contact/error': 'contact-error',
   '/analysis': 'analysis',
   '/analysis/heatmap': 'heatmap',
 }

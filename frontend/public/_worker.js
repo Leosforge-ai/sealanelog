@@ -8,80 +8,129 @@ const forwardedHeaders = [
   'sec-websocket-protocol', 'sec-websocket-extensions',
 ]
 
-const contactLimits = { name: 100, email: 200, message: 2000, body: 8192 }
-const emailPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+// Contact form (docs/CONTACT_FORM_STANDARD.md): a plain HTML form posts here, Turnstile is checked, then one email goes out through the Cloudflare Email Service REST API.
+// Nothing is stored or logged. Every outcome is a 303 redirect to a static page of the app (/contact/sent, /contact/error?code=N), never a 5xx the edge would replace.
+// Pages settings: SEALANELOG_EMAIL_API_KEY (secret, Email Sending only; the older name EMAIL_API_TOKEN is read if it is missing),
+// SEALANELOG_TURNSTILE_SECRET_KEY (secret; the older name TURNSTILE_SECRET_KEY is read if it is missing), EMAIL_ACCOUNT_ID.
+const SITE = 'SeaLaneLog'
+const FROM = 'noreply@contact-form.leosforge.xyz' // the one sending domain of all Leosforge sites (docs/CONTACT_FORM_STANDARD.md)
+const TO = 'contact@leosforge.xyz'
+const FIELDS = new Set(['name', 'email', 'message', 'website', 'cf-turnstile-response'])
+const MAX_BODY = 24576 // 2,000 characters percent-encoded as 3-byte UTF-8, plus the other fields and the token
+const MAX = { name: 100, email: 254, message: 2000, token: 2048 }
+const MIN_MESSAGE = 10
+const TIMEOUT_MS = 8000
+const address = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/
+const control = /[\u0000-\u0008\u000b-\u001f\u007f]/
+
+function redirect(request, ok, code) {
+  const page = ok ? '/contact/sent' : `/contact/error?code=${code}`
+  return new Response(null, {
+    status: 303,
+    headers: { location: new URL(page, request.url).toString(), 'cache-control': 'no-store' },
+  })
+}
+
+// Reads at most `limit` bytes; null when the body is longer or not valid UTF-8.
+async function readBody(request, limit) {
+  const declared = Number(request.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > limit) return null
+  const reader = request.body?.getReader()
+  if (!reader) return ''
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) { await reader.cancel().catch(() => {}); return null }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { return null }
+}
+
+// Failure codes (in the address of the error page, never a 5xx): 400 invalid fields, 403 bot check failed or wrong
+// origin, 408 timeout, 413 too large or not UTF-8, 415 not a form post, 424 no usable answer from a service,
+// 412 not configured, or Cloudflare's own API error code (four digits or more).
+async function handleContact(request, env) {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } })
+  if (request.headers.get('origin') !== new URL(request.url).origin) return redirect(request, false, 403)
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+    return redirect(request, false, 415)
+  }
+  const raw = await readBody(request, MAX_BODY)
+  if (raw === null) return redirect(request, false, 413)
+  const form = new URLSearchParams(raw)
+
+  const token = env.SEALANELOG_EMAIL_API_KEY ?? env.EMAIL_API_TOKEN
+  const secret = (env.SEALANELOG_TURNSTILE_SECRET_KEY ?? env.TURNSTILE_SECRET_KEY)
+  const account = env.EMAIL_ACCOUNT_ID
+  if (!/^[!-~]+$/.test(token ?? '') || !/^[!-~]+$/.test(secret ?? '') || !/^[0-9a-f]{32}$/.test(account ?? '')) {
+    return redirect(request, false, 412)
+  }
+  const keys = [...form.keys()]
+  if (new Set(keys).size !== keys.length || keys.some(key => !FIELDS.has(key))) return redirect(request, false, 400)
+  // The hidden field is only ever filled by programs: answer as if it worked, send nothing.
+  if (form.get('website')) return redirect(request, true)
+
+  const name = (form.get('name') ?? '').trim()
+  const email = (form.get('email') ?? '').trim()
+  const message = (form.get('message') ?? '').replace(/\r\n?/g, '\n').trim()
+  const challenge = form.get('cf-turnstile-response') ?? ''
+  if (message.length < MIN_MESSAGE || message.length > MAX.message || control.test(message)
+      || name.length > MAX.name || control.test(name)
+      || !email || email.length > MAX.email || !address.test(email)
+      || !challenge || challenge.length > MAX.token) return redirect(request, false, 400)
+
+  try {
+    const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret, response: challenge }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    const verdict = await check.json().catch(() => null)
+    if (!verdict) return redirect(request, false, 424)
+    // Siteverify names the hostname the widget was solved on; an answer without this site's hostname is refused too.
+    if (verdict.success !== true || verdict.hostname !== new URL(request.url).hostname) {
+      return redirect(request, false, 403)
+    }
+    const send = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/email/sending/send`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: FROM,
+        to: TO,
+        reply_to: email,
+        subject: `${SITE} Kontaktformular`,
+        text: [
+          `Name: ${name || '(keine Angabe / not given)'}`,
+          `E-Mail: ${email}`,
+          '', message, '', '--',
+          `Kontaktformular ${new URL(request.url).hostname}. Die Seite speichert diese Nachricht nicht.`,
+          'Nach Erledigung löschen (siehe /datenschutz).',
+        ].join('\n'),
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    if (!send.ok) {
+      const code = (await send.json().catch(() => null))?.errors?.[0]?.code
+      return redirect(request, false, Number.isSafeInteger(code) && code >= 1000 ? code : 424)
+    }
+  } catch (error) {
+    return redirect(request, false, error?.name === 'TimeoutError' ? 408 : 424)
+  }
+  return redirect(request, true)
+}
 
 // Analysis aggregates are the same for every visitor and change every 6 h: cached at the edge
 // by URL alone (never by request headers), for as long as the backend's Cache-Control allows.
 const analysisPath = /^\/api\/analysis\/[a-z]+$/
 
 const jsonReply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
-
-// Contact form (upstream failures use 424/408, not 5xx: the edge swaps worker 5xx replies for its own error page): Turnstile check, then one email through the Cloudflare Email Service REST API.
-// Nothing is stored or logged here; the message only travels to the operator's mailbox.
-async function handleContact(request, env) {
-  if (request.method !== 'POST') return jsonReply({ error: 'Method not allowed' }, 405)
-  if (request.headers.get('origin') !== new URL(request.url).origin) return jsonReply({ error: 'Forbidden' }, 403)
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    return jsonReply({ error: 'Unsupported media type' }, 415)
-  }
-  if (!env.TURNSTILE_SECRET_KEY || !env.EMAIL_API_TOKEN || !env.EMAIL_ACCOUNT_ID
-      || !env.CONTACT_FROM || !env.CONTACT_TO) {
-    return jsonReply({ error: 'Contact form is not configured' }, 503)
-  }
-
-  const raw = await request.text()
-  if (raw.length > contactLimits.body) return jsonReply({ error: 'Message too long' }, 413)
-  let form
-  try { form = JSON.parse(raw) } catch { return jsonReply({ error: 'Invalid request' }, 400) }
-  const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : ''
-  const name = text(form?.name, contactLimits.name)
-  const email = text(form?.email, contactLimits.email)
-  const message = text(form?.message, contactLimits.message)
-  const token = text(form?.token, 2048)
-  // The hidden field is only ever filled by programs: answer as if it worked, send nothing.
-  if (text(form?.website, 200)) return jsonReply({ ok: true }, 200)
-  if (!emailPattern.test(email) || message.length < 10 || !token) return jsonReply({ error: 'Invalid request' }, 400)
-
-  let stage = 'verify'
-  try {
-    const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
-      signal: AbortSignal.timeout(8000),
-    })
-    const verdict = await check.json()
-    if (!verdict.success || (verdict.hostname && verdict.hostname !== new URL(request.url).hostname)) {
-      return jsonReply({ error: 'Bot check failed' }, 403)
-    }
-    stage = 'send'
-    const send = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${env.EMAIL_ACCOUNT_ID}/email/sending/send`,
-      {
-        method: 'POST',
-        headers: { authorization: `Bearer ${env.EMAIL_API_TOKEN}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          from: env.CONTACT_FROM,
-          to: env.CONTACT_TO,
-          reply_to: email,
-          subject: 'Contact form message',
-          text: `Name: ${name || '(not given)'}\nEmail: ${email}\n\n${message}\n`,
-        }),
-        signal: AbortSignal.timeout(8000),
-      },
-    )
-    if (!send.ok) {
-      // Only the numeric Cloudflare error code is returned, so a failure can be traced without exposing details.
-      const code = (await send.json().catch(() => null))?.errors?.[0]?.code
-      return jsonReply({ error: 'Message could not be sent', stage, upstream: send.status, code }, 424)
-    }
-  } catch (error) {
-    const timedOut = error?.name === 'TimeoutError'
-    return jsonReply({ error: 'Message could not be sent', stage, kind: error?.name, timeout: timedOut }, timedOut ? 408 : 424)
-  }
-  return jsonReply({ ok: true }, 200)
-}
 
 export default {
   async fetch(request, env, ctx) {
