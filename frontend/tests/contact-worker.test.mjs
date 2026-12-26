@@ -94,7 +94,11 @@ test('oversize bodies are refused before any service is called', async () => {
 test('spam and malformed requests are rejected', async () => {
   const cases = [
     ['too short', post({ message: 'too short' }), 400],
-    ['no token', post({ 'cf-turnstile-response': '' }), 400],
+    ['no token', post({ 'cf-turnstile-response': '' }), 403],
+    ['token too long', post({ 'cf-turnstile-response': 't'.repeat(2049) }), 403],
+    ['name with a line break', post({ name: 'Ada\nE-Mail: boss@example.org' }), 400],
+    ['name with a control character', post({ name: 'Ad\u0001a' }), 400],
+    ['email with a control character', post({ email: 'a\u0001b@example.org' }), 400],
     ['no email address', post({ email: '' }), 400],
     ['bad email address', post({ email: 'not-an-address' }), 400],
     ['old field name reply_to', post({ reply_to: 'ada@example.org' }), 400],
@@ -178,5 +182,26 @@ test('the older secret name TURNSTILE_SECRET_KEY is read if SEALANELOG_TURNSTILE
     const response = await worker.fetch(post({}), { ...env, SEALANELOG_TURNSTILE_SECRET_KEY: undefined, TURNSTILE_SECRET_KEY: 'old-secret' })
     assert.equal(location(response), '/contact/sent')
     assert.match(h.calls[0].init.body.toString(), /secret=old-secret/)
+  } finally { h.restore() }
+})
+
+test('a client that drops the connection mid-upload gets the error page, never a 5xx', async () => {
+  const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('message=abc')); controller.error(new Error('aborted')) } })
+  const request = new Request('https://sealanelog.leosforge.xyz/api/contact', {
+    method: 'POST', headers: { origin: 'https://sealanelog.leosforge.xyz', 'content-type': 'application/x-www-form-urlencoded' }, body, duplex: 'half',
+  })
+  const { response, calls } = await run(request)
+  assert.equal(response.status, 303)
+  assert.equal(location(response), '/contact/error?code=413')
+  assert.equal(calls.length, 0)
+})
+
+test('an empty key secret falls back to the older name instead of failing', async () => {
+  const h = harness()
+  try {
+    await worker.fetch(post({}), { ...env, SEALANELOG_EMAIL_API_KEY: '', EMAIL_API_TOKEN: 'older-token' })
+    const send = h.calls.find((c) => /email\/sending\/send/.test(c.url))
+    assert.ok(send)
+    assert.equal(new Headers(send.init.headers).get('authorization'), 'Bearer older-token')
   } finally { h.restore() }
 })

@@ -21,7 +21,9 @@ const MAX = { name: 100, email: 254, message: 2000, token: 2048 }
 const MIN_MESSAGE = 10
 const TIMEOUT_MS = 8000
 const address = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/
-const control = /[\u0000-\u0008\u000b-\u001f\u007f]/
+// The message may hold line breaks and tabs; name and email may not hold any control character.
+const control = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
+const strict = /[\u0000-\u001f\u007f-\u009f]/
 
 function redirect(request, ok, code) {
   const page = ok ? '/contact/sent' : `/contact/error?code=${code}`
@@ -39,13 +41,15 @@ async function readBody(request, limit) {
   if (!reader) return ''
   const chunks = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) { await reader.cancel().catch(() => {}); return null }
-    chunks.push(value)
-  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) { await reader.cancel().catch(() => {}); return null }
+      chunks.push(value)
+    }
+  } catch { return null } // the client dropped the connection mid-upload
   const bytes = new Uint8Array(size)
   let at = 0
   for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength }
@@ -65,8 +69,8 @@ async function handleContact(request, env) {
   if (raw === null) return redirect(request, false, 413)
   const form = new URLSearchParams(raw)
 
-  const token = env.SEALANELOG_EMAIL_API_KEY ?? env.EMAIL_API_TOKEN
-  const secret = (env.SEALANELOG_TURNSTILE_SECRET_KEY ?? env.TURNSTILE_SECRET_KEY)
+  const token = env.SEALANELOG_EMAIL_API_KEY || env.EMAIL_API_TOKEN
+  const secret = (env.SEALANELOG_TURNSTILE_SECRET_KEY || env.TURNSTILE_SECRET_KEY)
   const account = env.EMAIL_ACCOUNT_ID
   if (!/^[!-~]+$/.test(token ?? '') || !/^[!-~]+$/.test(secret ?? '') || !/^[0-9a-f]{32}$/.test(account ?? '')) {
     return redirect(request, false, 412)
@@ -81,9 +85,11 @@ async function handleContact(request, env) {
   const message = (form.get('message') ?? '').replace(/\r\n?/g, '\n').trim()
   const challenge = form.get('cf-turnstile-response') ?? ''
   if (message.length < MIN_MESSAGE || message.length > MAX.message || control.test(message)
-      || name.length > MAX.name || control.test(name)
-      || !email || email.length > MAX.email || !address.test(email)
-      || !challenge || challenge.length > MAX.token) return redirect(request, false, 400)
+      || name.length > MAX.name || strict.test(name)
+      || !email || email.length > MAX.email || strict.test(email) || !address.test(email)) return redirect(request, false, 400)
+
+  // No token (the widget was not solved, or was drawn again just before sending) is a failed bot check, not bad input.
+  if (!challenge || challenge.length > MAX.token) return redirect(request, false, 403)
 
   try {
     const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {

@@ -59,6 +59,7 @@ export default function Contact() {
           <p>
             {t('Your message reaches me as an email. The site does not store it. To protect against spam, only this page loads Cloudflare Turnstile. What is processed is described in the')}{' '}
             <a href="/datenschutz#contact-form">{t('privacy notice')}</a>.
+            {' '}{t('This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.')}
           </p>
           <form className="contact grid max-w-xl gap-4" method="post" action="/api/contact" acceptCharset="utf-8">
             <p className="grid gap-1">

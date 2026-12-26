@@ -9,11 +9,11 @@ Structure, fields, limits, checks, mail format and behaviour are identical. The 
 | # | Field (`name`) | Required | Limits | Notes |
 | --- | --- | --- | --- | --- |
 | 0 | `lang` (hidden) | static bilingual sites only | `de` or `en` | picks the language of the answer page; not on SPA sites |
-| 1 | `name` | no | at most 100 characters, no control characters | `autocomplete="name"` |
-| 2 | `email` | **yes** | valid address, at most 254 characters | `type="email"`, `autocomplete="email"`; becomes the Reply-To |
-| 3 | `message` | **yes** | 10 to 2000 characters, no control characters except line breaks and tabs | `rows` 8, `minlength` 10, `maxlength` 2000 |
+| 1 | `name` | no | at most 100 characters, no control character at all (not even a line break) | `autocomplete="name"` |
+| 2 | `email` | **yes** | valid address, at most 254 characters, no control character | `type="email"`, `autocomplete="email"`; becomes the Reply-To |
+| 3 | `message` | **yes** | 10 to 2000 characters, no control characters except line breaks and tabs (C1 controls are refused too) | `rows` 8, `minlength` 10, `maxlength` 2000 |
 | 4 | `website` (honeypot) | must stay empty | | hidden with the `trap` class, `aria-hidden`, `tabindex=-1`; a filled field gets the success answer and sends nothing |
-| 5 | `cf-turnstile-response` | yes | at most 2048 characters | set by the widget |
+| 5 | `cf-turnstile-response` | yes | at most 2048 characters | set by the widget; missing or too long is a failed bot check (403), not bad input |
 
 Labels: DE `Name (freiwillig)`, `E-Mail-Adresse (für die Antwort)`, `Nachricht (10 bis 2000 Zeichen)`, button `Senden`; EN `Name (optional)`, `Email address (for the reply)`, `Message (10 to 2000 characters)`, button `Send`. Faretakt uses "du" in its own sentences, the others "Sie"; the labels are the same.
 
@@ -43,7 +43,7 @@ Above the form, the same sentences on every site (DE: "Ihre Nachricht geht als E
 
 ## Checks (same order in every handler)
 
-POST only; `Origin` equals the site's own origin (403); content type `application/x-www-form-urlencoded` (415); body at most 24 KiB and valid UTF-8 (413); configuration present (412); exact field list, no duplicates, no unknown field (400); honeypot (success, nothing sent); field validation (400); Turnstile (403, or 424 without a usable answer); send. Timeouts 8 s (408). No rate-limiting rule of our own: Turnstile and the honeypot carry it (the zone has one WAF rule, used by SeaLaneLog; Faretakt additionally keeps its Worker rate limit of 5 per minute, code 429).
+POST only; `Origin` equals the site's own origin (403); content type `application/x-www-form-urlencoded` (415); body at most 24 KiB and valid UTF-8 (413; a connection dropped mid-upload counts too); configuration present (412); exact field list, no duplicates, no unknown field (400); honeypot (success, nothing sent); field validation (400); token present (403); Turnstile (403, or 424 without a usable answer); send. An empty secret counts as missing, so the older secret name is then read. Timeouts 8 s (408). No rate-limiting rule of our own: Turnstile and the honeypot carry it (the zone has one WAF rule, used by SeaLaneLog; Faretakt additionally keeps its Worker rate limit of 5 per minute, code 429).
 
 ## Answer
 
