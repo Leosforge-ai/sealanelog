@@ -88,7 +88,7 @@ function DatenschutzDe() {
         <li>
           <code>cf_clearance</code>: Sicherheits-Cookie des Bot-Schutzes. Es schützt die Seite vor automatisiertem Missbrauch und merkt sich,
           dass Ihr Browser eine Prüfung bestanden hat. Laufzeit etwa ein Jahr. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO und
-          § 25 Abs. 2 Nr. 2 TDDDG (unbedingt erforderlich, um den von Ihnen aufgerufenen Dienst sicher bereitzustellen).
+          § 25 Abs. 2 Nr. 2 TDDDG (unbedingt erforderlich, um den von Ihnen aufgerufenen Dienst sicher bereitzustellen); eine Einwilligung ist dafür nicht nötig.
         </li>
       </ul>
 
@@ -238,7 +238,7 @@ function DatenschutzEn() {
         <ul>
           <li>
             <code>cf_clearance</code>: a security cookie of the bot protection. It protects the site against automated abuse and remembers that your browser passed a check.
-            Lifetime about one year. Legal basis: Art. 6(1)(f) GDPR and § 25(2) no. 2 TDDDG (strictly necessary to provide the service you requested securely).
+            Lifetime about one year. Legal basis: Art. 6(1)(f) GDPR and § 25(2) no. 2 TDDDG (strictly necessary to provide the service you requested securely); no consent is needed for it.
           </li>
         </ul>
 
