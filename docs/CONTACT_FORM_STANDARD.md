@@ -21,10 +21,15 @@ Why name is optional: the answer only needs the address; less data asked for. Wh
 
 No privacy checkbox: the processing rests on Art. 6(1)(b)/(f) GDPR, not on consent, so a checkbox would suggest a consent that does not exist. Instead a short note sits above the button (class `form-note`) and links the privacy section on the form (DE: "E-Mail-Adresse und Nachricht sind nötig, damit ich antworten kann. Ich verwende sie nur dafür, die Seite speichert sie nicht (Datenschutzerklärung)."; EN: "Email address and message are needed so I can answer. I use them only for that, and the site does not store them (privacy notice).").
 
+## Text on the page
+
+Above the form, the same sentences on every site (DE: "Ihre Nachricht geht als E-Mail an mich. Die Seite speichert sie nicht. Zum Schutz vor Spam lädt nur diese Seite Cloudflare Turnstile. Was dabei verarbeitet wird, steht in der Datenschutzerklärung. Sie können auch direkt per E-Mail schreiben."; EN: "Your message reaches me as an email. The site does not store it. To protect against spam, only this page loads Cloudflare Turnstile. What is processed is described in the privacy notice. You can also write by email directly."). No claim about cookies there: the host sets a Cloudflare security cookie on some sites. A site may add one sentence of its own (SeaLaneLog: how to ask for a vessel's removal). Without JavaScript the check cannot run: a `noscript` hint points to the email address (static sites). Without a site key at build time the page shows only the email address. The answer pages are `noindex`.
+
 ## Human check
 
 - Cloudflare Turnstile, the one existing widget `sealanelog-form` (public site key `0x4AAAAAAGxI2UlWJVWzzw5Z`, domain `leosforge.xyz`, covers all subdomains). No second widget.
 - Mode managed (Cloudflare decides whether to show a challenge), explicit render, drawn in the theme the page shows (light, dark, else auto) and drawn again when the visitor switches the theme; language of the page; the script loads on the contact page only.
+- Browsers send `Origin: null` with a form post under `Referrer-Policy: no-referrer`, which the Origin check would refuse; the contact pages therefore use `same-origin`.
 - Server side: siteverify with the site's own secret, no IP passed on, and `success === true` **and** `hostname` equal to the request's hostname (an answer without a hostname is refused).
 
 ## Sending
