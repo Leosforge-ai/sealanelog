@@ -177,14 +177,18 @@ function DatenschutzDe() {
         Besucherprofile an und speichert keine Besucherdaten. Die Speicherdauer der Schiffsdaten steht in Abschnitt 11. Lokal gespeicherte Einstellungen bleiben bis zur Löschung durch Sie.
       </p>
 
-      <h2>13. Kontaktformular</h2>
+      <h2 id="contact-form">13. Kontaktformular</h2>
       <p>
-        Wenn Sie das Kontaktformular (<code>/contact</code>) nutzen, verarbeite ich Ihre E-Mail-Adresse, Ihre Nachricht und, wenn Sie ihn angeben, Ihren Namen, um Ihre Anfrage zu
-        beantworten (Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO). Die Seite speichert die Nachricht nicht: Ein Cloudflare-Worker prüft sie und leitet sie über den Cloudflare Email Service
-        als E-Mail an mein Postfach weiter. Anfragen lösche ich, sobald sie beantwortet sind und keine Aufbewahrungspflicht besteht. Die Angaben sind freiwillig; Sie können mir auch
-        direkt an <ContactEmail /> schreiben. Zum Schutz vor automatisiertem Missbrauch lädt nur die Kontaktseite Cloudflare Turnstile von <code>challenges.cloudflare.com</code>.
-        Dabei verarbeitet Cloudflare Ihre IP-Adresse und Merkmale Ihres Browsers, um Menschen von Programmen zu unterscheiden (Art. 6 Abs. 1 lit. f DSGVO). Mit Cloudflare besteht der in
-        Abschnitt 3 beschriebene Auftragsverarbeitungsvertrag.
+        Im Kontaktformular (<code>/contact</code>) geben Sie Ihre E-Mail-Adresse, eine Nachricht und freiwillig einen Namen ein. Beim Absenden geht das an eine Cloudflare-Funktion dieser Seite, die es prüft und als eine E-Mail von
+        <code>noreply@contact-form.leosforge.xyz</code> an meine Adresse schickt, um Ihre Anfrage zu beantworten (Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO). Die Anwendung speichert nichts: keine Datenbank, keine Datei, kein eigenes Cookie, und die Nachricht wird nicht protokolliert.
+        Der Versand läuft über Cloudflare Email Service (Cloudflare, Inc., USA). Cloudflare hält nach den eigenen Angaben für die Zustellung bis zu 31 Tage lang Absender und Empfänger (meine eigenen Adressen), die von Ihnen angegebene Antwortadresse, den Betreff (immer derselbe Text)
+        und den Zustellstatus fest, nicht den Inhalt, wenn die E-Mail-Vorschau abgeschaltet ist. Die E-Mail in meinem Postfach lösche ich, sobald die Anfrage erledigt ist, spätestens drei Monate nach dem letzten Kontakt, soweit keine Aufbewahrungspflicht besteht.
+        Cloudflare handelt als Auftragsverarbeiter; eine Übermittlung in die USA stützt sich wie in Abschnitt 3 beschrieben auf den EU-US Data Privacy Framework, soweit Cloudflare zertifiziert ist, im Übrigen auf Standardvertragsklauseln. Das Formular ist freiwillig; Sie können mir jederzeit direkt an <ContactEmail /> schreiben.
+      </p>
+      <p>
+        <strong>Spam-Schutz (Cloudflare Turnstile).</strong> Nur die Kontaktseite lädt Cloudflare Turnstile von <code>challenges.cloudflare.com</code>. Cloudflare verarbeitet dabei Ihre IP-Adresse und Merkmale Ihres Browsers, um Menschen von Programmen zu unterscheiden
+        (Art. 6 Abs. 1 lit. f DSGVO, Schutz vor automatisiertem Missbrauch). Die Funktion der Seite prüft das Ergebnis bei Cloudflare, ohne Ihre IP-Adresse weiterzugeben; von Turnstile erhalte ich nur das Ergebnis der Prüfung. Dazu gibt es ein verstecktes Feld, das nur Programme ausfüllen.
+        Die Prüfung funktioniert nicht ohne JavaScript; schreiben Sie mir dann bitte per E-Mail. Sie können nach Art. 21 DSGVO widersprechen, indem Sie das Formular nicht nutzen.
       </p>
 
       <h2>14. Empfänger</h2>
@@ -313,13 +317,19 @@ function DatenschutzEn() {
         <h3>12. Retention</h3>
         <p>Cloudflare keeps log and analytics data under its own retention rules. My server creates no visitor profiles and stores no visitor data. Vessel data retention is in section 11. Local settings stay until you delete them.</p>
 
-        <h3>13. Contact form</h3>
+        <h3 id="contact-form">13. Contact form</h3>
         <p>
-          If you use the contact form (<code>/contact</code>), I process your email address, your message and, if you give it, your name to answer your request (Art. 6(1)(b) or (f) GDPR). The
-          site does not store the message: a Cloudflare Worker checks it and forwards it as an email to my mailbox through Cloudflare Email Service. I delete requests once they are answered and
-          no retention duty applies. The details are voluntary; you can also write to me directly at <ContactEmail />. To protect against automated abuse, only the contact page loads Cloudflare
-          Turnstile from <code>challenges.cloudflare.com</code>. Cloudflare then processes your IP address and browser characteristics to tell people from programs (Art. 6(1)(f) GDPR). The processing
-          agreement described in section 3 applies.
+          In the contact form (<code>/contact</code>) you enter your email address, a message and, optionally, a name. When you send it, it goes to a Cloudflare function of this site, which checks it and sends it as one email from
+          <code>noreply@contact-form.leosforge.xyz</code> to my address, to answer your request (Art. 6(1)(b) or (f) GDPR). The application stores nothing: no database, no file, no cookie of its own, and the message is not logged.
+          Sending runs through Cloudflare Email Service (Cloudflare, Inc., USA). According to Cloudflare, it keeps for up to 31 days the sender and recipient (my own addresses), the reply address you give, the subject (always the same text) and the delivery status
+          for delivery purposes, but not the content when email preview is switched off. I delete the email in my mailbox once the request is dealt with, at the latest three months after the last contact, unless a retention duty applies.
+          Cloudflare acts as a processor; a transfer to the USA relies, as described in section 3, on the EU-US Data Privacy Framework where Cloudflare is certified, and otherwise on standard contractual clauses.
+          The form is voluntary; you can always write to me directly at <ContactEmail />.
+        </p>
+        <p>
+          <strong>Spam protection (Cloudflare Turnstile).</strong> Only the contact page loads Cloudflare Turnstile from <code>challenges.cloudflare.com</code>. Cloudflare then processes your IP address and characteristics of your browser to tell people from programs
+          (Art. 6(1)(f) GDPR, protection against automated abuse). The site&rsquo;s function verifies the result with Cloudflare without passing on your IP address; from Turnstile I receive only the result of the check. There is also a hidden field that only programs fill in.
+          The check does not work without JavaScript; please write by email then. You can object under Art. 21 GDPR by not using the form.
         </p>
 
         <h3>14. Recipients</h3>

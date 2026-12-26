@@ -11,6 +11,8 @@ async function loadView() {
   if (page === 'about') return (await import('./pages/About')).default
   if (page === 'impressum') return (await import('./pages/Impressum')).default
   if (page === 'contact') return (await import('./pages/Contact')).default
+  if (page === 'contact-sent') return (await import('./pages/ContactResult')).ContactSent
+  if (page === 'contact-error') return (await import('./pages/ContactResult')).ContactError
   if (page === 'datenschutz') return (await import('./pages/Datenschutz')).default
   if (page === 'analysis') return (await import('./pages/Analysis')).default
   if (page === 'heatmap') return (await import('./pages/Heatmap')).default

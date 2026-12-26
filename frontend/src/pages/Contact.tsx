@@ -1,79 +1,50 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import PageShell from './PageShell'
 import { ContactEmail } from './operator'
-import { useT } from '../i18n'
+import { useTheme } from '../hooks/useTheme'
+import { useLang, useT } from '../i18n'
 
+/** The public Turnstile site key, set at build time (`VITE_TURNSTILE_SITE_KEY`). Without it the page shows only the email address. */
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? ''
 const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
 interface Turnstile {
-  render: (element: HTMLElement, options: { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void }) => string
-  reset: (widget?: string) => void
+  render: (element: HTMLElement, options: { sitekey: string; theme: string; language: string }) => string
+  remove: (widget: string) => void
 }
 declare global { interface Window { turnstile?: Turnstile } }
 
-type Status = 'idle' | 'sending' | 'sent' | 'error'
-
-/** Contact form. The bot check script loads only on this page, never on the map or the other pages. */
-export default function Contact() {
-  const t = useT()
-  const widget = useRef<HTMLDivElement>(null)
-  const widgetId = useRef<string | undefined>(undefined)
-  const [token, setToken] = useState('')
-  const [status, setStatus] = useState<Status>('idle')
-  const [errorCode, setErrorCode] = useState('')
-
+/** Draws the widget in the theme and language the page shows, and again when either changes. The script loads on this page only. */
+function useTurnstile(box: React.RefObject<HTMLDivElement | null>, theme: string, language: string) {
   useEffect(() => {
-    if (!SITE_KEY) return
-    const mount = () => {
-      if (widget.current && window.turnstile && !widgetId.current) {
-        widgetId.current = window.turnstile.render(widget.current, {
-          sitekey: SITE_KEY, callback: setToken, 'expired-callback': () => setToken(''),
-        })
-      }
-    }
-    if (window.turnstile) mount()
-    else {
-      const script = document.createElement('script')
+    if (!SITE_KEY || !box.current) return
+    const element = box.current
+    let widget = ''
+    const draw = () => { if (window.turnstile && !widget) widget = window.turnstile.render(element, { sitekey: SITE_KEY, theme, language }) }
+    let script = document.querySelector<HTMLScriptElement>('script[data-turnstile]')
+    if (!script) {
+      script = document.createElement('script')
       script.src = TURNSTILE_SRC
       script.async = true
-      script.onload = mount
+      script.dataset.turnstile = ''
       document.head.appendChild(script)
     }
-  }, [])
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    setStatus('sending')
-    try {
-      const response = await fetch('/api/contact', {
-        method: 'POST',
-        signal: AbortSignal.timeout(20000),
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          name: form.get('name'), email: form.get('email'), message: form.get('message'),
-          website: form.get('website'), token,
-        }),
-      })
-      if (!response.ok) {
-        const body = await response.text().catch(() => '')
-        let detail: { stage?: string; kind?: string; upstream?: number; code?: number; timeout?: boolean } = {}
-        try { detail = JSON.parse(body) } catch { /* not from the contact handler */ }
-        const known = [detail.stage, detail.kind, detail.upstream, detail.code, detail.timeout ? 'timeout' : ''].filter(Boolean)
-        // A reply that is not the handler's JSON (an edge error page) shows a short sanitised excerpt instead.
-        const excerpt = known.length ? '' : body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-        throw new Error([response.status, ...known, excerpt].filter(Boolean).join('/'))
-      }
-      setStatus('sent')
-    } catch (error) {
-      setStatus('error')
-      setErrorCode(error instanceof Error ? error.message : '')
-      setToken('')
-      if (widgetId.current) window.turnstile?.reset(widgetId.current)
+    if (window.turnstile) draw()
+    else script.addEventListener('load', draw)
+    return () => {
+      script?.removeEventListener('load', draw)
+      if (widget) window.turnstile?.remove(widget)
     }
-  }
+  }, [box, theme, language])
+}
 
+/** Contact form (docs/CONTACT_FORM_STANDARD.md): a plain form post to /api/contact; the answer is /contact/sent or /contact/error. */
+export default function Contact() {
+  const t = useT()
+  const { lang } = useLang()
+  const { theme } = useTheme()
+  const box = useRef<HTMLDivElement>(null)
+  useTurnstile(box, theme, lang)
   return (
     <PageShell title={t('Contact')} path="/contact">
       <h1>{t('Contact')}</h1>
@@ -83,36 +54,40 @@ export default function Contact() {
       </p>
       {!SITE_KEY ? (
         <p role="status">{t('The contact form is not available right now. Please write to')} <ContactEmail />.</p>
-      ) : status === 'sent' ? (
-        <p role="status"><strong>{t('Thank you, your message was sent.')}</strong> {t('I answer to the email address you gave; please check your spam folder if you do not see a reply.')}</p>
       ) : (
-        <form onSubmit={submit} className="grid max-w-xl gap-4">
-          <label className="grid gap-1">{t('Name (optional)')}
-            <input name="name" maxLength={100} autoComplete="name" className="rounded border border-line-strong bg-surface px-3 py-2" />
-          </label>
-          <label className="grid gap-1">{t('Email address (for the reply)')}
-            <input name="email" type="email" required maxLength={200} autoComplete="email" className="rounded border border-line-strong bg-surface px-3 py-2" />
-          </label>
-          <label className="grid gap-1">{t('Message')}
-            <textarea name="message" required minLength={10} maxLength={2000} rows={7} className="rounded border border-line-strong bg-surface px-3 py-2" />
-          </label>
-          {/* Honeypot: people never see or fill it. */}
-          <label aria-hidden="true" className="absolute left-[-9999px]">Website
-            <input name="website" tabIndex={-1} autoComplete="off" />
-          </label>
-          <div ref={widget} />
-          <p className="text-sm text-ink-2">
-            {t('Your details are used only to answer you and are not stored on this site. See the')} <a href="/datenschutz">{t('privacy notice')}</a> ({t('section 13')}).
+        <>
+          <p>
+            {t('Your message reaches me as an email. The site does not store it. To protect against spam, only this page loads Cloudflare Turnstile. What is processed is described in the')}{' '}
+            <a href="/datenschutz#contact-form">{t('privacy notice')}</a>.
+            {' '}{t('This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.')}
           </p>
-          <p className="text-sm text-ink-2">
-            {t('You get no confirmation email. My reply comes from')} <ContactEmail />, {t('so please check your spam folder if you do not see it. This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.')}
-          </p>
-          <button type="submit" disabled={!token || status === 'sending'}
-            className="min-h-[44px] w-fit rounded-full border border-line-strong px-5 py-2 font-medium text-ink hover:bg-sunken disabled:opacity-50">
-            {status === 'sending' ? t('Sending…') : t('Send')}
-          </button>
-          {status === 'error' && <p role="alert">{t('The message could not be sent')}{errorCode ? ` (code ${errorCode})` : ''}. {t('Please try again or write to')} <ContactEmail />.</p>}
-        </form>
+          <form className="contact grid max-w-xl gap-4" method="post" action="/api/contact" acceptCharset="utf-8">
+            <p className="grid gap-1">
+              <label htmlFor="name">{t('Name')} <span className="muted">{t('(optional)')}</span></label>
+              <input id="name" name="name" type="text" maxLength={100} autoComplete="name" className="rounded border border-line-strong bg-surface px-3 py-2" />
+            </p>
+            <p className="grid gap-1">
+              <label htmlFor="email">{t('Email address')} <span className="muted">{t('(for the reply)')}</span></label>
+              <input id="email" name="email" type="email" maxLength={254} autoComplete="email" required className="rounded border border-line-strong bg-surface px-3 py-2" />
+            </p>
+            <p className="grid gap-1">
+              <label htmlFor="message">{t('Message')} <span className="muted">{t('(10 to 2000 characters)')}</span></label>
+              <textarea id="message" name="message" rows={8} minLength={10} maxLength={2000} required className="rounded border border-line-strong bg-surface px-3 py-2" />
+            </p>
+            {/* Honeypot: people never see or fill it. */}
+            <div className="trap absolute left-[-9999px]" aria-hidden="true">
+              <label htmlFor="website">{t('Please leave empty')}</label>
+              <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+            </div>
+            <div ref={box} />
+            <p className="muted form-note text-sm text-ink-2">
+              {t('Email address and message are needed so I can answer. I use them only for that, and the site does not store them')} (<a href="/datenschutz#contact-form">{t('privacy notice')}</a>).
+            </p>
+            <p>
+              <button type="submit" className="min-h-[44px] w-fit rounded-full border border-line-strong px-5 py-2 font-medium text-ink hover:bg-sunken">{t('Send')}</button>
+            </p>
+          </form>
+        </>
       )}
     </PageShell>
   )
