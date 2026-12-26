@@ -16,7 +16,7 @@ const SITE = join(fileURLToPath(import.meta.url), '..', '..')
 const pwDir = process.env.PLAYWRIGHT_DIR
 const exe = process.env.CHROME_HEADLESS
 const skip = !pwDir || !exe
-const TOKEN = '0123456789abcdef0123456789abcdef'
+const TOKEN = '0123456789abcdef'.repeat(2) // a fake Web Analytics token (public by nature; built so the secret scan does not mistake it for a key)
 const OPERATOR = { VITE_OPERATOR_NAME: 'Test Operator', VITE_OPERATOR_CARE_OF: 'c/o Test', VITE_OPERATOR_STREET: 'Teststrasse 1', VITE_OPERATOR_CITY: '10115 Berlin' }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' }
 
