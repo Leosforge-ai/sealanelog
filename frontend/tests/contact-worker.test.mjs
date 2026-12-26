@@ -239,3 +239,14 @@ test('every visitor input is HTML-escaped in the HTML part and left as typed in 
   assert.ok(mail.text.includes('a <script>alert("x")</script> & "q" \'s\''))
   assert.equal(mail.reply_to, 'r&d@example.org')
 })
+
+test('long words cannot widen the mail, and a crafted address is not turned into a link', async () => {
+  const { calls } = await run(post({ name: 'n'.repeat(100), message: 'https://example.org/' + 'x'.repeat(200) + '\n\tTab  zwei' }))
+  const mail = JSON.parse(calls[1].init.body)
+  assert.ok(mail.html.includes('table-layout:fixed') && mail.html.includes('overflow-wrap:anywhere') && mail.html.includes('white-space:pre-wrap'))
+  const crafted = await run(post({ email: 'x?cc=other@evil.example' }))
+  const sent = JSON.parse(crafted.calls[1].init.body)
+  assert.doesNotMatch(sent.html, /mailto:/)
+  assert.ok(sent.html.includes('x?cc=other@evil.example'), 'shown as text')
+  assert.equal(sent.reply_to, 'x?cc=other@evil.example')
+})

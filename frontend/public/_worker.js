@@ -26,7 +26,7 @@ const address = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/
 const control = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
 const strict = /[\u0000-\u001f\u007f-\u009f]/
 
-// --- Mail format (docs/CONTACT_FORM_STANDARD.md, "Mail"): one text part and one simple HTML part, the same in every Leosforge form. ---
+// --- Mail format (docs/CONTACT_FORM_STANDARD.md, "Sending", Body): one text part and one simple HTML part, the same in every Leosforge form. ---
 // No images, no remote resources, no tracking; every visitor input is HTML-escaped; the message keeps its line breaks.
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const LANGUAGES = { de: 'Deutsch', en: 'English' }
@@ -41,15 +41,16 @@ function mailContent({ site, accent, host, name, email, lang, message, when = ne
   const text = [`${site} Kontaktformular`, '='.repeat(`${site} Kontaktformular`.length), '',
     ...rows.map(([label, value]) => `${`${label}:`.padEnd(width)}${value}`), '', 'Nachricht', '---------', message, '', '--', ...footer].join('\n')
 
+  const wrap = 'word-break:break-word;overflow-wrap:anywhere'
   const cell = 'padding:4px 0;font:15px/1.5 Arial,Helvetica,sans-serif'
-  const fields = rows.map(([label, value]) => `<tr><td class="mu" style="${cell};color:#6b6c70;width:86px;vertical-align:top">${label}</td><td class="tx" style="${cell};color:#17181a">${label === 'E-Mail' ? `<a href="mailto:${escapeHtml(value)}" style="color:#1a5fd0">${escapeHtml(value)}</a>` : escapeHtml(value)}</td></tr>`).join('')
+  const fields = rows.map(([label, value]) => `<tr><td class="mu" style="${cell};color:#6b6c70;width:86px;vertical-align:top">${label}</td><td class="tx" style="${cell};color:#17181a;${wrap}">${label === 'E-Mail' && !/[?%]/.test(value) ? `<a href="mailto:${escapeHtml(value)}" style="color:#1a5fd0">${escapeHtml(value)}</a>` : escapeHtml(value)}</td></tr>`).join('')
   const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(site)} Kontaktformular</title>
 <style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){.bg{background:#111214!important}.card{background:#1b1c1f!important}.tx{color:#ececec!important}.mu{color:#a6a7ab!important}.msg{background:#26272b!important;color:#ececec!important}a{color:#8ab4ff!important}}</style></head>
 <body class="bg" style="margin:0;padding:0;background:#f4f4f2"><table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f2"><tr><td align="center" style="padding:20px 12px">
-<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-top:5px solid ${accent};border-radius:6px">
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;table-layout:fixed;background:#ffffff;border-top:5px solid ${accent};border-radius:6px">
 <tr><td style="padding:20px 24px 8px"><div class="tx" style="font:bold 20px/1.3 Arial,Helvetica,sans-serif;color:#17181a">${escapeHtml(site)}</div><div class="mu" style="font:14px/1.4 Arial,Helvetica,sans-serif;color:#6b6c70">Neue Nachricht über das Kontaktformular</div></td></tr>
-<tr><td style="padding:8px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${fields}</table></td></tr>
-<tr><td style="padding:8px 24px 4px"><div class="mu" style="font:bold 13px/1.4 Arial,Helvetica,sans-serif;color:#6b6c70;text-transform:uppercase;letter-spacing:.06em;padding-bottom:6px">Nachricht</div><div class="msg" style="background:#f4f4f2;border-left:4px solid ${accent};padding:12px 14px;font:16px/1.55 Arial,Helvetica,sans-serif;color:#17181a;word-wrap:break-word">${escapeHtml(message).replace(/\n/g, '<br>')}</div></td></tr>
+<tr><td style="padding:8px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed">${fields}</table></td></tr>
+<tr><td style="padding:8px 24px 4px"><div class="mu" style="font:bold 13px/1.4 Arial,Helvetica,sans-serif;color:#6b6c70;text-transform:uppercase;letter-spacing:.06em;padding-bottom:6px">Nachricht</div><div class="msg" style="background:#f4f4f2;border-left:4px solid ${accent};padding:12px 14px;font:16px/1.55 Arial,Helvetica,sans-serif;color:#17181a;white-space:pre-wrap;${wrap}">${escapeHtml(message).replace(/\n/g, '<br>')}</div></td></tr>
 <tr><td class="mu" style="padding:16px 24px 20px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#6b6c70">${footer.map(escapeHtml).join('<br>')}</td></tr>
 </table></td></tr></table></body></html>`
   return { text, html }
