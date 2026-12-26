@@ -10,12 +10,19 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
 1. Check movements of at least 2 km separated by at least one hour. Ignore shorter
    intervals even when the join crosses land. Sample land about every kilometre along the
    line. Narrow islands or channels may be missed.
-2. Keep clear direct passages unchanged and unstamped. For a land crossing, use
+2. Keep clear direct passages unchanged and unstamped, also when an endpoint lies in a port
+   that GSHHG counts as land or the chord is faster than the ship (a position error, not a gap).
+   Only a line over land is a gap to repair. For a land crossing, use
    the shortest path on the available maritime graph, including connectors to the actual fixes.
    Reject endpoints on land, sampled land crossings, antimeridian jumps, detours above five times the chord
    and implied speeds above 1.25 times the fastest SOG the ship reported on the leg
    (SOG 102.3 ignored; at least 15 and at most 60 knots). Rejected gaps retain the original
-   straight-line measurement and are labelled as unrepaired.
+   straight-line measurement and are labelled as unrepaired with the reason
+   (`endpoint_on_land`, `speed`, `unsafe_path`, `invalid_detour`, `no_path`, `antimeridian`).
+   GSHHG has no rivers, so most rejected gaps are one to two hours on rivers and in harbours
+   with islands (Scheldt, Rhine-Maas delta, Houston Ship Channel, Mississippi, Saigon River,
+   Hong Kong): the line between the fixes runs over the coarse shoreline and the sea graph has
+   no path there.
    The graph has no Kiel Canal, and its edges through canals and narrow straits often cross
    GSHHG land. A canal transit with a gap is therefore either rejected by the land test or
    by the speed limit (Elbe mouth to Rostock in 20 h at 12 kn would need 27 kn around

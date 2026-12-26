@@ -38,14 +38,17 @@ def repair(start, end, a, b, km, distance, max_kn=60):
         return dict(**gap, method="not_repaired", reason=reason, filled_km=0.0)
 
     limit = hours * max_kn * 1.852
-    if km > limit:
-        return rejected("speed")
     if abs(a[0] - b[0]) > 180:
         return rejected("antimeridian")
-    if land().contains(*a) or land().contains(*b):
-        return rejected("endpoint_on_land")
+    # Only a line over land needs a detour. A clear line is no gap to repair, also when an
+    # endpoint lies in a port the coarse shoreline counts as land or the chord itself is too
+    # fast (a position error): those keep their distance and get no stamp.
     if not crosses(a, b, km):
         return None
+    if km > limit:
+        return rejected("speed")
+    if land().contains(*a) or land().contains(*b):
+        return rejected("endpoint_on_land")
     try:
         path = searoute.searoute(a, b, append_orig_dest=True).geometry.coordinates
     except (ValueError, NetworkXException):

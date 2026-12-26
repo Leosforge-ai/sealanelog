@@ -65,9 +65,8 @@ def test_time_distance_and_land_detection():
     assert not segment(4, 4.1).repairs
     assert not segment(2.5, 5).repairs
     assert not segment(0.999, 5).rejected
-    assert segment(1, 5).rejected[0]["reason"] == "speed"
-    # 64 km in one hour is 35 kn: a position error, not a passage to estimate.
-    assert not segment(1, 5).repairs
+    # 64 km in one hour over open water is 35 kn: a position error, not a gap.
+    assert not segment(1, 5).repairs and not segment(1, 5).rejected
     assert crosses([8, 55], [11, 55], 190)
 
 
@@ -144,3 +143,18 @@ def test_land_rejection_and_mixed_stamp_exclude_unrepaired_distance():
         store_repair(db, "a>b", result, result.nm)
         stamp = db.execute("SELECT repaired, gap_fill, filled_km FROM voyage_repairs").fetchone()
         assert stamp == (True, "mixed", result.repairs[0]["filled_km"])
+
+
+def test_only_lines_over_land_are_rejected_gaps():
+    def gap(a, b, hours, sog=12):
+        return leg_emissions(
+            [(START, *a, sog, 0), (START + timedelta(hours=hours), *b, sog, 0)], SHIP, MRV
+        )
+
+    # Hamburg (on GSHHG land) to Cuxhaven: the line runs over the shoreline, no route.
+    assert gap((53.545, 9.97), (53.87, 8.70), 4).rejected[0]["reason"] == "endpoint_on_land"
+    # Across Jutland faster than the ship could sail: rejected for speed.
+    assert gap((55.5, 8.0), (55.5, 10.5), 1).rejected[0]["reason"] == "speed"
+    # Open water, any speed: no gap to repair, no stamp.
+    clear = gap((54.0, 3.0), (54.5, 4.0), 2, sog=5)
+    assert not clear.repairs and not clear.rejected
