@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 import duckdb
@@ -10,7 +11,7 @@ from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import EVENTS
 from app.db.writer import apply_repairs, store_repair
 from app.engines.port_calls import PortIndex, PortZone
-from app.engines.sea_gap import crosses
+from app.engines.sea_gap import crosses, near_land
 from app.engines.voyages import _haversine_nm, leg_emissions
 from app.schemas import Port, VesselEmissionsMRV, VesselStatic
 
@@ -51,7 +52,7 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
                         actual_sailed_km,filled_km,estimated_voyage_ttw_t_co2
                         FROM voyages JOIN voyage_repairs USING(voyage_id)
                         JOIN voyage_emissions USING(voyage_id)""").fetchone()
-        assert row[:5] == (True, "sea_route_shortest", 1, True, 3)
+        assert row[:5] == (True, "sea_route_shortest", 1, True, 4)
         assert row[5] == pytest.approx(row[6])
         exported = db.execute(EVENTS["voyages"]).fetchone()
         assert exported[-1] == pytest.approx(row[6])
@@ -130,7 +131,7 @@ def test_stored_leg_is_repaired_once_by_the_method_run():
         ).fetchone()
         assert gap_fill == "sea_route_shortest"
         assert nm == pytest.approx(direct + 10 + (filled_km / 1.852 - direct))
-        assert t > 100 and previous == 100 and version == 3
+        assert t > 100 and previous == 100 and version == 4
         assert apply_emission_method(lambda operation: operation(db)) is None
 
 
@@ -180,7 +181,7 @@ def test_known_hamburg_approach_is_included_only_in_port(terminal):
     assert gap["snaps"] == {"start": "UN:DEHAM"}
     assert gap["path"][0] == [9.97, 53.545]
     assert gap["path"][1] != gap["path"][0]
-    assert gap["filled_km"] == pytest.approx(148.875, abs=0.1)
+    assert gap["filled_km"] == pytest.approx(149.368, abs=0.1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -232,7 +233,126 @@ def test_route_does_not_run_back_to_a_node_behind_the_ship():
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert max(_turns(gap["path"])) < 120
     assert gap["filled_km"] < 115
+
+@pytest.mark.parametrize("hour, a, b", [
+    (11.9, (39.025, 1.751), (38.977, 0.85)),   # Palma to Valencia, 26 December
+    (0.25, (38.95, 0.85), (39.128, 1.957)),     # Valencia to Palma, 26 December
+])
+def test_estimate_passes_ibiza_with_a_sea_margin(hour, a, b):
+    # Both SICILIA gaps cross Ibiza. Earlier routes clipped its north-east tip (0.1 km of land
+    # at 1.594E 39.098N) or hugged the shore; every join must now stay 0.5 km off land.
+    start = START.replace(hour=0) + timedelta(hours=hour)
+    fixes = [(start, *a, 18, 0), (start + timedelta(hours=4), *b, 18, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     path = gap["path"]
     for p, q in zip(path, path[1:]):
-        if p in (path[0], path[-1]) or q in (path[0], path[-1]):
-            assert not crosses(p, q, _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852)
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
+
+
+SICILIA_FIXES = [(datetime(2026, 12, 26, 11, 54), 39.025, 1.751),
+                 (datetime(2026, 12, 26, 15, 54), 38.977, 0.85)]
+OLD_Z = [[1.751, 39.025], [2.079, 39.145], [1.263, 39.242], [0.85, 38.977]]
+
+
+def _leg_db(fixes, version, nm, tonnes, stored=None):
+    """A database with one stored leg as an older method left it."""
+    db = duckdb.connect(":memory:")
+    migrate(db)
+    ensure_schema(db)
+    db.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots,"
+        " nav_status, source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 'test', 'underway')",
+        [(SHIP.mmsi, *fix) for fix in fixes],
+    )
+    db.execute(
+        """INSERT INTO voyages (voyage_id, mmsi, origin_port_id, dest_port_id, departure_ts,
+               arrival_ts, actual_sailed_km, actual_sailed_nm, estimated_voyage_ttw_t_co2,
+               ttw_kg_co2_per_nm, intensity_source, commercial_safe)
+           VALUES ('a>b', ?, 'a', 'b', ?, ?, ?, ?, ?, 1, 'AIS_PHYSICS', true)""",
+        [SHIP.mmsi, fixes[0][0], fixes[-1][0], nm * 1.852, nm, tonnes],
+    )
+    db.execute("INSERT INTO voyage_emissions (voyage_id, method_version, basis, computed_at)"
+               " VALUES ('a>b', ?, 'positions', ?)", [version, START])  # fmt: skip
+    for done in range(2, version + 1):
+        db.execute("INSERT INTO emission_method_runs (version, started_at, finished_at)"
+                   " VALUES (?, ?, ?)", [done, START, START])  # fmt: skip
+    if stored:
+        db.execute("INSERT INTO voyage_repairs VALUES ('a>b', true, 'sea_route_shortest', ?, 1, ?)",
+                   [stored[0]["filled_km"], json.dumps(stored)])  # fmt: skip
+    return db
+
+
+def _state(db):
+    return db.execute(
+        """SELECT v.actual_sailed_nm, v.actual_sailed_km, v.estimated_voyage_ttw_t_co2,
+                  e.method_version, r.repaired, r.filled_km, r.segments
+           FROM voyages v JOIN voyage_emissions e USING (voyage_id)
+           LEFT JOIN voyage_repairs r USING (voyage_id)"""
+    ).fetchone()
+
+
+def _old_stamp(fixes, path):
+    from app.engines.sea_gap import utc
+
+    km = sum(_haversine_nm(p[1], p[0], q[1], q[0]) for p, q in zip(path, path[1:])) * 1.852
+    direct = _haversine_nm(fixes[0][1], fixes[0][2], fixes[1][1], fixes[1][2]) * 1.852
+    return [dict(start=utc(fixes[0][0]), end=utc(fixes[1][0]), direct_km=direct, path=path,
+                 method="sea_route_shortest", filled_km=km, snaps={})]
+
+
+def _upgrade_from_method_3(fixes, path, raw_extra_nm=10, raw_tonnes=100.0):
+    """The leg as method 3 stored it: the old estimate added to the raw distance and CO2."""
+    from app.db.emission_method import _replay
+
+    stamp = _old_stamp(fixes, path)
+    points = [(*fix, 18, 0) for fix in fixes]
+    base = leg_emissions(points, SHIP, None, 2)
+    old = leg_emissions(points, SHIP, None, repairer=_replay(stamp))
+    nm = base.nm + raw_extra_nm + (stamp[0]["filled_km"] - stamp[0]["direct_km"]) / 1.852
+    return _leg_db(fixes, 3, nm, raw_tonnes * old.co2_kg / base.co2_kg, stamp), base
+
+
+def _run(db):
+    return apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
+
+
+def test_method_4_recomputes_a_method_3_leg_once_without_counting_twice():
+    run = _run
+    base = leg_emissions([(*fix, 18, 0) for fix in SICILIA_FIXES], SHIP, None, 2)
+    clean = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    assert run(clean)["repaired"] == 1
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    before = _state(upgraded)
+    assert before[3] == 3 and before[5] == pytest.approx(148.6, abs=0.5)
+    assert run(upgraded)["repaired"] == 1
+    after, expected = _state(upgraded), _state(clean)
+    # Same distance, km, CO2, version and stamp as a clean run from the method 2 values.
+    assert after[:3] == pytest.approx(expected[:3], rel=1e-9)
+    assert after[3:6] == pytest.approx(expected[3:6]) and after[5] < 90
+    assert json.loads(after[6]) == json.loads(expected[6])
+    assert after[1] < before[1]
+    # The voyage export reports the new estimate.
+    assert db_export_km(upgraded) == pytest.approx(after[5])
+    # Interrupted after the leg was written: resuming changes nothing; a finished run is a no-op.
+    upgraded.execute("UPDATE emission_method_runs SET finished_at = NULL WHERE version = 4")
+    assert run(upgraded)["repaired"] == 0
+    assert _state(upgraded) == after
+    assert run(upgraded) is None
+
+
+def test_method_4_drops_an_old_estimate_it_does_not_confirm():
+    # Open water: no line over land, so method 4 sees no gap. An older stamp there (built here by
+    # hand) must go, and with it the estimated distance and CO2.
+    fixes = [(START, 54.0, 3.0), (START + timedelta(hours=4), 54.5, 4.0)]
+    detour = [[3.0, 54.0], [3.0, 54.6], [4.0, 54.5]]
+    db, base = _upgrade_from_method_3(fixes, detour)
+    apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
+    nm, km, tonnes, version, repaired, *_ = _state(db)
+    assert repaired is None and version == 4
+    assert nm == pytest.approx(base.nm + 10)
+    assert tonnes == pytest.approx(100.0)
+
+
+def db_export_km(db):
+    return db.execute(EVENTS["voyages"]).fetchone()[-1]

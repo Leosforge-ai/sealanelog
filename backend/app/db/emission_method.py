@@ -1,6 +1,7 @@
 """Bring the CO2 of stored legs to the current emission method version, once per version.
 
-Version 3 replaces missing sections and updates distance and CO2 on affected legs.
+Versions 3 and 4 replace missing sections and update distance and CO2 on affected legs; version 4
+recomputes the legs version 3 repaired from their unrepaired values, so no estimate counts twice.
 Version 2 kept stored distance, times and positions. Only ``estimated_voyage_ttw_t_co2`` and
 ``ttw_kg_co2_per_nm`` change (same names, same units), in ``voyages`` and in ``fact_voyage``.
 The value before the change and the basis of the new one are kept in ``voyage_emissions``.
@@ -37,8 +38,8 @@ from app.db.connection import migrate
 from app.db.writer import apply_repairs, phase_row, table_exists
 from app.engines.emissions import METHOD_VERSION, class_key
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.sea_gap import port_index
-from app.engines.voyages import LegEmissions, leg_emissions
+from app.engines.sea_gap import port_index, utc
+from app.engines.voyages import KM_PER_NM, LegEmissions, leg_emissions
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
 logger = logging.getLogger(__name__)
@@ -262,7 +263,31 @@ def _totals(db) -> dict:
     }
 
 
+def _stored_repairs(db, batch) -> dict[str, list[dict]]:
+    rows = db.execute(
+        "SELECT voyage_id, segments FROM voyage_repairs WHERE voyage_id IN (SELECT unnest(?))",
+        [[v["voyage_id"] for v in batch]],
+    ).fetchall()
+    return {key: json.loads(segments) for key, segments in rows}
+
+
+def _replay(gaps):
+    """A repairer that returns the stored repair of a gap, so the old run can be reproduced."""
+    stored = {(g["start"], g["end"]): g for g in gaps if "path" in g}
+
+    def repairer(start, end, *_):
+        return stored.get((utc(start), utc(end)))
+
+    return repairer
+
+
 def _repair_stored(serialized, start, end):
+    """Repair stored legs under the current method, once.
+
+    A leg repaired by an older method already carries that repair in its distance and CO2.
+    Its old run is reproduced from the stored gaps, and only the difference to the new run is
+    applied, so a repair is never counted twice; an old stamp the new run does not confirm is
+    removed together with its distance."""
     from functools import cache
 
     ports = cache(lambda: serialized(port_index))
@@ -281,37 +306,47 @@ def _repair_stored(serialized, start, end):
                 _fixes(db, batch),
                 vessels,
                 _mrv(db, sorted({v["imo"] for v in batch if v["imo"]})),
+                _stored_repairs(db, batch),
             )
 
-        fixes, vessels, mrvs = serialized(read)
+        fixes, vessels, mrvs, stored = serialized(read)
         changes = []
         for v in batch:
             points = fixes.get(v["voyage_id"], [])
             if len(points) < 2:
                 continue
             vessel, mrv = _vessel_for(v, vessels, mrvs)
+            gaps = stored.get(v["voyage_id"], [])
             new = leg_emissions(points, vessel, mrv, ports=ports)
-            if not new.repairs and not new.rejected:
+            if not new.repairs and not new.rejected and not gaps:
                 continue
-            nm = v["actual_sailed_nm"]
-            tonnes = v["estimated_voyage_ttw_t_co2"]
+            base = leg_emissions(points, vessel, mrv, 2)
+            old = leg_emissions(points, vessel, mrv, repairer=_replay(gaps))
+            # The stored distance holds the old estimates in place of their straight lines.
+            unrepaired = v["actual_sailed_nm"] - sum(
+                g["filled_km"] - g["direct_km"] for g in gaps if "path" in g
+            ) / KM_PER_NM
+            nm, tonnes = v["actual_sailed_nm"], v["estimated_voyage_ttw_t_co2"]
             if new.repairs:
-                old = leg_emissions(points, vessel, mrv, 2)
-                revised = nm + (new.nm - old.nm)
+                revised = unrepaired + (new.nm - base.nm)
                 filled = sum(g["filled_km"] for g in new.repairs)
-                if old.co2_kg and new.co2_kg and revised * 1.852 + 1e-6 >= filled:
-                    nm = revised
-                    tonnes *= new.co2_kg / old.co2_kg
+                if old.co2_kg and new.co2_kg and revised * KM_PER_NM + 1e-6 >= filled:
+                    nm, tonnes = revised, tonnes * new.co2_kg / old.co2_kg
                 else:
                     for gap in new.repairs:
                         new.rejected.append(dict(start=gap["start"], end=gap["end"],
                             direct_km=gap["direct_km"], method="not_repaired",
                             reason="inconsistent_history", filled_km=0.0))
                     new.repairs.clear()
-            changes.append((v, new, nm, tonnes))
+            if not new.repairs and any("path" in g for g in gaps) and old.co2_kg and base.co2_kg:
+                nm, tonnes = unrepaired, tonnes * base.co2_kg / old.co2_kg
+                new = LegEmissions(method_version=METHOD_VERSION, phase_kg=base.phase_kg,
+                                   phase_h=base.phase_h, co2_kg=base.co2_kg, nm=base.nm,
+                                   rejected=new.rejected)
+            changes.append((v, new, nm, tonnes, bool(gaps)))
         if changes:
             serialized(lambda db, c=changes: apply_repairs(db, c))
-            count += sum(bool(result.repairs) for _, result, _, _ in changes)
+            count += sum(bool(change[1].repairs) for change in changes)
     return count
 
 

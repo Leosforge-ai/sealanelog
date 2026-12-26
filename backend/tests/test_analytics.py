@@ -538,7 +538,7 @@ def test_reassembled_stored_leg_keeps_its_old_version(db, monkeypatch):
         [stored.voyage_id, fresh.voyage_id],
     ).fetchall())  # fmt: skip
     # The stored leg was not replaced, so it stays pending for the method change.
-    assert versions == {fresh.voyage_id: 3}
+    assert versions == {fresh.voyage_id: 4}
 
 
 def test_completed_days_are_identical_across_six_hour_builds(db):

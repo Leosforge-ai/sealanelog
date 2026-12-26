@@ -861,6 +861,8 @@ class BatchWriter:
 
 def store_repair(db, key, result, nm):
     if not result.repairs and not result.rejected:
+        # A recompute can leave a leg with nothing to disclose: drop an older stamp.
+        db.execute("DELETE FROM voyage_repairs WHERE voyage_id = ?", [key])
         return
     filled = sum(g["filled_km"] for g in result.repairs)
     kind = "sea_route_shortest" if result.repairs else "not_repaired"
@@ -882,10 +884,14 @@ def store_repair(db, key, result, nm):
 def apply_repairs(db, changes):
     db.begin()
     try:
-        for leg, result, nm, tonnes in changes:
+        for leg, result, nm, tonnes, *_ in changes:
             key = leg["voyage_id"]
             store_repair(db, key, result, nm)
-            if not result.repairs:
+            unchanged = (nm == leg.get("actual_sailed_nm")
+                         and tonnes == leg["estimated_voyage_ttw_t_co2"])
+            if unchanged or not result.co2_kg or (
+                not result.repairs and "actual_sailed_nm" not in leg
+            ):
                 continue
             for table, where in [
                 ("voyages", "voyage_id = ?"),

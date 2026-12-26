@@ -197,7 +197,7 @@ function AboutEn() {
       </p>
       <h3>Missing positions on completed legs</h3>
       <p>
-        Method 3 checks movements of at least 2 km between positions at least one hour apart.
+        Method 4 checks movements of at least 2 km between positions at least one hour apart.
         Clear direct paths remain unchanged. When the line crosses land, we try the shortest route in
         the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
         (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
@@ -335,7 +335,7 @@ function AboutDe() {
       </p>
       <h3>Fehlende Positionen auf abgeschlossenen Fahrten</h3>
       <p>
-        Methode 3 prüft Bewegungen ab 2 km, wenn zwischen den Positionen mindestens eine Stunde liegt.
+        Methode 4 prüft Bewegungen ab 2 km, wenn zwischen den Positionen mindestens eine Stunde liegt.
         Direkte Wege über Wasser bleiben unverändert. Führt die Linie über Land, prüfen wir den kürzesten Weg im Netz
         von <a href="https://github.com/genthalili/searoute-py">searoute-py</a> (ORNL
         und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir

@@ -72,7 +72,7 @@ async def test_every_endpoint_answers_without_vessel_identities(settings):
                     assert str(mmsi - 221000000) not in text  # IMO
                 body = json.loads(text)
                 assert body["built_at"] == NOW.isoformat(timespec="seconds") + "Z"
-                assert body["method_version"] == 3
+                assert body["method_version"] == 4
                 assert body["min_ships_per_cell"] == 5
 
 

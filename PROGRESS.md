@@ -495,3 +495,25 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
   text (EN and DE). The estimate key moved from under the legend to the top centre.
 - Tests: SICILIA regression (no reversal over 120 degrees, under 115 km, connectors clear),
   updated distances, frontend precedence and layer order tests.
+
+### Method 4: recompute stored legs, sea margin, 27 December 2026
+
+- `METHOD_VERSION = 4`. `_repair_stored` reproduces each leg's method 3 run from its stored
+  gaps (`leg_emissions(..., repairer=_replay(gaps))`), takes the leg back to its unrepaired
+  distance (stored minus old `filled_km` plus `direct_km`) and CO2 (ratio of the two runs), and
+  applies the new run once. A stamp the new run does not confirm is deleted with its distance.
+  Resumable per leg (`voyage_emissions.method_version = 4`); a finished run is a no-op.
+- Joins from a fix to the graph keep a 0.5 km sea margin (`sea_gap.near_land`, 250 m sampling
+  on the line and at 0.5 km on either side). Fixes SICILIA clipping the north-east tip of Ibiza.
+- Read-only production copy (57,341 legs): method 3 to 4 changed 3,413 legs' distance
+  (-27,359.6 km) and 3,075 legs' CO2 (-2,473.65 t). Totals 6,963,322.70 to 6,935,963.12 km
+  and 745,231.12 to 742,757.47 t. Stamps: 2,699 sea_route_shortest, 727 mixed, 5,737
+  not_repaired. Gold facts all match. Heading reversals over 120 degrees: 290 of 4,249
+  repaired gaps. Connectors with over 0.5 km of land: 1 (a fjord port). Trusted interior
+  graph edges with over 0.5 km of land: 838 routes, mostly rivers, canals and straits
+  (Scheldt, Maas, Delaware, Elbe, Hudson, Panama, Dardanelles, Bosporus, Corinth, Singapore,
+  Kanmon); the rest are cape and island corner cuts (Cape Spartel, Cape Malea, Rio Grande do
+  Sul, Ca Mau, Seto Inland Sea).
+- No double counting: a clean method 4 run on the pre-PR-20 backup (method 2) matches the
+  upgraded copy on 50,836 of 50,839 legs inside both Silver spans (total difference 1.2 km,
+  0.1 t); the 3 others gained a Silver fix since the backup.

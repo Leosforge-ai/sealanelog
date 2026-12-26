@@ -163,6 +163,7 @@ def leg_emissions(
     *,
     count_stationary: bool = True,
     ports=None,
+    repairer=repair,
 ) -> LegEmissions:
     """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
 
@@ -180,8 +181,8 @@ def leg_emissions(
     for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
         if version >= 3 and segment_nm >= 2 / KM_PER_NM:
-            gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                         _haversine_nm, max_kn, ports)
+            gap = repairer(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
+                           _haversine_nm, max_kn, ports)
             if gap and gap["method"] == "not_repaired":
                 result.rejected.append(gap)
             elif gap:

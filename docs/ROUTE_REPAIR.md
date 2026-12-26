@@ -1,4 +1,4 @@
-# Completed-leg route repair · TTW method 3
+# Completed-leg route repair · TTW method 4
 
 A repair describes a missing passage between two fixes within a finished port-to-port leg.
 No estimated fix enters AIS storage, live vessel state, replay, observed position counts or coverage.
@@ -34,7 +34,10 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    to Valencia on 26 December: a Z east of Ibiza, 148.6 km for a 78 km gap). Each fix now
    joins the graph at the point furthest along the path, within 300 km, that it sees over
    water, also part way along an edge; the end fix may also join the start's own connection.
-   A fix snapped to a port counts land only beyond 5 km from it. On the 27 December data
+   A fix snapped to a port counts land only beyond 5 km from it. A join from a fix to the
+   graph keeps a 0.5 km sea margin: it is sampled every 250 m on the line and 0.5 km to
+   either side (only the line itself within 1 km of the fix), so it cannot clip a cape or an
+   islet (the north-east tip of Ibiza clipped by 0.1 km in an earlier version). On the 27 December data
    this shortened 2,616 repaired legs by 37,268 km in total and cut heading reversals of
    more than 120 degrees from 1,026 to 271 gaps; those left are bends around land and port
    approaches.
@@ -57,15 +60,25 @@ Only a changed distance sets repaired. A mixed leg includes both repaired and re
 The voyage export reports the included replacement length as `estimated_route_km`. The legs endpoint
 returns the stamp alongside the original fields. Eligibility and AIS coverage remain unchanged.
 
-Version 3 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where
+Version 4 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where
 the rate is distance-based and keeps measured hours for hourly rates. GLEC distance adjustments
 remain downstream. The next Silver/Gold job after an approved API upgrade checks stored legs
 inside the retained Silver span, adds only the distance difference and scales stored TTW by the
 ratio of the two runs over identical fixes. No position-free class extrapolation for route
 repair. Legs without evidence retain their prior version. Previously published daily snapshots
 remain historical. The job updates current voyage facts, invalidates the voyage export watermark
-and rebuilds analysis. Verify the version 3 run and the next export, then publish the frontend
+and rebuilds analysis. Verify the version 4 run and the next export, then publish the frontend
 and refresh cached analysis and legs responses. Never run the offline migration on the live file.
+
+Version 4 replaces version 3, which joined a gap to the nearest graph node even behind the ship.
+A leg repaired under version 3 already holds that estimate in its distance and CO2. The version 4
+run reproduces the version 3 run from the stored gaps, takes the leg back to its unrepaired
+distance (stored distance minus each old `filled_km` plus its `direct_km`) and applies only the
+difference to the new run; a stamp the new run does not confirm is removed with its distance.
+The result equals a clean version 4 run from the version 2 values: on the 27 December production
+copy, 50,836 of 50,839 legs inside both Silver spans matched exactly, and the three others differ
+because Silver gained a fix since the backup. A leg is done once its `voyage_emissions` row carries
+version 4, so an interrupted run resumes, and a finished run does nothing.
 
 ## Sources and terms
 
