@@ -432,3 +432,24 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
   504 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
   skipped 8 and failed 0.
+
+## 2026-12-26 · Port approaches, graph connectors and contract 1.2
+
+- Updated sea_gap, voyages, emission_method and their tests. Only endpoints in active port
+  geofences or terminal zones can connect from mapped land to a sea-lane node. The
+  connector length is included. Other connectors still have a GSHHG check. Interior graph
+  edges can pass through narrow channels. A single graph node is a rejection, preventing
+  the GeoJSON wrapper’s rounded straight line from creating a repair. Increases of one metre
+  or less are rejected. The one-hour and 2 km minimums remain.
+- Updated the context API, voyage tests, contract and changelog, README, route methodology,
+  About and analysis text. Contract 1.2 includes estimated_route_km. No new credentials.
+- Fresh isolated comparison of 57,129 legs, with 50,861 inside the retained Silver span.
+  2,282 legs had repairs only, 746 mixed outcomes and 5,935 rejections only. All 3,028
+  repaired legs changed distance. 930 included a port approach. Rejected gap counts were
+  5,018 endpoint_on_land, 3,248 no_path, 2,094 unsafe_path, 528 speed and 80 invalid_detour.
+  Distance rose from 6,730,138.53 to 7,022,925.12 km. TTW CO₂ rose from 717,189.08 to
+  753,397.06 t. No eligibility flags changed. All 56,332 matching Gold facts agreed within
+  0.001 km and 0.001 t. Snapshot copies and write-ahead logs were removed.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  509 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
+  skipped 8 and failed 0.

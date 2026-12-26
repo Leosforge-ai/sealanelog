@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cache
 from itertools import pairwise
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
@@ -12,7 +13,7 @@ from app.db.bronze import daily_files
 from app.db.connection import read_rows
 from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1, phase_for
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.sea_gap import repair
+from app.engines.sea_gap import port_index, repair
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY, COMMERCIAL_SAFE_SOURCES
 from app.schemas import AISPosition, PortCall, VesselEmissionsMRV, VesselStatic, Voyage, as_utc
 
@@ -161,6 +162,7 @@ def leg_emissions(
     version: int = METHOD_VERSION,
     *,
     count_stationary: bool = True,
+    ports=None,
 ) -> LegEmissions:
     """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
 
@@ -179,7 +181,7 @@ def leg_emissions(
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
         if version >= 3 and segment_nm >= 2 / KM_PER_NM:
             gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                         _haversine_nm, max_kn)
+                         _haversine_nm, max_kn, ports)
             if gap and gap["method"] == "not_repaired":
                 result.rejected.append(gap)
             elif gap:
@@ -301,6 +303,7 @@ def assemble_leg(
 
     emissions = leg_emissions(
         [(p.ts, p.latitude, p.longitude, p.sog_knots, p.nav_status) for p in points], vessel, mrv,
+        ports=cache(lambda: port_index(db)),
     )
     nm, co2_kg, calibrated = emissions.nm, emissions.co2_kg, emissions.calibrated
     if not nm:

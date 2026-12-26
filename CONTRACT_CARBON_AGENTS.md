@@ -1,4 +1,4 @@
-# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.1)
+# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.2)
 
 This contract governs data exchanged between **OpenSeaWatch** (producer) and **Carbon-Agents** (consumer).
 **Boundary Rule:** OpenSeaWatch outputs **Tank-to-Wheel (TTW)** vessel activity only. Carbon-Agents owns all **GLEC v3.3 / ISO 14083** math (WTT uplift, SFD routing, TEU/mass allocation, reefer surcharges, and logistics hub factors).
@@ -45,7 +45,7 @@ Machine callers behind Cloudflare Access can send a service token in the `CF-Acc
 ### Response (`200 OK` — Always returns structured JSON, even on partial matches)
 ```json
 {
-  "contract_version": "1.1",
+  "contract_version": "1.2",
   "match_status": "EXACT",
   "vessel": {
     "imo": 9811000,
@@ -130,3 +130,13 @@ Commercial consumers **must** apply `WHERE commercial_safe IS TRUE` to direct Pa
 
 ### `reference/thetis_mrv.parquet`
 Mirrors `vessel_emissions_mrv` (`imo`, `reporting_year`, `mrv_ship_type`, `total_co2_tonnes`, `total_co2eq_tonnes`, `ttw_kg_co2_per_nm`, `ttw_g_co2_per_transport_work`, `transport_work_unit`).
+
+## Changelog
+
+### 1.2 · 2026-12-26
+
+Adds `estimated_route_km` to the voyage list, matched voyage context and voyage Parquet
+export. It counts the kilometres already included in `actual_sailed_km` from repaired
+passages, including estimated port approaches. Rejected gaps contribute zero.
+The context now reports `contract_version` as `"1.2"`. All other field names, units and
+`commercial_safe` rules from 1.1 remain unchanged.

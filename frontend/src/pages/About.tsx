@@ -97,7 +97,7 @@ export const sources = [
   },
   {
     name: 'GSHHG / roaring-landmask',
-    use: 'Land and sea test for estimated routes: a route that crosses land is rejected.',
+    use: 'Land checks on direct joins and connections to the sea-lane network.',
     licence: 'GSHHG by Wessel and Smith (J. Geophys. Res. 101, 8741-8743, 1996), GNU LGPL 3.0, read through roaring-landmask (MIT).',
     href: 'https://www.soest.hawaii.edu/pwessel/gshhg/',
   },
@@ -121,7 +121,7 @@ const usedForDe: Record<string, string> = {
   'OpenSeaMap': 'Seezeichen-Ebene (Tonnen, Baken, Feuer).',
   'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
   'searoute-py / Eurostat SeaRoute / ORNL': 'Seewegenetz, mit dem der Seeweg einer abgeschlossenen Fahrt geschätzt wird, wo AIS-Positionen fehlen. Nur der geschätzte Weg wird gezeichnet und gemessen; das Netz selbst wird nicht veröffentlicht.',
-  'GSHHG / roaring-landmask': 'Land-See-Prüfung geschätzter Wege: Ein Weg über Land wird verworfen.',
+  'GSHHG / roaring-landmask': 'Landprüfung der direkten Strecke und der Anschlüsse an das Seewegenetz.',
 }
 function AboutEn() {
   return (
@@ -202,7 +202,10 @@ function AboutEn() {
         the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
         (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
         We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
-        {' '}and GSHHG. An estimate is rejected when the ship could not have sailed it in the time between
+        {' '}and GSHHG. We check the connections to the network and trust the network’s own edges.
+        A position mapped on land inside a known port or terminal connects to the nearest network node.
+        The estimated distance includes that river or estuary approach. Other land positions are rejected.
+        An estimate is rejected when the ship could not have sailed it in the time between
         the two positions at up to 1.25 times the fastest speed it reported on the leg (at least 15 knots). The
         network has no Kiel Canal, so a canal transit is not redrawn around Skagen; a rejected gap keeps the straight-line distance.
         We cannot confirm the ship’s actual course, draught clearance or canal access.
@@ -334,7 +337,10 @@ function AboutDe() {
         Direkte Wege über Wasser bleiben unverändert. Führt die Linie über Land, prüfen wir den kürzesten Weg im Netz
         von <a href="https://github.com/genthalili/searoute-py">searoute-py</a> (ORNL
         und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir
-        mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Eine Schätzung wird
+        mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Wir prüfen die Anschlüsse und übernehmen die Strecken innerhalb des Netzes.
+        Liegt eine Position laut Karte an Land, verbinden wir sie nur in bekannten Häfen oder Terminals
+        mit dem nächsten Netzknoten. Die geschätzte Strecke enthält auch diese Zufahrt.
+        Eine Schätzung wird
         verworfen, wenn das Schiff sie in der Zeit zwischen den beiden Positionen nicht hätte fahren können, bei höchstens
         dem 1,25-Fachen der schnellsten auf der Fahrt gemeldeten Geschwindigkeit (mindestens 15 Knoten). Das Netz kennt
         den Nord-Ostsee-Kanal nicht; eine Kanalpassage wird daher nicht um Skagen umgeleitet und behält die gemessene

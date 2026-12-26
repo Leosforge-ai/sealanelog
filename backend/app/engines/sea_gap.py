@@ -3,11 +3,16 @@
 from datetime import UTC
 from functools import cache
 from itertools import pairwise
-from math import ceil
+from math import ceil, isfinite
 
 import searoute
 from networkx import NetworkXException
 from roaring_landmask import LandmaskProvider, RoaringLandmask
+
+from app.db.connection import read_rows
+from app.engines.port_calls import PortIndex
+from app.geo import Point
+from app.schemas import Port
 
 
 @cache
@@ -27,7 +32,15 @@ def crosses(a, b, km):
     )
 
 
-def repair(start, end, a, b, km, distance, max_kn=60):
+def port_index(db):
+    # Local import avoids the port corrections module's dependency on the writer.
+    from app.ingestion.port_corrections import active_ports, terminal_zones
+
+    ports = [Port.model_validate(row) for row in read_rows(db, "SELECT * FROM ports")]
+    return PortIndex(active_ports(ports), terminal_zones())
+
+
+def repair(start, end, a, b, km, distance, max_kn=60, ports=None):
     """Return a detour, an explicit rejection or None for an unchanged clear passage."""
     hours = (end - start).total_seconds() / 3600
     if hours < 1 or km < 2:
@@ -47,22 +60,35 @@ def repair(start, end, a, b, km, distance, max_kn=60):
         return None
     if km > limit:
         return rejected("speed")
-    if land().contains(*a) or land().contains(*b):
-        return rejected("endpoint_on_land")
+    snaps = {}
+    for side, point in (("start", a), ("end", b)):
+        if land().contains(*point):
+            match = ports().nearest(Point(latitude=point[1], longitude=point[0])) if ports else None
+            if not match:
+                return rejected("endpoint_on_land")
+            snaps[side] = match[0].port_id
     try:
-        path = searoute.searoute(a, b, append_orig_dest=True).geometry.coordinates
+        # searoute resolves each fix to its nearest graph node before pathfinding.
+        # The GeoJSON wrapper substitutes rounded fixes for a zero-length graph path.
+        weight, nodes = searoute.setup_M("networkx").shortest_path(a, b)
     except (ValueError, NetworkXException):
         return rejected("no_path")
-    if len(path) < 2:
+    if not nodes or len(nodes) < 2 or not isfinite(weight) or weight <= 0:
         return rejected("no_path")
+    path = [a, *nodes, b]
     length = 0
-    for p, q in pairwise(path):
+    for i, (p, q) in enumerate(pairwise(path)):
+        if abs(p[0] - q[0]) > 180 or abs(q[0]) > 180 or abs(q[1]) > 90:
+            return rejected("unsafe_path")
         span = distance(p[1], p[0], q[1], q[0]) * 1.852
-        if abs(p[0] - q[0]) > 180 or crosses(p, q, span):
+        # The coarse coast mask misses channels. Trust network edges and known port
+        # approaches, but check every other connection from an AIS fix to the graph.
+        side = "start" if i == 0 else "end" if i == len(nodes) else None
+        if not isfinite(span) or (side and side not in snaps and crosses(p, q, span)):
             return rejected("unsafe_path")
         length += span
     if length > limit:
         return rejected("speed")
-    if length > km * 5 or length <= km + 1e-6:
+    if length > km * 5 or length <= km + 0.001:
         return rejected("invalid_detour")
-    return dict(**gap, path=path, method="sea_route_shortest", filled_km=length)
+    return dict(**gap, path=path, method="sea_route_shortest", filled_km=length, snaps=snaps)

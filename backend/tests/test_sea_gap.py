@@ -9,9 +9,10 @@ from app.db.drift_pipeline import ensure_schema
 from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import EVENTS
 from app.db.writer import apply_repairs, store_repair
+from app.engines.port_calls import PortIndex, PortZone
 from app.engines.sea_gap import crosses
 from app.engines.voyages import _haversine_nm, leg_emissions
-from app.schemas import VesselEmissionsMRV, VesselStatic
+from app.schemas import Port, VesselEmissionsMRV, VesselStatic
 
 START = datetime(2026, 12, 19, 1, 11, 48)
 SHIP = VesselStatic(mmsi=477764400)
@@ -158,3 +159,40 @@ def test_only_lines_over_land_are_rejected_gaps():
     # Open water, any speed: no gap to repair, no stamp.
     clear = gap((54.0, 3.0), (54.5, 4.0), 2, sog=5)
     assert not clear.repairs and not clear.rejected
+
+
+@pytest.mark.parametrize("terminal", [False, True])
+def test_known_hamburg_approach_is_included_only_in_port(terminal):
+    port = Port(port_id="UN:DEHAM", name="Hamburg", latitude=53.545,
+                longitude=10.2 if terminal else 9.97, country_code="DE", source="WPI")
+    zones = [PortZone(port.port_id, 53.545, 9.97, 500)] if terminal else []
+    fixes = [(START, 53.545, 9.97, 12, 0), (START + timedelta(hours=12), 54, 8, 12, 0)]
+    unknown = leg_emissions(fixes, SHIP, MRV, ports=lambda: PortIndex([]))
+    assert unknown.rejected[0]["reason"] == "endpoint_on_land"
+    result = leg_emissions(fixes, SHIP, MRV, ports=lambda: PortIndex([port], zones))
+    [gap] = result.repairs
+    assert gap["snaps"] == {"start": "UN:DEHAM"}
+    assert gap["path"][0] == [9.97, 53.545]
+    assert gap["path"][1] != gap["path"][0]
+    assert gap["filled_km"] == pytest.approx(150.814, abs=0.1)
+    assert gap["filled_km"] > gap["direct_km"]
+
+
+def test_nikos_travlos_uses_network_through_narrow_channels():
+    fixes = [(START, 41.07957, 2.807113, 17.6, 0),
+             (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert gap["snaps"] == {}
+    assert gap["filled_km"] == pytest.approx(2035.5, abs=1)
+    assert gap["filled_km"] > gap["direct_km"]
+
+
+def test_same_graph_node_cannot_turn_rounding_into_a_repair():
+    port = Port(port_id="UN:BEZEL", name="Zelzate", latitude=51.18, longitude=3.79,
+                country_code="BE", source="WPI", geofence_radius_m=5000)
+    fixes = [(START, 51.19827, 3.8015966666666667, 10, 0),
+             (START + timedelta(hours=1.5), 51.153823333333335, 3.7841966666666664, 10, 0)]
+    result = leg_emissions(fixes, SHIP, MRV, ports=lambda: PortIndex([port]))
+    assert result.nm == leg_emissions(fixes, SHIP, MRV, 2).nm
+    assert not result.repairs
+    assert result.rejected[0]["reason"] == "no_path"

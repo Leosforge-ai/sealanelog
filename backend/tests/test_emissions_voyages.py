@@ -554,7 +554,7 @@ def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(
         assert result.status_code == 200
         payload = result.json()
         assert set(payload) == TOP_KEYS
-        assert payload["contract_version"] == "1.1"
+        assert payload["contract_version"] == "1.2"
         assert payload["match_status"] == "EXACT"
         assert set(payload["vessel"]) == PROFILE_KEYS
         assert payload["vessel"]["flag_iso2"] == "FI"

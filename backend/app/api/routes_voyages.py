@@ -335,7 +335,7 @@ def voyage_context(
             "estimated_voyage_ttw_tonnes_co2": total,
         }
     return {
-        "contract_version": "1.1",
+        "contract_version": "1.2",
         "match_status": status,
         "vessel": profile,
         "voyage_tce": voyage,

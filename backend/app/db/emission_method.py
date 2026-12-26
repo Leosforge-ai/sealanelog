@@ -37,6 +37,7 @@ from app.db.connection import migrate
 from app.db.writer import apply_repairs, phase_row, table_exists
 from app.engines.emissions import METHOD_VERSION, class_key
 from app.engines.recognition import infer_glec_vessel_class
+from app.engines.sea_gap import port_index
 from app.engines.voyages import LegEmissions, leg_emissions
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
@@ -262,6 +263,9 @@ def _totals(db) -> dict:
 
 
 def _repair_stored(serialized, start, end):
+    from functools import cache
+
+    ports = cache(lambda: serialized(port_index))
     legs = [
         v
         for v in serialized(lambda db: _pending(db, METHOD_VERSION))
@@ -286,7 +290,7 @@ def _repair_stored(serialized, start, end):
             if len(points) < 2:
                 continue
             vessel, mrv = _vessel_for(v, vessels, mrvs)
-            new = leg_emissions(points, vessel, mrv)
+            new = leg_emissions(points, vessel, mrv, ports=ports)
             if not new.repairs and not new.rejected:
                 continue
             nm = v["actual_sailed_nm"]
