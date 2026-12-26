@@ -48,3 +48,23 @@ test('the vessel panel has a Legs tab', async () => {
   const source = await readFile(new URL('../src/components/VesselDrawer.tsx', import.meta.url), 'utf8')
   assert.match(source, /'Port Calls', 'Legs', 'Anomalies'/)
 })
+
+test('only completed gaps get a dashed path and the solid line stops at both ends', () => {
+  const times = [1, 2, 3, 4].map(hour => `2026-12-19T0${hour}:00:00Z`)
+  const track = times.map((ts, i) => [8 + i, 54, ts, null])
+  const gap = { start: times[1], end: times[2], path: [[9, 54], [10, 58], [10, 54]] }
+  const split = legs.splitTrack(track, [gap])
+  assert.deepEqual(split.observed, [track.slice(0, 2), track.slice(2)])
+  assert.deepEqual(split.gaps[0].path, gap.path)
+  assert.deepEqual(legs.splitTrack(track, []).observed, [track])
+  assert.deepEqual(legs.splitTrack(track.slice(2), [gap]).gaps, [])
+  assert.match(legs.repairText({filled_km: 122, filled_share: 0.6}), /^Route repaired because AIS positions were missing: 122\.0 km \(60\.0%\).*Distance and CO₂ include it/)
+})
+
+test('rejected gaps disclose the unchanged distance, including on mixed legs', () => {
+  const rejected = legs.repairText({ gap_fill: 'not_repaired' })
+  assert.match(rejected, /^Gap not repaired.*straight line/)
+  assert.doesNotMatch(rejected, /Route repaired/)
+  assert.match(legs.repairText({ gap_fill: 'mixed', filled_km: 15, filled_share: 0.3 }),
+    /Route repaired.*15\.0 km.*Gap not repaired/)
+})

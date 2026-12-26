@@ -378,5 +378,13 @@ export const de: Record<string, string> = {
   'Your message was not sent and not stored. Check the length (10 to 2000 characters) and the email address and try again, or write to me directly at': 'Ihre Nachricht wurde nicht gesendet und nicht gespeichert. Prüfen Sie Länge (10 bis 2000 Zeichen) und E-Mail-Adresse und versuchen Sie es noch einmal, oder schreiben Sie mir direkt an',
   'The number 403 means the bot check failed: reload the page and try again. If you write, please mention the number after “code=” in the address bar.': 'Bei der Zahl 403 hat die Bot-Prüfung nicht geklappt: Laden Sie die Seite neu und versuchen Sie es noch einmal. Wenn Sie schreiben, nennen Sie bitte die Zahl hinter „code=“ in der Adresszeile.',
   'Back to the form': 'Zurück zum Formular',
+  'Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.': 'Weg repariert, weil AIS-Positionen fehlten: {km} km ({share}) dieser Fahrt sind ein geschätzter Seeweg. Strecke und CO₂ enthalten ihn.',
+  'Gap not repaired': 'Lücke nicht geschlossen',
+  'Gap not repaired. AIS positions were missing, so distance and CO₂ still use the straight line across this gap.': 'Lücke nicht geschlossen. AIS-Positionen fehlten. Für Strecke und CO₂ gilt in dieser Lücke weiterhin die direkte Verbindung zwischen den Positionen.',
+  'Route repaired': 'Weg repariert',
+  'Completed-leg distances and TTW CO₂ totals include estimated sea routes where AIS positions were missing.': 'Strecken und TTW-CO₂-Summen abgeschlossener Fahrten enthalten geschätzte Seewege, wo AIS-Positionen fehlten.',
+  'How routes are repaired': 'Wie Wege repariert werden',
+  'Completed legs with missing AIS data': 'Abgeschlossene Fahrten mit fehlenden AIS-Daten',
+  'Estimated sea route through missing AIS data': 'Geschätzter Seeweg durch fehlende AIS-Daten',
   'This form is not for emergencies or safety-critical matters, and a reply is not guaranteed.': 'Dieses Formular ist nicht für Notfälle oder sicherheitsrelevante Angelegenheiten gedacht, und eine Antwort ist nicht garantiert.',
 }

@@ -154,11 +154,13 @@ def vessel_legs(
                    v.actual_sailed_nm, v.estimated_voyage_ttw_t_co2, v.ttw_kg_co2_per_nm,
                    v.intensity_source, v.mrv_reporting_year, v.ais_coverage_pct,
                    a.positions, a.outside,
+                   r.repaired, r.gap_fill, r.filled_km, r.filled_share, r.segments,
                    coalesce({overlap}, FALSE) AS overlap
             FROM voyages v
             LEFT JOIN ports po ON po.port_id = v.origin_port_id
             LEFT JOIN ports pd ON pd.port_id = v.dest_port_id
             LEFT JOIN voyage_port_areas a USING (voyage_id)
+            LEFT JOIN voyage_repairs r USING (voyage_id)
             WHERE v.mmsi = ? AND v.mmsi NOT IN (SELECT mmsi FROM mmsi_blocklist)
             ORDER BY v.departure_ts DESC, v.voyage_id LIMIT ?""",
         [mmsi, limit],
@@ -260,6 +262,9 @@ def vessel_legs(
             "arrived": _iso(row["arrival_ts"]),
             "elapsed_s": (row["arrival_ts"] - row["departure_ts"]).total_seconds(),
             "sailed_nm": row["actual_sailed_nm"],
+            "repaired": bool(row["repaired"]), "gap_fill": row["gap_fill"],
+            "filled_km": row["filled_km"] or 0, "filled_share": row["filled_share"] or 0,
+            "segments": [g for g in json.loads(row["segments"] or "[]") if "path" in g],
             "ttw_t_co2": row["estimated_voyage_ttw_t_co2"],
             "ttw_kg_co2_per_nm": row["ttw_kg_co2_per_nm"],
             "basis": row["intensity_source"],

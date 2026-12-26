@@ -56,6 +56,7 @@ VOYAGE_KEYS = {
     "departure_ts",
     "arrival_ts",
     "actual_sailed_km",
+    "estimated_route_km",
     "actual_sailed_nm",
     "avg_sog_knots",
     "ais_coverage_pct",
@@ -75,7 +76,7 @@ voyage_id:VARCHAR mmsi:BIGINT imo:BIGINT origin_port_id:VARCHAR origin_unlocode:
 dest_port_id:VARCHAR dest_unlocode:VARCHAR departure_ts:TIMESTAMP arrival_ts:TIMESTAMP
 actual_sailed_km:DOUBLE actual_sailed_nm:DOUBLE avg_sog_knots:DOUBLE ais_coverage_pct:DOUBLE
 estimated_voyage_ttw_t_co2:DOUBLE ttw_kg_co2_per_nm:DOUBLE intensity_source:VARCHAR
-mrv_reporting_year:INTEGER boundary:VARCHAR commercial_safe:BOOLEAN
+mrv_reporting_year:INTEGER boundary:VARCHAR commercial_safe:BOOLEAN estimated_route_km:DOUBLE
 """.split()
 MRV_FILE_COLUMNS = """
 imo:BIGINT reporting_year:INTEGER mrv_ship_type:VARCHAR total_co2_tonnes:DOUBLE
@@ -553,7 +554,7 @@ def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(
         assert result.status_code == 200
         payload = result.json()
         assert set(payload) == TOP_KEYS
-        assert payload["contract_version"] == "1.1"
+        assert payload["contract_version"] == "1.2"
         assert payload["match_status"] == "EXACT"
         assert set(payload["vessel"]) == PROFILE_KEYS
         assert payload["vessel"]["flag_iso2"] == "FI"
@@ -569,6 +570,7 @@ def test_berth_persists_archive_and_hot_legs_and_serves_exact_contract(
             sum(distance_m(track[a], track[b]) for a, b in [(0, 1), (1, 2), (2, 3), (4, 5), (5, 6)])
             / 1000
         )
+        assert voyage["estimated_route_km"] == 0
         assert voyage["actual_sailed_km"] == pytest.approx(expected_km)
         assert voyage["actual_sailed_nm"] == pytest.approx(expected_km / 1.852)
         assert voyage["ais_coverage_pct"] == pytest.approx((0.75 * 3 + 2) / 5)

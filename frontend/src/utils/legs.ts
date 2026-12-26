@@ -1,3 +1,4 @@
+import type { TrackPoint } from "../types/maritime"
 import { durationText } from './portCalls'
 
 export interface LegPort {
@@ -8,6 +9,11 @@ export interface LegPort {
 }
 
 export interface Leg {
+  repaired?: boolean
+  gap_fill?: string
+  filled_km?: number
+  filled_share?: number
+  segments?: Repair[]
   voyage_id: string
   /** 'shift': moved between overlapping port areas without leaving them; labelled with the bigger port. */
   kind: 'voyage' | 'round_trip' | 'shift'
@@ -83,7 +89,7 @@ export const kindText: Record<Leg['kind'], string> = {
 const CSV_COLUMNS = [
   'voyage_id', 'kind', 'from_unlocode', 'from_name', 'from_original', 'departed_utc', 'arrived_utc',
   'to_unlocode', 'to_name', 'to_original', 'elapsed_hours', 'sailed_nm', 'ttw_t_co2', 'ttw_kg_co2_per_nm',
-  'basis', 'mrv_reporting_year', 'ais_coverage_pct', 'shift_decided_by', 'destination_declared', 'eta_declared',
+  'basis', 'mrv_reporting_year', 'ais_coverage_pct', 'shift_decided_by', 'gap_fill', 'filled_km', 'filled_share', 'destination_declared', 'eta_declared',
 ]
 
 const cell = (value: unknown) => {
@@ -97,13 +103,49 @@ export function legsCsv({ legs, under_way }: LegsResponse): string {
   const rows: unknown[][] = []
   if (under_way) {
     rows.push(['', 'under_way', under_way.from.unlocode, under_way.from.name, under_way.from_original?.port_id,
-      under_way.departed, '', '', '', '', '', '', '', '', '', '', '', '', under_way.destination_declared, under_way.eta_declared])
+      under_way.departed, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', under_way.destination_declared, under_way.eta_declared])
   }
   for (const leg of legs) {
     rows.push([leg.voyage_id, leg.kind, leg.from.unlocode, leg.from.name, leg.from_original?.port_id, leg.departed,
       leg.arrived, leg.to.unlocode, leg.to.name, leg.to_original?.port_id, (leg.elapsed_s / 3600).toFixed(3),
       leg.sailed_nm, leg.ttw_t_co2, leg.ttw_kg_co2_per_nm, leg.basis, leg.mrv_reporting_year, leg.ais_coverage_pct,
-      leg.shift_decided_by, '', ''])
+      leg.shift_decided_by, leg.gap_fill, leg.filled_km, leg.filled_share, '', ''])
   }
   return [CSV_COLUMNS, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
+}
+
+export interface Repair {
+  start: string
+  end: string
+  path: [number, number][]
+}
+
+/** Plain words, not colour alone: the leg's route was repaired because AIS positions were missing. */
+export function repairText(leg: Pick<Leg, 'gap_fill' | 'filled_km' | 'filled_share'>, t: Translate = english) {
+  const rejected = t('Gap not repaired. AIS positions were missing, so distance and CO₂ still use the straight line across this gap.')
+  if (leg.gap_fill === 'not_repaired') return rejected
+  const repaired = t('Route repaired because AIS positions were missing: {km} km ({share}) of this leg is an estimated sea route. Distance and CO₂ include it.', {
+    km: fixed(leg.filled_km ?? 0, 1), share: `${fixed((leg.filled_share ?? 0) * 100, 1)}%`,
+  })
+  return leg.gap_fill === 'mixed' ? `${repaired} ${rejected}` : repaired
+}
+
+/** Only stored repairs wholly inside this window may interrupt the observed line. */
+export function splitTrack(track: TrackPoint[], repairs: Repair[]) {
+  const times = track.map(p => Date.parse(p[2]))
+  const gaps = repairs.map(g => ({ ...g, from: Date.parse(g.start), to: Date.parse(g.end) }))
+    .filter(g => times[0] <= g.from && g.to <= times[times.length - 1])
+    .sort((a, b) => a.from - b.from)
+  const observed: TrackPoint[][] = []
+  let current: TrackPoint[] = []
+  let index = 0
+  for (const gap of gaps) {
+    while (times[index] < gap.from) current.push(track[index++])
+    current.push([...gap.path[0], gap.start, null])
+    observed.push(current)
+    while (times[index] <= gap.to) index++
+    current = [[...gap.path[gap.path.length - 1], gap.end, null]]
+  }
+  observed.push(current.concat(track.slice(index)))
+  return { observed, gaps }
 }

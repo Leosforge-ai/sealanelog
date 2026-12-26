@@ -137,6 +137,7 @@ export default function Analysis() {
     <PageShell title={t('Analysis')} path="/analysis" wide>
       <h1>{t('Shipping analysis')}</h1>
       <p className="lead">{text.lead}</p>
+      <p>{t('Completed-leg distances and TTW CO₂ totals include estimated sea routes where AIS positions were missing.')} <a href="#methods">{t('How routes are repaired')}</a></p>
       <nav aria-label={t('On this page')} className="toc">
         <a href="#lanes">{t('Lanes')}</a><a href="#ports">{t('Ports')}</a><a href="#fleet">{t('Fleet')}</a>
         <a href="#emissions">{t('Emissions')}</a><a href="#coverage">{t('Coverage')}</a>

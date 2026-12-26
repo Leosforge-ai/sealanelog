@@ -1,3 +1,4 @@
+import type { Leg, LegsResponse } from "./utils/legs"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -87,6 +88,17 @@ export default function App() {
     ? detailRequest : undefined
   const detail = request?.data ?? null
   const detailStatus = request?.status ?? 'Loading vessel details…'
+  const [repairData, setRepairData] = useState<{mmsi: number, legs: Leg[]}>()
+  useEffect(() => {
+    if (!selectedMmsi || replayActive) return
+    const controller = new AbortController()
+    fetch(`${API_BASE_URL}/api/vessels/${selectedMmsi}/legs`, {signal: controller.signal})
+      .then(response => response.json())
+      .then((body: LegsResponse) => setRepairData({mmsi: selectedMmsi, legs: body.legs.filter(l => l.gap_fill)}))
+      .catch(() => { if (!controller.signal.aborted) setRepairData(undefined) })
+    return () => controller.abort()
+  }, [selectedMmsi, replayActive])
+  const repairedLegs = !replayActive && repairData && repairData.mmsi === selectedMmsi ? repairData.legs : []
   const track = useMemo(() => validTrack(detail?.track), [detail])
   // Each vessel opens on the 24 h track; longer windows come from history (not during replay).
   const trackWindow = !replayActive && windowChoice && windowChoice.mmsi === selectedMmsi ? windowChoice.window : DEFAULT_WINDOW
@@ -296,7 +308,7 @@ export default function App() {
 
   const vesselDrawer = selectedVessel && (
     <VesselDrawer key={selectedMmsi} vessel={selectedVessel} mobile={isMobile} replay={replayActive}
-      detail={detail} detailStatus={detailStatus} track={track} path={path} trackWindow={trackWindow}
+      repairedLegs={repairedLegs} detail={detail} detailStatus={detailStatus} track={track} path={path} trackWindow={trackWindow}
       onTrackWindow={(window) => setWindowChoice({ mmsi: selectedVessel.mmsi, window })}
       trackSummary={historyParams ? history?.data ?? null : null}
       trackStatus={historyParams ? history?.status || (history ? '' : 'Loading track…') : ''}
@@ -306,7 +318,7 @@ export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden">
         <MaritimeMap vessels={mapVessels} ports={showPorts ? ports : []}
-          track={selectedVessel ? path : []} selectedMmsi={selectedMmsi}
+          repairs={repairedLegs.flatMap(l => l.segments ?? [])} track={selectedVessel ? path : []} selectedMmsi={selectedMmsi}
           basemap={basemap} seamarks={seamarks} grid={grid} vectors={vectors} replay={replayActive}
           target={target} onViewport={setBbox} onVessel={select} onPort={select} onMap={setMap} />
       <header className={`glass dock-left dock-top fixed z-20 flex items-center gap-2 rounded-2xl p-2 max-md:right-[max(0.75rem,var(--sar))] md:w-[min(34rem,calc(100vw-1.5rem))] ${

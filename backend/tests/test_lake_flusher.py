@@ -102,7 +102,7 @@ def test_completed_hours_and_contract_exports(local):
             "VARCHAR",
         )
         | dict.fromkeys(
-            "actual_sailed_km actual_sailed_nm avg_sog_knots ais_coverage_pct "
+            "actual_sailed_km actual_sailed_nm avg_sog_knots ais_coverage_pct estimated_route_km "
             "estimated_voyage_ttw_t_co2 ttw_kg_co2_per_nm".split(),
             "DOUBLE",
         )

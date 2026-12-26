@@ -1,4 +1,4 @@
-# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.1)
+# CONTRACT_CARBON_AGENTS.md — Locked Interface (v1.2)
 
 This contract governs data exchanged between **OpenSeaWatch** (producer) and **Carbon-Agents** (consumer).
 **Boundary Rule:** OpenSeaWatch outputs **Tank-to-Wheel (TTW)** vessel activity only. Carbon-Agents owns all **GLEC v3.3 / ISO 14083** math (WTT uplift, SFD routing, TEU/mass allocation, reefer surcharges, and logistics hub factors).
@@ -34,13 +34,18 @@ This contract governs data exchanged between **OpenSeaWatch** (producer) and **C
 - `commercial_safe_only` (bool, default `true`) filters voyage candidates before matching and stitching. A filtered leg breaks the chain. Set to `false` to opt in to restricted or unverified voyages.
 
 `GET /api/voyages` also accepts `commercial_safe_only`, with default `false`. Each listed leg includes its boolean `commercial_safe` value.
+`actual_sailed_km` includes the estimated sea route through repaired AIS gaps.
+`estimated_route_km` is the included length in kilometres, zero for legs without a repair.
+It is the full replacement distance, not the increase over the straight line. The context
+sums this field over the matched legs. Do not add it again. Rejected gaps retain their
+straight-line distance and contribute zero to this field.
 
 Machine callers behind Cloudflare Access can send a service token in the `CF-Access-Client-Id` and `CF-Access-Client-Secret` request headers. Keep the token server-side.
 
 ### Response (`200 OK` — Always returns structured JSON, even on partial matches)
 ```json
 {
-  "contract_version": "1.1",
+  "contract_version": "1.2",
   "match_status": "EXACT",
   "vessel": {
     "imo": 9811000,
@@ -60,6 +65,7 @@ Machine callers behind Cloudflare Access can send a service token in the `CF-Acc
     "departure_ts": "2026-10-12T08:15:00Z",
     "arrival_ts": "2026-11-14T19:40:00Z",
     "actual_sailed_km": 22480.5,
+    "estimated_route_km": 0.0,
     "actual_sailed_nm": 12138.5,
     "avg_sog_knots": 16.4,
     "ais_coverage_pct": 0.91
@@ -110,7 +116,7 @@ Commercial consumers **must** apply `WHERE commercial_safe IS TRUE` to direct Pa
 | `dest_unlocode` | `VARCHAR` | Yes | 5-char UN/LOCODE |
 | `departure_ts` | `TIMESTAMP` | No | UTC |
 | `arrival_ts` | `TIMESTAMP` | No | UTC |
-| `actual_sailed_km` | `DOUBLE` | No | Sum of AIS Haversine legs |
+| `actual_sailed_km` | `DOUBLE` | No | Sum of AIS distances including repaired sea routes |
 | `actual_sailed_nm` | `DOUBLE` | No | `actual_sailed_km / 1.852` |
 | `avg_sog_knots` | `DOUBLE` | Yes | Mean leg speed |
 | `ais_coverage_pct` | `DOUBLE` | Yes | `0.0` to `1.0` |
@@ -120,6 +126,17 @@ Commercial consumers **must** apply `WHERE commercial_safe IS TRUE` to direct Pa
 | `mrv_reporting_year` | `INTEGER` | Yes | e.g., `2025` |
 | `boundary` | `VARCHAR` | No | Always `'TTW'` |
 | `commercial_safe` | `BOOLEAN` | No | True only if every contributing AIS observation had an allowed source, including observations sharing a timestamp |
+| `estimated_route_km` | `DOUBLE` | No | Kilometres included in `actual_sailed_km` from repaired routes, otherwise zero |
 
 ### `reference/thetis_mrv.parquet`
 Mirrors `vessel_emissions_mrv` (`imo`, `reporting_year`, `mrv_ship_type`, `total_co2_tonnes`, `total_co2eq_tonnes`, `ttw_kg_co2_per_nm`, `ttw_g_co2_per_transport_work`, `transport_work_unit`).
+
+## Changelog
+
+### 1.2 · 2026-12-26
+
+Adds `estimated_route_km` to the voyage list, matched voyage context and voyage Parquet
+export. It counts the kilometres already included in `actual_sailed_km` from repaired
+passages, including estimated port approaches. Rejected gaps contribute zero.
+The context now reports `contract_version` as `"1.2"`. All other field names, units and
+`commercial_safe` rules from 1.1 remain unchanged.

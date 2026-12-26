@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cache
 from itertools import pairwise
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
@@ -12,6 +13,7 @@ from app.db.bronze import daily_files
 from app.db.connection import read_rows
 from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1, phase_for
 from app.engines.recognition import infer_glec_vessel_class
+from app.engines.sea_gap import port_index, repair
 from app.ingestion.source_licenses import AIS_SOURCE_REGISTRY, COMMERCIAL_SAFE_SOURCES
 from app.schemas import AISPosition, PortCall, VesselEmissionsMRV, VesselStatic, Voyage, as_utc
 
@@ -20,7 +22,7 @@ KM_PER_NM = 1.852
 STITCH_WINDOW = timedelta(days=90)
 VOYAGE_PARQUET_COLUMNS = tuple(
     name for name in Voyage.model_fields if name not in {"ais_position_count", "created_at"}
-)
+) + ("estimated_route_km",)
 MRV_PARQUET_COLUMNS = (
     "imo",
     "reporting_year",
@@ -142,6 +144,8 @@ class LegEmissions:
     calibrated: bool = False
     phase_kg: dict[str, float] = field(default_factory=dict)
     phase_h: dict[str, float] = field(default_factory=dict)
+    rejected: list[dict] = field(default_factory=list)
+    repairs: list[dict] = field(default_factory=list)
     method_version: int = METHOD_VERSION
 
 
@@ -158,6 +162,7 @@ def leg_emissions(
     version: int = METHOD_VERSION,
     *,
     count_stationary: bool = True,
+    ports=None,
 ) -> LegEmissions:
     """Integrate CO2 over consecutive fixes (sorted by time, one per timestamp).
 
@@ -168,8 +173,20 @@ def leg_emissions(
     compressed to a few points (Silver), so that both versions see the same activity.
     """
     result = LegEmissions(method_version=version)
+    # The fastest speed the ship reported on this leg (AIS 102.3 means not available), with a
+    # margin and a 15 kn floor, bounds the speed a repaired passage may imply.
+    top = max((fix[3] for fix in fixes if fix[3] is not None and 0 < fix[3] < 50), default=0)
+    max_kn = min(60, max(15, 1.25 * top))
     for (ts1, lat1, lon1, sog1, nav1), (ts2, lat2, lon2, _, _) in pairwise(fixes):
         segment_nm = _haversine_nm(lat1, lon1, lat2, lon2)
+        if version >= 3 and segment_nm >= 2 / KM_PER_NM:
+            gap = repair(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
+                         _haversine_nm, max_kn, ports)
+            if gap and gap["method"] == "not_repaired":
+                result.rejected.append(gap)
+            elif gap:
+                result.repairs.append(gap)
+                segment_nm = gap["filled_km"] / KM_PER_NM
         result.nm += segment_nm
         hours = (ts2 - ts1).total_seconds() / 3600
         if hours <= 0 or (not segment_nm and not count_stationary):
@@ -286,6 +303,7 @@ def assemble_leg(
 
     emissions = leg_emissions(
         [(p.ts, p.latitude, p.longitude, p.sog_knots, p.nav_status) for p in points], vessel, mrv,
+        ports=cache(lambda: port_index(db)),
     )
     nm, co2_kg, calibrated = emissions.nm, emissions.co2_kg, emissions.calibrated
     if not nm:

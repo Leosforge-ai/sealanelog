@@ -380,3 +380,99 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
 - Dark unchanged: the computed colours of every element on `/`, `/about`, `/impressum`, `/datenschutz` and `/analysis` in dark are the same as on main; only the new theme controls are added. One exception found and fixed: the legs dialog backdrop went from 70% to 55% in both themes; dark keeps 70% again, light uses 55%.
 - Light map furniture: port markers 3.0 to 3.8:1, track 6.6:1 or more, selection ring 12.8:1 or more against sea, land and towns.
 - Seen, not changed: the two lowest heat-map steps are 1.6 to 2.4:1 against the light sea and land (dark has the same limit, 1.3 to 2.2:1); cells carry numbers and a legend. Faded (stale) ships are about as faint in light (1.5 to 2.0:1) as in dark (1.4 to 2.4:1), by design. In high contrast, port markers and Passenger dots share black in light, as they share white in dark. A future CSP must allow `connect-src data:` (deck.gl loads the hull icon atlas from a data URL).
+
+## 2026-12-26 · Finished-leg route repair
+
+- Backend changes cover the new sea_gap engine, voyages, emissions, writer, migrations,
+  emission_method, legs, Python dependencies and lock, and sea-gap, analytics, schema and API tests.
+- Frontend changes cover App, MaritimeMap, VesselDrawer, LegsPanel, legs utilities and tests,
+  analysis copy, About and Analysis pages and the Deck.gl extension dependency and lock.
+  See [route repair](docs/ROUTE_REPAIR.md) for attribution, deployment and uncertainty.
+- An isolated checkpoint comparison found 6,817 stamps on 56,615 legs. Of 50,907 legs inside
+  the retained Silver span, 3,195 changed by over one metre. Totals moved from 6,627,593.34 to 6,876,467.18 km
+  and from 705,835.61 to 735,595.00 t TTW CO₂. All eligibility flags were preserved. All 6,811
+  matching Gold facts agreed with the revised measurements within 0.001 km and 0.001 t.
+- No new credentials. Check network-specific licensing before commercial redistribution.
+  Missing retained tracks and rejected candidates remain unrepaired. HORIZON JADE had no
+  completed legs in this checkpoint. The 19–22 December gap alone would measure 1,514.2 km
+  via Skagen compared with 917.8 km directly. Its live track remains unchanged.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  502 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 102,
+  skipped 8 and failed 0. Public context and replay requests returned 403 without Set-Cookie.
+
+### Review fixes, 26 December 2026
+
+- Implied speed limit: a repaired passage may imply at most 1.25 times the fastest SOG the ship
+  reported on the leg (15 to 60 kn), no longer a flat 60 kn. Before, a Kiel Canal transit with a
+  20 h gap (Elbe mouth to Rostock at 12 kn) was redrawn around Skagen at 1,011 km and 27 kn.
+  The snapshot figures above predate this rule and must be measured again on a copy.
+- The initial direct-line stamp was superseded by the one-hour rule below.
+- German About text, German UI strings, the analysis methods entry (EN and DE) and the
+  source credits (About table, README, DATA_SOURCES.md) for searoute-py, Eurostat, ORNL,
+  GSHHG and roaring-landmask. The high-contrast dash uses the high-contrast track colour.
+- Tests: canal regression, `direct` label, implied-speed rejection, and the method run on a
+  stored leg (repaired once, distance difference added, CO₂ scaled, version 3, rerun is a no-op).
+- Loading the GSHHG mask adds about 1.1 GB resident memory to the backend process.
+
+## 2026-12-26 · Route repair review, one-hour minimum
+
+- Updated the contract, voyage routes, lake export, voyage and gap engines, leg queries,
+  migration and writer. The additive `estimated_route_km` field is the replacement length
+  included in the existing distance. A rejected gap contributes zero. No new credentials.
+- Updated App, LegsPanel, leg helpers, German translations, About, analysis text and
+  [route repair documentation](docs/ROUTE_REPAIR.md). Updated the backend voyage, lake,
+  route and frontend leg tests. The only repair method is the shortest available sea path.
+  Method 3 remains unreleased. The snapshot contained only version 2 legs.
+- Fresh isolated comparison of 56,943 finished legs, including 50,851 within the retained
+  Silver window. Of these, 1,174 had successful repairs only, 482 had both outcomes and
+  7,876 had rejected gaps only. All 1,656 repaired legs changed distance. Total distance
+  rose from 6,695,869.12 to 6,896,240.49 km. TTW CO₂ rose from 713,256.50 to 738,256.20 t.
+  The API and Parquet query agreed on 1,113,023.88 km of replacement passages.
+  No revised Gold fact differed by over 0.001 km or 0.001 t. Deleted the snapshot after checks.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  504 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
+  skipped 8 and failed 0.
+
+## 2026-12-26 · Port approaches, graph connectors and contract 1.2
+
+- Updated sea_gap, voyages, emission_method and their tests. Only endpoints in active port
+  geofences or terminal zones can connect from mapped land to a sea-lane node. The
+  connector length is included. Other connectors still have a GSHHG check. Interior graph
+  edges can pass through narrow channels. A single graph node is a rejection, preventing
+  the GeoJSON wrapper’s rounded straight line from creating a repair. Increases of one metre
+  or less are rejected. The one-hour and 2 km minimums remain.
+- Updated the context API, voyage tests, contract and changelog, README, route methodology,
+  About and analysis text. Contract 1.2 includes estimated_route_km. No new credentials.
+- Fresh isolated comparison of 57,129 legs, with 50,861 inside the retained Silver span.
+  2,282 legs had repairs only, 746 mixed outcomes and 5,935 rejections only. All 3,028
+  repaired legs changed distance. 930 included a port approach. Rejected gap counts were
+  5,018 endpoint_on_land, 3,248 no_path, 2,094 unsafe_path, 528 speed and 80 invalid_detour.
+  Distance rose from 6,730,138.53 to 7,022,925.12 km. TTW CO₂ rose from 717,189.08 to
+  753,397.06 t. No eligibility flags changed. All 56,332 matching Gold facts agreed within
+  0.001 km and 0.001 t. Snapshot copies and write-ahead logs were removed.
+- Isolated `make test` exited 0 with CI placeholder operator details. Backend pytest passed
+  509 tests with one deprecation warning. Ruff, TypeScript and Vite passed. Node passed 103,
+  skipped 8 and failed 0.
+
+### Review fixes, 26 December 2026
+
+- No backtrack to the nearest graph node: searoute joins each fix to its nearest node, which
+  can lie behind the ship. At a fix on water, nodes are skipped while the straight join to the
+  next node is clear of GSHHG land. On the snapshot above this backtracking had added about
+  82,000 km (Skagen test gap 1,514 to 1,474 km, as searoute itself measures).
+- Port approaches over 30 km are rejected: the graph does not reach the port and the
+  untested straight line cut across land (Barranquilla to Santa Marta 134 to 238 km,
+  Grand-Couronne to Dieppe, Itajaí 73 km north and back).
+- Fresh isolated comparison of 57,172 legs, 50,845 inside the Silver span: 2,550 repairs
+  only, 701 mixed, 5,712 rejections only. All 3,251 repaired legs changed distance; no
+  unchanged leg is stamped repaired. Rejected gaps: 5,018 endpoint_on_land, 3,248 no_path,
+  2,004 unsafe_path, 238 speed, 51 invalid_detour. Distance 6,739,123.08 to 6,933,782.88 km
+  (+2.9%), TTW CO₂ 718,052.04 to 741,807.76 t (+3.3%). Implied gap speed median 8.8 kn,
+  p99 21.7 kn, the six above 30 kn are high-speed craft. No eligibility flag changed; all
+  56,316 matching Gold facts agreed within 0.001. Interior edges of the 4,021 repaired routes
+  sampled against GSHHG: none crosses Denmark, Italy or the Panama isthmus outside the canal;
+  the longest land runs are rivers and canals (Scheldt, Paraná, Panama, Dardanelles, Corinth,
+  Menai) and clipped capes (Rio Grande do Sul coast 36 km, Cape Wrath 18 km, Cape Spartel
+  13 km, Cape Malea 10 km, Kefalonia 6 km), which shorten rather than lengthen a route.
+- Isolated `make test` exited 0: backend 510 passed, ruff clean, TypeScript and Vite passed,
+  node 103 passed, 8 skipped, 0 failed.
