@@ -623,3 +623,25 @@ leg. 72 legs wait (all began before the hot buffer; the scratch run had no lake)
 untouched. Against a clean run from the pre-PR-20 backup: 50,774 of 50,788 legs inside both
 Silver spans equal; 12 others use or merge hot-buffer positions, 2 gained a Silver fix (at most
 6.6 km and 0.77 t per leg).
+
+### Fifth review of method 4, 27 December 2026
+
+Each fix has a test that fails on 2f2977a.
+
+1. Any failure on one leg (a lake row failing validation, IO, a partial read, a missing lake,
+   an error while recomputing it) counts as an attempt; at the eighth the leg keeps method 3
+   and is disclosed, so the run always completes. "Eight attempts" is now what the code does.
+2. The voyage export gate looks only at the run of the current method version and is checked
+   under the same writer lock as the copy.
+3. Hot-buffer fixes inside a possible gap are merged for every leg, stamped or not.
+4. The analysis page says legs kept on method 3 had unreadable positions or failed the checks
+   (English and German).
+
+Fresh read-only production copy (57,797 legs), method 3 to 4: 3,430 legs changed distance
+(-40,162.7 km) and 3,145 CO2 (-3,571.11 t); totals 7,082,033.94 to 7,041,871.24 km and
+757,863.47 to 754,292.35 t; CO2 change per leg -150.3 to +173.4 t. All 9,210 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their
+leg. 79 legs wait, all begun before the hot buffer (no lake in the scratch run), untouched; a
+lake flush on the copy wrote port_calls.parquet and no voyages.parquet. Against a clean run
+from the pre-PR-20 backup: 50,773 of 50,787 legs inside both Silver spans equal (at most 6.6 km
+and 0.77 t per leg for the 14 others: hot positions merged, or a Silver fix gained).

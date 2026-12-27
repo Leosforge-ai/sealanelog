@@ -492,3 +492,34 @@ def test_no_voyage_export_while_an_emission_method_run_is_open(local):
                       [NOW.replace(tzinfo=None)])  # fmt: skip
     lake.flush(NOW)
     assert (base / "events/voyages.parquet").exists()
+
+
+def test_an_interrupted_older_method_run_does_not_hold_the_export(local):
+    settings, writer, lake, base = local
+    writer.db.execute("INSERT INTO emission_method_runs (version, started_at, finished_at)"
+                      " VALUES (3, ?, NULL), (4, ?, ?)",
+                      [NOW.replace(tzinfo=None)] * 3)  # fmt: skip
+    lake.flush(NOW)
+    assert (base / "events/voyages.parquet").exists()
+
+
+def test_the_export_checks_the_method_run_under_the_same_lock_as_the_copy(local, monkeypatch):
+    # A run starting between the check and the copy would let a mixed export through.
+    from app.db import lake_flusher
+
+    settings, writer, lake, base = local
+    calls = []
+    real = lake_flusher._copy
+
+    def copy(db, *args, **kwargs):
+        calls.append(db.execute("SELECT count(*) FROM emission_method_runs").fetchone()[0])
+        return real(db, *args, **kwargs)
+
+    def starts_run(db):
+        db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (4, now())")
+        return lake_flusher.method_run_open(db)
+
+    monkeypatch.setattr(lake_flusher, "_copy", copy)
+    lake.export("voyages", "events/voyages.parquet", lake_flusher.EVENTS["voyages"],
+                unless=starts_run)
+    assert not (base / "events/voyages.parquet").exists() and calls == []

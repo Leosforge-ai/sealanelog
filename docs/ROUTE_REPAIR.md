@@ -102,18 +102,21 @@ with 15 minutes slack: Silver first, as a clean run uses it. Real fixes the othe
 inside a possible gap (an hour or more over 2 km) are merged in, unless they imply more than 50 kn
 to and from its ends (a glitch), so an intervening real position always counts. When neither
 covers the leg, the lake is read too, as the writer read it. A read error, a lake needed but not
-configured, or no source covering the leg leaves the leg with its version 3 values; it waits: the run stays open, the next Silver/Gold job
-retries only those legs, and each attempt is logged with its count. After eight attempts the leg
-keeps its version 3 values for good and is listed (`abandoned`). Every leg written gets version 4,
-also when its values did not change. Retries add to the summary of the run.
+configured, no source covering the leg, or any other failure on that leg (such as a lake row
+that fails validation) leaves the leg with its version 3 values; it waits: the run stays open and
+the next Silver/Gold job tries only those legs again, each attempt logged with its count. At the
+eighth attempt a leg that still fails keeps its version 3 values for good and is listed
+(`abandoned`), so the run always completes. Every leg written gets version 4, also when its values did not change.
+Retries add to the summary of the run.
 
 While legs wait, the analysis pages, the Gold snapshot and the voyage export
-(`events/voyages.parquet`, not written while any method run is open) stay at the last complete
+(`events/voyages.parquet`, not written while the run of the current method version is open,
+checked under the same writer lock as the copy; an interrupted older run does not count) stay at the last complete
 build. The Gold snapshot is deferred even when Silver rows near the retention cap: the Gold tables
 stay in the database and are never pruned, the 90-day Silver cap still holds, and the first job
 after completion writes the snapshot. When the run completes, the analysis is rebuilt
 (a build made before is not reused) and the voyage export republished. Legs left on version 3
-(after eight attempts, or refused by the limits) keep consistent version 3 values and are disclosed with every analysis figure
+(after eight failed attempts, or refused by the limits) keep consistent version 3 values and are disclosed with every analysis figure
 (`legs_on_previous_method`, also shown on the analysis page).
 
 On the 27 December production copy (57,658 legs) the 9,201 legs the run moved to version 4 all

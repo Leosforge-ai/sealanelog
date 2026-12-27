@@ -773,3 +773,80 @@ def test_a_glitch_in_the_hot_buffer_is_not_merged():
     _run(clean)
     _run(upgraded)
     assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+# --- fifth review of method 4 -----------------------------------------------------------------
+
+
+def _three_stamped_legs():
+    """Leg a>b and two copies on other ships, all stamped by method 3, none with Silver."""
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    db.execute("DELETE FROM silver_ais_positions")
+    for key, mmsi in (("c>d", 211000003), ("e>f", 211000004)):
+        db.execute("INSERT INTO voyages SELECT * REPLACE (? AS voyage_id, ? AS mmsi)"
+                   " FROM voyages WHERE voyage_id = 'a>b'", [key, mmsi])  # fmt: skip
+        db.execute("INSERT INTO voyage_emissions SELECT * REPLACE (? AS voyage_id)"
+                   " FROM voyage_emissions WHERE voyage_id = 'a>b'", [key])  # fmt: skip
+        db.execute("INSERT INTO voyage_repairs SELECT * REPLACE (? AS voyage_id)"
+                   " FROM voyage_repairs WHERE voyage_id = 'a>b'", [key])  # fmt: skip
+    return db
+
+
+def test_a_run_with_any_mix_of_failures_always_finishes(monkeypatch):
+    # A lake row failing validation, an IO error and a partial read: each leg counts its
+    # attempts and is abandoned at the limit, kept on method 3 and disclosed; the run finishes.
+    from app.db import analytics, emission_method
+    from app.schemas import AISPosition
+
+    db = _three_stamped_legs()
+    before = db.execute("SELECT voyage_id, actual_sailed_nm, estimated_voyage_ttw_t_co2"
+                        " FROM voyages ORDER BY 1").fetchall()  # fmt: skip
+
+    def failing(db_, mmsi, *_):
+        if mmsi == SHIP.mmsi:
+            AISPosition(mmsi=mmsi, ts=START, latitude=91, longitude=0, source="t")
+        if mmsi == 211000003:
+            raise duckdb.IOException("archive unavailable")
+        return [], True, False
+
+    monkeypatch.setattr(emission_method, "track_read", failing)
+    for attempt in range(1, emission_method.MAX_ATTEMPTS + 1):
+        summary = _run(db, LAKE)
+        finished = db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                              ).fetchone()[0]  # fmt: skip
+        assert (finished is not None) == (attempt == emission_method.MAX_ATTEMPTS)
+    assert summary["abandoned"] == ["a>b", "c>d", "e>f"] and summary["retry"] == {}
+    assert summary["attempts"] == emission_method.MAX_ATTEMPTS
+    assert db.execute("SELECT voyage_id, actual_sailed_nm, estimated_voyage_ttw_t_co2"
+                      " FROM voyages ORDER BY 1").fetchall() == before  # fmt: skip
+    assert analytics.method_state(db)["legs_on_previous_method"] == 3
+    assert _run(db, LAKE) is None
+
+
+def test_a_leg_waiting_for_a_missing_lake_ends_abandoned():
+    from app.db import emission_method
+
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    db.execute("DELETE FROM silver_ais_positions")
+    db.execute(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [SHIP.mmsi, *SICILIA_FIXES[1]])
+    for _ in range(emission_method.MAX_ATTEMPTS):
+        summary = _run(db)
+    assert summary["abandoned"] == ["a>b"]
+    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                      ).fetchone()[0] is not None  # fmt: skip
+
+
+def test_a_real_hot_position_counts_on_an_unstamped_leg_too():
+    # The same real midpoint, on a leg no method had repaired yet, was ignored.
+    base = leg_emissions([(*f, 18, 0) for f in SICILIA_FIXES], SHIP, None, 2)
+    leg = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    leg.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, MIDPOINT])])
+    clean = _leg_db(sorted([*SICILIA_FIXES, MIDPOINT]), 2, base.nm + 10, 100.0)
+    _run(leg)
+    _run(clean)
+    assert _state(leg)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)

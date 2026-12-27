@@ -461,7 +461,7 @@ export default function Analysis() {
           {t('Method version')} {summary.data?.method_version ?? '–'} · {t('built')} {summary.data?.built_at ? new Date(summary.data.built_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '–'}
           {' · '}{t('a cell needs at least five different ships')} · {PRODUCT_NAME}
           {(summary.data?.legs_on_previous_method ?? 0) > 0 && (
-            <> · {t('{count} legs keep method {version} because their positions could not be read', {
+            <> · {t('{count} legs keep method {version}: their positions could not be read or their recomputed values failed the checks', {
               count: summary.data?.legs_on_previous_method ?? 0, version: (summary.data?.method_version ?? 1) - 1,
             })}</>
           )}
