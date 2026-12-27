@@ -50,12 +50,13 @@ def port_index(db):
     return PortIndex(active_ports(ports), terminal_zones())
 
 
-def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.25):
+def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
     """Whether a straight join passes over land or within ``margin_km`` of it.
 
-    Sampled every ``step_km`` on the line and on two lines each side, at half and the full
-    margin. Near either end the margin narrows to the distance from that end, so a fix may lie
-    close to the shore while the join beyond it still keeps clear."""
+    Sampled every ``step_km`` (100 m, so an islet 100 m across on the line is not missed) on the
+    line and on two lines each side, at half and the full margin. Near either end the margin
+    narrows to the distance from that end, so a fix may lie close to the shore while the join
+    beyond it still keeps clear."""
     steps = max(1, ceil(km / step_km))
     scale = cos(radians((a[1] + b[1]) / 2)) or 1e-9
     dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
@@ -86,6 +87,27 @@ def overlaps(path, track, distance, within_km=OVERLAP_KM, skip_km=2.0, step_km=0
 
     def xy(p):
         return p[0] * kx, p[1] * ky
+
+    def runs_back(fix, towards, earlier):
+        # A real position of the ship lying ahead on the join from its fix, more than
+        # ``within_km`` along it and within ``within_km`` of it: the join runs back over the
+        # ship's own track (an earlier fix 6 % along the first join, minutes before the gap).
+        (x0, y0), (x1, y1) = xy(fix), xy(towards)
+        dx, dy = x1 - x0, y1 - y0
+        length = hypot(dx, dy)
+        if not length:
+            return False
+        for point in earlier:
+            x, y = xy(point)
+            along = ((x - x0) * dx + (y - y0) * dy) / length
+            side = abs((x - x0) * dy - (y - y0) * dx) / length
+            if within_km < along <= length and side < within_km:
+                return True
+        return False
+
+    before, after = (track[0], track[1]) if len(track) == 2 else ([], [])
+    if runs_back(path[0], path[1], before[:-1]) or runs_back(path[-1], path[-2], after[1:]):
+        return True
 
     def gap(point, p, q):
         (x, y), (x1, y1), (x2, y2) = xy(point), xy(p), xy(q)

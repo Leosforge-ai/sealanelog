@@ -78,22 +78,33 @@ and refresh cached analysis and legs responses. Never run the offline migration 
 
 Version 4 replaces version 3, which joined a gap to the nearest graph node even behind the ship.
 A leg repaired under version 3 already holds that estimate in its distance and CO2. The version 4
-run takes it back from the stored stamps, never by detecting the gaps again (a gap may have gained
-a real position since): the distance loses each old `filled_km` and regains its `direct_km`; the
-CO2 returns to the value before the version 3 run (`previous_t_co2`) for legs that run repaired,
-or loses the CO2 each estimate added at the fix where it began for legs the writer built. From
+run takes it back from values stored when the estimate was made, never from positions read again
+(a gap may have gained a position, a speed may have been cleaned since): the distance loses each
+old `filled_km` and regains its `direct_km`; the CO2 returns to the value before the version 3
+run (`previous_t_co2`) for legs that run repaired. Legs the writer built under version 3 kept no
+such value: their estimate is taken back at the leg's own stored intensity (`approximate`). From
 version 4 on every repaired gap carries `extra_kg` and `extra_t`, the CO2 it adds to the raw run
-and to the stored leg, so a later method can take it back exactly. The new run is applied to the
-unrepaired values once. A stamped leg the retained Silver track does not fully cover is recomputed
-from the positions it was built from (hot buffer and lake, as the writer reads them); with none
-left it is rolled back to its unrepaired values, by the leg's own intensity when the fix an old
-estimate began at is gone (reported as `approximate`). Every leg handled gets version 4, also when
-its values did not change, so an interrupted run resumes and a finished run does nothing.
+and to the stored leg, so a later method takes it back exactly.
 
-On the 27 December production copy (57,526 legs) the result equals a clean version 4 run from the
-pre-version-3 backup on 50,802 of the 50,808 legs inside both Silver spans (6,111,026.08 against
-6,111,024.90 km, 664,501.09 against 664,501.00 t). Three of the six gained a Silver position since
-the backup; the other three differ by at most 0.017 t because their vessel data (MRV calibration)
+The new run is applied to the unrepaired values once. Before a leg is written it must reconcile:
+distance and CO2 positive, no estimate shorter than its straight line or adding negative CO2, the
+unrepaired values not above the stored ones, at most five times them after the repair, and the
+new totals equal to the unrepaired values plus the new estimates. A leg that fails keeps its
+version 3 values and is listed (`refused`). After the run every version 4 stamp is checked against
+its leg (`invalid`).
+
+Positions come from Silver; a stamped leg Silver does not hold is read from the hot buffer and the
+lake, as the writer read it. When that read fails, or without a lake the leg began before the hot
+buffer, the leg keeps its version 3 values and waits: the run stays open, the next Silver/Gold job
+retries only those legs, and each attempt is logged with its count. After eight attempts the leg
+keeps its version 3 values for good and is listed (`abandoned`). Every leg written gets version 4,
+also when its values did not change.
+
+On the 27 December production copy (57,658 legs) the 9,201 legs the run moved to version 4 all
+reconcile, no leg ends with a CO2 or distance at or below zero, and the result equals a clean version
+4 run from the pre-version-3 backup on 50,803 of the 50,808 legs inside both Silver spans (6,109,411.25
+against 6,109,410.09 km, 664,290.16 against 664,290.07 t). One of the five gained a Silver position
+since the backup; the other four differ by at most 0.017 t because their vessel data (MRV calibration)
 changed since the backup.
 
 ## Sources and terms

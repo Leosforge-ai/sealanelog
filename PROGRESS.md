@@ -549,3 +549,28 @@ No double counting: equal to a clean run from the pre-PR-20 backup on 50,802 of 
 inside both Silver spans (1.2 km, 0.09 t; Silver positions or vessel data changed since).
 20 legs are rolled back approximately in this copy because the scratch run had no lake access;
 production passes the lake path.
+
+### Second review of method 4, 27 December 2026
+
+Each fix has a test that fails on a1b1fe0.
+
+1. Critical: the rollback read positions again (a cleaned Silver speed wrote -1.2 t). It now
+   uses only values stored with the estimate: stamps (`extra_t`), `previous_t_co2`, or the
+   leg's stored intensity for legs the writer built under method 3 (`approximate`). Each leg
+   must reconcile before it is written (positive values, no negative estimate, unrepaired not
+   above stored, at most five times after, totals = unrepaired + new estimates); a failing leg
+   keeps method 3 and is listed (`refused`); every method 4 stamp is checked after the run.
+2. High: failed or partial reads were stored as finished rollbacks. Such legs now keep their
+   values and wait; the run stays open and the next job retries only them, with a logged count,
+   up to eight attempts. Hot positions are used when Silver lacks the ship, even if another
+   ship's Silver spans the leg. Without a lake, a leg older than the hot buffer waits.
+3. High: a join that runs back past one of the ship's own earlier positions is rejected.
+4. Medium: clearance samples every 100 m, so a 100 m islet on the line is found.
+
+Fresh read-only production copy (57,658 legs), method 3 to 4: 3,435 legs changed distance
+(-40,143.4 km) and 3,150 CO2 (-3,539.87 t); totals 7,054,000.45 to 7,013,857.01 km and
+753,571.71 to 750,031.83 t. CO2 change per leg from -150.3 to +173.4 t, distance from -972.3 to
++775.1 km; no leg at or below zero. All 9,201 legs moved to version 4 reconcile; none refused,
+none invalid. 32 legs rolled back at their stored intensity (written by the writer under method
+3). 48 legs wait for positions only the lake holds (the scratch run had no lake). Against a clean
+run from the pre-PR-20 backup: 50,803 of 50,808 legs inside both Silver spans equal.

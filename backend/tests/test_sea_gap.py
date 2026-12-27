@@ -309,12 +309,14 @@ def _upgrade_from_method_3(fixes, path, raw_extra_nm=10, raw_tonnes=100.0, basis
 
     ``positions``: repaired by the method 3 run, which kept the value before it. ``assembled``:
     built under method 3 by the writer, its CO2 straight from the positions."""
-    from app.db.emission_method import _gap_extra_kg
+    from app.engines.voyages import segment_kg
 
     stamp = _old_stamp(fixes, path)
     points = [(*fix, 18, 0) for fix in fixes]
     base = leg_emissions(points, SHIP, None, 2)
-    extra = _gap_extra_kg(stamp[0], points, SHIP, None)
+    hours = (fixes[1][0] - fixes[0][0]).total_seconds() / 3600
+    extra = (segment_kg(SHIP, None, 3, 18, 0, stamp[0]["filled_km"] / 1.852, hours)[1]
+             - segment_kg(SHIP, None, 3, 18, 0, stamp[0]["direct_km"] / 1.852, hours)[1])
     added_nm = (stamp[0]["filled_km"] - stamp[0]["direct_km"]) / 1.852
     if basis == "positions":
         nm = base.nm + raw_extra_nm + added_nm
@@ -374,30 +376,39 @@ def db_export_km(db):
 MIDPOINT = (datetime(2026, 12, 26, 13, 54), 39.14, 1.30)  # a real position north of Ibiza
 
 
+def _approximate(upgraded):
+    """The unrepaired values of a method 3 writer leg: its stored intensity, no positions."""
+    nm, km, tonnes, *_ , segments = _state(upgraded)
+    [gap] = json.loads(segments)
+    nm0 = nm - (gap["filled_km"] - gap["direct_km"]) / 1.852
+    return nm0, tonnes * nm0 / nm
+
+
 @pytest.mark.parametrize("basis", ["positions", "assembled"])
 def test_a_gap_that_gained_a_real_position_is_taken_back_from_its_stamp(basis):
     # Finding 1: Silver gained a real position inside the old gap. Detecting the gap again misses
-    # it; the stamp alone must take the old estimate back, distance and CO2.
+    # it; the stored values alone must take the old estimate back, distance and CO2.
     upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis=basis)
+    nm0, t0 = _approximate(upgraded)
     upgraded.execute("INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude,"
                      " sog_knots, nav_status, source, record_kind)"
                      " VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')", [SHIP.mmsi, *MIDPOINT])
     three = sorted([*SICILIA_FIXES, MIDPOINT])
     points = [(*fix, 18, 0) for fix in three]
-    raw = leg_emissions(points, SHIP, None, 2)
-    new = leg_emissions(points, SHIP, None)
+    raw, new = leg_emissions(points, SHIP, None, 2), leg_emissions(points, SHIP, None)
+    summary = _run(upgraded)
+    nm, km, tonnes, version, *_ = _state(upgraded)
     if basis == "positions":
         clean = _leg_db(three, 2, base.nm + 10, 100.0)
+        _run(clean)
+        assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
     else:
-        # The writer computed the unrepaired leg from the two fixes it had then.
-        clean = _leg_db(three, 2, base.nm, base.co2_kg / 1000)
-    _run(clean)
-    _run(upgraded)
-    assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
-    if not new.repairs:
-        assert _state(upgraded)[4] is None
-        unrepaired = 100.0 if basis == "positions" else base.co2_kg / 1000
-        assert _state(upgraded)[2] == pytest.approx(unrepaired * raw.co2_kg / base.co2_kg)
+        # Built by the writer under method 3: no value before it was kept, so the estimate goes
+        # back at the leg's stored intensity, whatever the positions say now.
+        assert list(summary["outcomes"]) == ["repaired_approximate"]
+        assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
+        assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
+    assert version == 4 and tonnes > 0
 
 
 def test_a_leg_without_positions_is_rolled_back_to_its_unrepaired_values():
@@ -411,7 +422,7 @@ def test_a_leg_without_positions_is_rolled_back_to_its_unrepaired_values():
     nm, km, tonnes, version, repaired, *_ = _state(upgraded)
     assert repaired is None and version == 4
     assert nm == pytest.approx(base.nm + 10) and tonnes == pytest.approx(100.0)
-    assert summary["outcomes"] == {"rolled_back": 1}
+    assert summary["outcomes"] == {"rolled_back_exact": 1}
 
 
 def test_a_leg_whose_values_do_not_change_still_moves_to_the_new_version():
@@ -481,17 +492,21 @@ def test_a_stamped_leg_beyond_silver_is_recomputed_from_its_own_positions():
     # Finding 2: a leg the writer built and repaired after the last Silver run has no Silver
     # positions yet; it is recomputed from the hot buffer, as the writer read it, not dropped.
     upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    nm0, t0 = _approximate(upgraded)
     upgraded.execute("DELETE FROM silver_ais_positions")
     upgraded.executemany(
         "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
         " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
         [(SHIP.mmsi, *fix) for fix in SICILIA_FIXES],
     )
-    clean = _leg_db(SICILIA_FIXES, 2, base.nm, base.co2_kg / 1000)
-    _run(clean)
+    points = [(*fix, 18, 0) for fix in SICILIA_FIXES]
+    raw, new = leg_emissions(points, SHIP, None, 2), leg_emissions(points, SHIP, None)
     summary = _run(upgraded)
-    assert summary["outcomes"] == {"repaired": 1}
-    assert _state(upgraded)[:6] == pytest.approx(_state(clean)[:6], rel=1e-9)
+    assert summary["outcomes"] == {"repaired_approximate": 1}
+    nm, km, tonnes, version, repaired, filled, _ = _state(upgraded)
+    assert (version, repaired) == (4, True) and filled == pytest.approx(new.repairs[0]["filled_km"])
+    assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
+    assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
 
 
 def test_another_gaps_straight_line_is_not_real_track():
@@ -512,3 +527,110 @@ def test_a_rejected_only_stamp_beyond_silver_moves_to_the_new_version():
     db.execute("DELETE FROM silver_ais_positions")
     _run(db)
     assert _state(db)[3:5] == (4, False)
+
+
+# --- second review of method 4 ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("speed", [18, 1])
+def test_the_rollback_does_not_depend_on_positions_read_again(speed):
+    # Critical 1: with the Silver speed cleaned from 18 to 1 kn the rollback wrote -1.2 t. The
+    # unrepaired values now come from stored values only, and CO2 stays positive.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    nm0, t0 = _approximate(upgraded)
+    upgraded.execute("UPDATE silver_ais_positions SET sog_knots = ?", [speed])
+    summary = _run(upgraded)
+    nm, km, tonnes, *_ = _state(upgraded)
+    assert tonnes > 0 and nm >= nm0 and tonnes >= t0
+    assert summary["refused"] == {} and summary["invalid"] == []
+
+
+def test_a_leg_that_cannot_reconcile_is_left_as_it_is():
+    from app.db.emission_method import reconciles
+
+    leg = {"actual_sailed_nm": 100.0, "estimated_voyage_ttw_t_co2": 10.0}
+    gap = {"filled_km": 30.0, "direct_km": 20.0, "extra_t": 1.0}
+    assert reconciles(leg, 90.0, 9.0, 90.0 + 10 / 1.852, 10.0, [gap]) is None
+    assert reconciles(leg, 90.0, -1.0, 95.0, 1.0, [gap]) == "not_positive"
+    assert reconciles(leg, 90.0, 11.0, 95.0, 12.0, [gap]) == "unrepaired_above_stored"
+    assert reconciles(leg, 90.0, 9.0, 95.0, 10.0, [{**gap, "extra_t": -0.1}]) == "negative_estimate"
+    assert reconciles(leg, 90.0, 9.0, 90.0 + 10 / 1.852, 10.5, [gap]) == "co2_does_not_reconcile"
+    # A stored value before method 3 above the stored leg: refused, the leg keeps method 3.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    upgraded.execute("UPDATE voyage_emissions SET previous_t_co2 = 1e6")
+    before = _state(upgraded)
+    summary = _run(upgraded)
+    assert summary["refused"] == {"a>b": "unrepaired_above_stored"}
+    assert _state(upgraded) == before
+
+
+def test_an_unreadable_archive_leaves_the_leg_for_a_retry(monkeypatch):
+    # High 2: a failed archive read was stored as a finished approximate rollback.
+    from app.db import emission_method
+
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    before = _state(upgraded)
+
+    def unreadable(*_):
+        raise duckdb.IOException("archive unavailable")
+
+    monkeypatch.setattr(emission_method, "track_read", unreadable)
+    first = _run(upgraded)
+    assert first["retry"] == {"a>b": 1} and _state(upgraded) == before
+    assert upgraded.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                            ).fetchone()[0] is None  # fmt: skip
+    monkeypatch.setattr(emission_method, "track_read", lambda *_: ([], True, False))
+    assert _run(upgraded)["retry"] == {"a>b": 2}
+    monkeypatch.undo()
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
+    done = _run(upgraded)
+    assert done["retry"] == {} and done["outcomes"] == {"repaired_approximate": 1}
+    assert _state(upgraded)[3] == 4 and _run(upgraded) is None
+
+
+def test_hot_positions_count_when_silver_spans_the_leg_through_other_ships():
+    # High 2: another ship's Silver covered the leg's time, so this ship's hot positions were
+    # ignored and the leg rolled back.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("UPDATE silver_ais_positions SET mmsi = 211000001")
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
+    summary = _run(upgraded)
+    assert summary["outcomes"] == {"repaired_approximate": 1}
+    assert _state(upgraded)[4] is True
+
+
+def test_a_join_may_not_run_back_over_the_ships_own_recent_fix():
+    # High 3: an earlier fix, minutes before the gap, lay 6 % along the first join.
+    from app.engines.sea_gap import overlaps
+
+    a, n1, b = [1.751, 39.025], [1.541, 39.129], [0.85, 38.977]
+    ahead = [a[0] + 0.06 * (n1[0] - a[0]), a[1] + 0.06 * (n1[1] - a[1])]
+    behind = [a[0] - 0.06 * (n1[0] - a[0]), a[1] - 0.06 * (n1[1] - a[1])]
+    assert overlaps([a, n1, b], ([ahead, a], [b]), _haversine_nm)
+    assert not overlaps([a, n1, b], ([behind, a], [b]), _haversine_nm)
+
+
+def test_clearance_finds_an_islet_on_the_line_between_samples(monkeypatch):
+    # Medium 4: an islet 100 m across centred on the line at 2.125 km fell between samples.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Islet(2.125 * deg, 0.0))
+    assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10, margin_km=0.0)
+
+
+def test_without_a_lake_a_leg_older_than_the_hot_buffer_waits():
+    # The hot buffer no longer holds the start of the leg and there is no lake to read it from:
+    # recomputing from the rest would be wrong, so the leg waits.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.execute(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [SHIP.mmsi, *SICILIA_FIXES[1]])
+    before = _state(upgraded)
+    assert _run(upgraded)["retry"] == {"a>b": 1} and _state(upgraded) == before

@@ -38,17 +38,18 @@ from app.db.connection import migrate
 from app.db.writer import apply_repairs, phase_row, table_exists
 from app.engines.emissions import METHOD_VERSION, class_key
 from app.engines.recognition import infer_glec_vessel_class
-from app.engines.sea_gap import port_index, utc
+from app.engines.sea_gap import port_index
 from app.engines.voyages import (
     KM_PER_NM,
     LegEmissions,
-    _track_points,
     leg_emissions,
-    segment_kg,
+    track_read,
 )
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
 logger = logging.getLogger(__name__)
+# Runs a leg waits for unreadable positions before it keeps its older values.
+MAX_RETRIES = 8
 BATCH = 2000
 PHASES = ("sea_kg", "manoeuvring_kg", "anchored_kg", "berthed_kg")
 Serialized = Callable[[Callable[[duckdb.DuckDBPyConnection], object]], object]
@@ -286,53 +287,102 @@ def _emission_rows(db, batch) -> dict[str, dict]:
     return {r[0]: {"method_version": r[1], "basis": r[2], "previous_t_co2": r[3]} for r in rows}
 
 
-def _gap_extra_kg(gap, points, vessel, mrv) -> float | None:
-    """The CO2 a stored estimate added to its leg, from the stamp and the fix where it began."""
-    if "extra_kg" in gap:
-        return gap["extra_kg"]
-    first = next((p for p in points if utc(p[0]) == gap["start"]), None)
-    if first is None:
-        return None
-    hours = (datetime.fromisoformat(gap["end"]) - datetime.fromisoformat(gap["start"]))
-    hours = hours.total_seconds() / 3600
-    filled, direct = gap["filled_km"] / KM_PER_NM, gap["direct_km"] / KM_PER_NM
-    return (segment_kg(vessel, mrv, 3, first[3], first[4], filled, hours)[1]
-            - segment_kg(vessel, mrv, 3, first[3], first[4], direct, hours)[1])  # fmt: skip
+def unrepaired(leg, gaps, row) -> tuple[float, float, str]:
+    """Distance and CO2 of a stored leg without its stored estimates, and how they were found.
 
-
-def unrepaired(leg, gaps, row, points, vessel, mrv) -> tuple[float, float, bool]:
-    """Distance and CO2 of a stored leg without its stored estimates, and whether exact.
-
-    Taken from the stamps themselves, never by detecting the gaps again: a gap may since have
-    gained a real position. Each estimate replaced its straight line (``direct_km``) by
-    ``filled_km``. Its CO2 is the stamp's ``extra_t`` (method 4), or for method 3 the value
-    before the method run (``previous_t_co2``) or the stamp's CO2 at the fix where it began.
-    Without that fix the leg's own intensity takes the estimate back (not exact)."""
+    Only values stored when the estimates were made are used, never positions read again (a
+    gap may have gained a position, a speed may have been cleaned since): each estimate replaced
+    its straight line (``direct_km``) by ``filled_km``; its CO2 is the stamp's ``extra_t``
+    (method 4 on), or the value before the method 3 run (``previous_t_co2``). A leg the writer
+    built under method 3 kept neither: its estimate is taken back at the leg's own stored
+    intensity (``approximate``)."""
     old = [g for g in gaps if "path" in g]
     nm, tonnes = leg["actual_sailed_nm"], leg["estimated_voyage_ttw_t_co2"]
     if not old:
-        return nm, tonnes, True
+        return nm, tonnes, "exact"
     nm0 = nm - sum(g["filled_km"] - g["direct_km"] for g in old) / KM_PER_NM
     if all("extra_t" in g for g in old):
-        return nm0, tonnes - sum(g["extra_t"] for g in old), True
+        return nm0, tonnes - sum(g["extra_t"] for g in old), "exact"
     if (row and row["basis"] == "positions" and row["method_version"] == 3
             and row["previous_t_co2"] is not None):  # fmt: skip
-        return nm0, row["previous_t_co2"], True
-    extras = [_gap_extra_kg(g, points, vessel, mrv) for g in old]
-    if None not in extras:
-        return nm0, tonnes - sum(extras) / 1000, True
-    return nm0, tonnes * nm0 / nm, False
+        return nm0, row["previous_t_co2"], "exact"
+    return nm0, tonnes * nm0 / nm if nm else tonnes, "approximate"
 
 
-def _repair_stored(serialized, start, end, lake=None):
+def reconciles(leg, nm0, t0, nm, tonnes, repairs) -> str | None:
+    """Why a recomputed leg may not be stored, or None.
+
+    Hard limits: distance and CO2 positive, no estimate shorter than its straight line or
+    adding negative CO2, the unrepaired values not above the stored ones, at most five times
+    them after the repair; and the totals reconcile: unrepaired plus the new estimates."""
+    old_nm, old_t = leg["actual_sailed_nm"], leg["estimated_voyage_ttw_t_co2"]
+    if not (nm0 > 0 and t0 > 0 and nm > 0 and tonnes > 0):
+        return "not_positive"
+    if nm0 > old_nm * (1 + 1e-9) + 1e-9 or t0 > old_t * (1 + 1e-9) + 1e-9:
+        return "unrepaired_above_stored"
+    if any(g["filled_km"] < g["direct_km"] or g["extra_t"] < -1e-12 for g in repairs):
+        return "negative_estimate"
+    if nm > 5 * nm0 or tonnes > 5 * t0:
+        return "implausible"
+    added_nm = sum(g["filled_km"] - g["direct_km"] for g in repairs) / KM_PER_NM
+    if abs(nm - nm0 - added_nm) > 1e-6 * max(1.0, nm):
+        return "distance_does_not_reconcile"
+    if abs(tonnes - t0 - sum(g["extra_t"] for g in repairs)) > 1e-6 * max(1.0, tonnes):
+        return "co2_does_not_reconcile"
+    return None
+
+
+def invalid_repairs(db) -> list[str]:
+    """Legs of the current version whose stored stamps contradict their stored totals."""
+    rows = db.execute(
+        """SELECT v.voyage_id, v.actual_sailed_nm, v.estimated_voyage_ttw_t_co2, r.segments
+           FROM voyage_repairs r JOIN voyages v USING (voyage_id)
+           JOIN voyage_emissions e USING (voyage_id)
+           WHERE r.repaired AND e.method_version = ?""",
+        [METHOD_VERSION],
+    ).fetchall()
+    bad = []
+    for key, nm, tonnes, segments in rows:
+        gaps = [g for g in json.loads(segments) if "path" in g]
+        added = sum(g["filled_km"] - g["direct_km"] for g in gaps) / KM_PER_NM
+        extra = sum(g.get("extra_t", float("nan")) for g in gaps)
+        if not (nm - added > 0 and tonnes - extra > 0 and extra >= 0 and added >= 0):
+            bad.append(key)
+    return bad
+
+
+def _points(db, leg, silver, inside, lake, earliest_hot):
+    """The positions to recompute a stamped leg from, and whether the read was complete.
+
+    Silver when it covers the leg and holds this ship's positions there; otherwise the hot
+    buffer and lake, as the writer read them. A failed archive read, or without a lake a leg
+    that began before the hot buffer, is incomplete."""
+    if inside and len(silver) >= 2:
+        return silver, True
+    try:
+        points, _, complete = track_read(db, leg["mmsi"], leg["departure_ts"],
+                                         leg["arrival_ts"], lake)  # fmt: skip
+    except (duckdb.Error, OSError):
+        logger.warning("Positions of leg %s unreadable, retried next run", leg["voyage_id"],
+                       exc_info=True)  # fmt: skip
+        return [], False
+    if lake is None and earliest_hot is not None and leg["departure_ts"] < earliest_hot:
+        complete = False
+    fixes = [(p.ts.replace(tzinfo=None), p.latitude, p.longitude, p.sog_knots, p.nav_status)
+             for p in points]  # fmt: skip
+    return fixes, complete
+
+
+def _repair_stored(serialized, start, end, lake=None, only=None):
     """Repair stored legs under the current method, once.
 
     A leg repaired by an older method already carries that repair in its distance and CO2. It is
-    taken back to its unrepaired values from the stored stamps (``unrepaired``) and the new run
-    is applied to those, so a repair never counts twice. A stamped leg the retained Silver track
-    does not fully cover is recomputed from the positions it was built from (hot buffer and lake,
-    as the writer reads them); with none left it is rolled back to its unrepaired values. Every
-    leg handled here gets the current version, also when nothing changed."""
+    taken back to its unrepaired values from what was stored with it (``unrepaired``) and the
+    new run is applied to those, so a repair never counts twice. Positions come from Silver, or
+    for a stamped leg Silver does not hold, from the hot buffer and lake. A leg whose read
+    failed or was partial is left as it is and returned for a retry. A leg that fails the
+    limits of ``reconciles`` is left as it is and reported. Every leg stored gets the current
+    version, also when nothing changed."""
     from functools import cache
 
     ports = cache(lambda: serialized(port_index))
@@ -341,79 +391,80 @@ def _repair_stored(serialized, start, end, lake=None):
     legs = [
         v
         for v in serialized(lambda db: _pending(db, METHOD_VERSION))
-        if v["voyage_id"] in stamped
-        or (start and start <= v["departure_ts"] and v["arrival_ts"] <= end)
+        if (only is None or v["voyage_id"] in only)
+        and (v["voyage_id"] in stamped
+             or (start and start <= v["departure_ts"] and v["arrival_ts"] <= end))
     ]
-    count, outcomes = 0, defaultdict(int)
+    count, outcomes, retry, refused = 0, defaultdict(int), [], {}
     for first in range(0, len(legs), 500):
         batch = legs[first : first + 500]
 
         def read(db, batch=batch):
-            vessels = _vessels(db, sorted({v["mmsi"] for v in batch}))
-            fixes = _fixes(db, batch)
+            silver = _fixes(db, batch)
+            earliest_hot = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
+            positions = {}
             for v in batch:
-                if not (start and start <= v["departure_ts"] and v["arrival_ts"] <= end):
-                    points, _ = _track_points(db, v["mmsi"], v["departure_ts"], v["arrival_ts"],
-                                              lake)  # fmt: skip
-                    fixes[v["voyage_id"]] = [(p.ts.replace(tzinfo=None), p.latitude, p.longitude,
-                                              p.sog_knots, p.nav_status) for p in points]
+                inside = bool(start and start <= v["departure_ts"] and v["arrival_ts"] <= end)
+                found = silver.get(v["voyage_id"], [])
+                if v["voyage_id"] in stamped:
+                    positions[v["voyage_id"]] = _points(db, v, found, inside, lake, earliest_hot)
+                else:
+                    positions[v["voyage_id"]] = (found, True)
             return (
-                fixes,
-                vessels,
+                positions,
+                _vessels(db, sorted({v["mmsi"] for v in batch})),
                 _mrv(db, sorted({v["imo"] for v in batch if v["imo"]})),
                 _stored_repairs(db, batch),
                 _emission_rows(db, batch),
             )
 
-        fixes, vessels, mrvs, stored, rows = serialized(read)
+        positions, vessels, mrvs, stored, rows = serialized(read)
         changes = []
         for v in batch:
             key = v["voyage_id"]
-            points = fixes.get(key, [])
+            points, complete = positions[key]
             gaps = stored.get(key, [])
+            if not complete:
+                retry.append(key)
+                continue
             vessel, mrv = _vessel_for(v, vessels, mrvs)
+            nm0, t0, how = unrepaired(v, gaps, rows.get(key))
             if len(points) < 2:
                 if not gaps:
                     continue
                 if not any("path" in g for g in gaps):
                     # Only rejected gaps: nothing to take back, the leg keeps its stamp.
-                    changes.append((v, LegEmissions(rejected=gaps), v["actual_sailed_nm"],
-                                    v["estimated_voyage_ttw_t_co2"], "unchanged"))
+                    change = (v, LegEmissions(rejected=gaps), nm0, t0, "unchanged")
+                else:
+                    # No positions left to repair again: back to the unrepaired values.
+                    change = (v, LegEmissions(), nm0, t0, f"rolled_back_{how}")
+            else:
+                new = leg_emissions(points, vessel, mrv, ports=ports)
+                if not new.repairs and not new.rejected and not gaps:
                     continue
-                # No positions to repair again: back to the unrepaired values, stamp removed.
-                nm0, t0, exact = unrepaired(v, gaps, rows.get(key), points, vessel, mrv)
-                outcome = "rolled_back" if exact else "approximate"
-                changes.append((v, LegEmissions(), nm0, t0, outcome))
-                continue
-            new = leg_emissions(points, vessel, mrv, ports=ports)
-            if not new.repairs and not new.rejected and not gaps:
-                continue
-            base = leg_emissions(points, vessel, mrv, 2)
-            nm0, t0, exact = unrepaired(v, gaps, rows.get(key), points, vessel, mrv)
-            nm, tonnes = nm0, t0
-            if new.repairs:
-                revised = nm0 + (new.nm - base.nm)
-                filled = sum(g["filled_km"] for g in new.repairs)
-                if base.co2_kg and new.co2_kg and revised * KM_PER_NM + 1e-6 >= filled:
-                    nm, tonnes = revised, t0 * new.co2_kg / base.co2_kg
+                base = leg_emissions(points, vessel, mrv, 2)
+                nm, tonnes = nm0, t0
+                if new.repairs and base.co2_kg and new.co2_kg:
+                    nm, tonnes = nm0 + (new.nm - base.nm), t0 * new.co2_kg / base.co2_kg
                     for gap in new.repairs:
                         gap["extra_t"] = t0 * gap["extra_kg"] / base.co2_kg
                 else:
-                    for gap in new.repairs:
-                        new.rejected.append(dict(start=gap["start"], end=gap["end"],
-                            direct_km=gap["direct_km"], method="not_repaired",
-                            reason="inconsistent_history", filled_km=0.0))
                     new.repairs.clear()
-            if not new.repairs:
-                new = LegEmissions(phase_kg=base.phase_kg, phase_h=base.phase_h,
-                                   co2_kg=base.co2_kg, nm=base.nm, rejected=new.rejected)
-            changes.append((v, new, nm, tonnes, "repaired" if exact else "approximate"))
+                if not new.repairs:
+                    new = LegEmissions(phase_kg=base.phase_kg, phase_h=base.phase_h,
+                                       co2_kg=base.co2_kg, nm=base.nm, rejected=new.rejected)
+                change = (v, new, nm, tonnes, f"repaired_{how}" if gaps else "repaired")
+            if why := reconciles(v, nm0, t0, change[2], change[3], change[1].repairs):
+                logger.error("Leg %s not recomputed under method %s: %s", key, METHOD_VERSION, why)
+                refused[key] = why
+                continue
+            changes.append(change)
         if changes:
             serialized(lambda db, c=changes: apply_repairs(db, c))
             count += sum(bool(change[1].repairs) for change in changes)
             for change in changes:
                 outcomes[change[4]] += 1
-    return count, dict(outcomes)
+    return count, dict(outcomes), retry, refused
 
 
 def apply_emission_method(
@@ -427,19 +478,21 @@ def apply_emission_method(
 
     def plan(db):
         row = db.execute(
-            "SELECT finished_at FROM emission_method_runs WHERE version = ?", [METHOD_VERSION]
+            "SELECT finished_at, summary FROM emission_method_runs WHERE version = ?",
+            [METHOD_VERSION],
         ).fetchone()
         if row and row[0] is not None:
             return None
         if not row:
             db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (?, ?)",
                        [METHOD_VERSION, now])  # fmt: skip
-        return _pending(db), _silver_span(db)
+        retries = (json.loads(row[1]) if row and row[1] else {}).get("retry", {})
+        return _pending(db), _silver_span(db), retries
 
     planned = serialized(plan)
     if planned is None:
         return None
-    legs, (start, end) = planned
+    legs, (start, end), retries = planned
     inside = [leg for leg in legs
               if start and leg["departure_ts"] >= start and leg["arrival_ts"] <= end]  # fmt: skip
     with_positions = _rescale_with_positions(serialized, inside)
@@ -448,16 +501,31 @@ def apply_emission_method(
     if by_class != len(rest):
         raise ValueError("No reference legs yet for the method migration")
 
-    repaired, outcomes = _repair_stored(serialized, start, end, lake)
+    # A run that left legs for a retry handles only those next time.
+    repaired, outcomes, retry, refused = _repair_stored(
+        serialized, start, end, lake, set(retries) if retries else None
+    )
+    counts = {key: retries.get(key, 0) + 1 for key in retry}
+    abandoned = sorted(key for key, n in counts.items() if n > MAX_RETRIES)
+    pending = {key: n for key, n in counts.items() if n <= MAX_RETRIES}
+    for key, n in pending.items():
+        logger.warning("Leg %s waits for its positions, attempt %s of %s", key, n, MAX_RETRIES)
+    for key in abandoned:
+        logger.error("Leg %s kept its method %s values: positions unreadable %s times",
+                     key, METHOD_VERSION - 1, MAX_RETRIES)  # fmt: skip
 
     def finish(db):
         summary = {"repaired": repaired, "outcomes": outcomes, "method_version": METHOD_VERSION,
-                   "positions": with_positions,
-                   "class_ratio": by_class, "totals": _totals(db)}  # fmt: skip
+                   "positions": with_positions, "class_ratio": by_class,
+                   "retry": pending, "abandoned": abandoned, "refused": refused,
+                   "invalid": invalid_repairs(db), "totals": _totals(db)}  # fmt: skip
+        if summary["invalid"]:
+            logger.error("Stored repairs contradict their legs: %s", summary["invalid"][:20])
         db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
+        # Legs waiting for their positions keep the run open; the next job retries them.
         db.execute(
             "UPDATE emission_method_runs SET finished_at = ?, summary = ? WHERE version = ?",
-            [_now(), json.dumps(summary, default=str), METHOD_VERSION],
+            [None if pending else _now(), json.dumps(summary, default=str), METHOD_VERSION],
         )
         return summary
 

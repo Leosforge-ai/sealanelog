@@ -98,6 +98,13 @@ def _track_rows(
 
 
 def _track_points(db, mmsi: int, start: datetime, end: datetime, lake: str | None):
+    points, commercial_safe, _ = track_read(db, mmsi, start, end, lake)
+    return points, commercial_safe
+
+
+def track_read(db, mmsi: int, start: datetime, end: datetime, lake: str | None):
+    """Positions of a ship between two times, whether all its sources are commercially safe,
+    and whether the read was complete (no archive failure)."""
     columns = tuple(AISPosition.model_fields)
     hot, archive, complete = _track_rows(db, mmsi, start, end, lake, columns)
     source_index = columns.index("source")
@@ -114,7 +121,7 @@ def _track_points(db, mmsi: int, start: datetime, end: datetime, lake: str | Non
         values["source"] = values["source"] or ""
         point = AISPosition.model_validate(values)
         points.setdefault(point.ts, point)
-    return [points[ts] for ts in sorted(points)], commercial_safe
+    return [points[ts] for ts in sorted(points)], commercial_safe, complete
 
 
 def ais_sources(db, legs: list[dict], lake: str) -> set[str]:
