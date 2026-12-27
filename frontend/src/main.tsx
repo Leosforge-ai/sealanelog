@@ -16,6 +16,8 @@ async function loadView() {
   if (page === 'datenschutz') return (await import('./pages/Datenschutz')).default
   if (page === 'analysis') return (await import('./pages/Analysis')).default
   if (page === 'heatmap') return (await import('./pages/Heatmap')).default
+  // Any other path but the map is 404.html (served with status 404): say so instead of drawing the map under a wrong address.
+  if (window.location.pathname.replace(/\/+$/, '') !== '') return (await import('./pages/NotFound')).default
   const [{ default: App }, { ColourModeProvider }] = await Promise.all([
     import('./App'), import('./hooks/useColourMode'),
   ])

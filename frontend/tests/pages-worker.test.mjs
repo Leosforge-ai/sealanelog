@@ -144,15 +144,17 @@ test('analysis reads are proxied, cached at the edge by URL, and stripped of coo
   assert.equal(upstream.mock.callCount(), 2)
 })
 
-test('missing HTML routes use the SPA while assets retain their status', async () => {
+test('paths without a file keep the 404 of Pages (404.html), for pages and assets alike', async () => {
   const ASSETS = {
     async fetch(input) {
       const path = new URL(input.url).pathname
-      return path === '/index.html' ? new Response('SPA') : new Response(null, { status: 404 })
+      return path === '/about' ? new Response('About') : new Response('Not found page', { status: 404 })
     },
   }
-  const page = await worker.fetch(request('/map/fleet', { headers: { Accept: 'text/html' } }), { ASSETS })
-  assert.equal(await page.text(), 'SPA')
+  const missing = await worker.fetch(request('/map/fleet', { headers: { Accept: 'text/html' } }), { ASSETS })
+  assert.equal(missing.status, 404)
+  assert.equal(await missing.text(), 'Not found page')
+  assert.equal(await (await worker.fetch(request('/about', { headers: { Accept: 'text/html' } }), { ASSETS })).text(), 'About')
   assert.equal((await worker.fetch(request('/missing.js'), { ASSETS })).status, 404)
 })
 

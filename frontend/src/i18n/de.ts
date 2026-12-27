@@ -372,6 +372,8 @@ export const de: Record<string, string> = {
   'Your message reaches me as an email. The site does not store it. To protect against spam, only this page loads Cloudflare Turnstile. What is processed is described in the': 'Ihre Nachricht geht als E-Mail an mich. Die Seite speichert sie nicht. Zum Schutz vor Spam lädt nur diese Seite Cloudflare Turnstile. Was dabei verarbeitet wird, steht in der',
   'Email address and message are needed so I can answer. I use them only for that, and the site does not store them': 'E-Mail-Adresse und Nachricht sind nötig, damit ich antworten kann. Ich verwende sie nur dafür, die Seite speichert sie nicht',
   'Thank you': 'Danke',
+  'Page not found': 'Seite nicht gefunden',
+  'There is no page at this address.': 'Unter dieser Adresse gibt es keine Seite.',
   'Your message is on its way. I will answer at the email address you gave; please check your spam folder if you do not see a reply.': 'Ihre Nachricht ist unterwegs. Ich antworte an die angegebene E-Mail-Adresse; schauen Sie bitte auch im Spam-Ordner nach, falls Sie keine Antwort sehen.',
   'Back to the map': 'Zurück zur Karte',
   'That did not work': 'Das hat nicht geklappt',
