@@ -645,3 +645,25 @@ leg. 79 legs wait, all begun before the hot buffer (no lake in the scratch run),
 lake flush on the copy wrote port_calls.parquet and no voyages.parquet. Against a clean run
 from the pre-PR-20 backup: 50,773 of 50,787 legs inside both Silver spans equal (at most 6.6 km
 and 0.77 t per leg for the 14 others: hot positions merged, or a Silver fix gained).
+
+## 2026-12-27 · Search and sharing quick wins (branch `seo/visibility-quick-wins`)
+
+Same pattern as Faretakt PR 11, frontend only (no backend, schema or contract change).
+
+- Files: `frontend/seo-build.ts` (new), `frontend/src/seo.ts` (new), `frontend/src/pages/NotFound.tsx` (new),
+  `frontend/vite.config.ts` (plugin `seo-pages`), `frontend/index.html`, `frontend/src/main.tsx`,
+  `frontend/src/components/LegalLinks.tsx`, `frontend/src/i18n/de.ts`, `frontend/public/_worker.js`,
+  `frontend/public/robots.txt`, `frontend/public/_redirects` (removed), `frontend/tsconfig.json`,
+  `frontend/tests/seo.test.mjs` (new), `frontend/tests/pages.test.mjs`, `frontend/tests/pages-worker.test.mjs`.
+- The build writes one HTML file per page (about, analysis, analysis/heatmap, impressum, datenschutz, contact,
+  contact/sent, contact/error) with its own title, description, canonical, og:url and Twitter tags; the answer pages and
+  `404.html` are noindex with no canonical. `_redirects` (`/* /index.html 200`) is gone, so Pages answers unknown paths
+  with 404 and the NotFound view instead of the map with 200. `sitemap.xml` lists the 7 indexable pages and robots.txt
+  names it. JSON-LD: WebSite on the map page, Dataset (analysis aggregates, TTW only) on /analysis, Leosforge as publisher;
+  no personal data. The legal links (map, layer sheet, every page) end with a link to Leosforge.
+- Verification: `cd backend && uv run pytest -q` 552 passed; `uv run ruff check .` clean;
+  `cd frontend && npm run typecheck && npm run build` clean; `node --test "tests/*.test.mjs"` all pass
+  (8 browser tests skipped without the browser variables).
+- Limitations: one URL serves both languages (the script picks one), so there is no hreflang; page bodies are still drawn
+  by the script (Google renders them; other crawlers see head tags only). The Dataset names no licence: the derived data
+  has none declared yet (owner decision).

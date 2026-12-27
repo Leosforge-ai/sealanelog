@@ -66,22 +66,17 @@ test('the layer dock folds only while a drawer is open on a compact screen, unle
   assert.equal(dockIsCollapsed(true, false, false), true)
 })
 
-test('direct loads of the legal pages stay off the worker and fall back to the SPA shell', async () => {
+test('direct loads of the pages stay off the worker: each page is its own file, unknown paths get 404.html', async () => {
   const routes = JSON.parse(await readFile(new URL('../dist/_routes.json', import.meta.url), 'utf8'))
   const matches = (path) => routes.include.some((rule) => path.startsWith(rule.replace(/\*$/, ''))) 
     && !routes.exclude.some((rule) => path.startsWith(rule.replace(/\*$/, '')))
   for (const path of ['/about', '/impressum', '/datenschutz', '/contact', '/contact/sent', '/contact/error', '/impressum/', '/']) assert.equal(matches(path), false, path)
   assert.equal(matches('/api/vessels'), true)
   assert.equal(matches('/ws/live'), true)
-  assert.match(await readFile(new URL('../dist/_redirects', import.meta.url), 'utf8'), /^\/\*\s+\/index\.html\s+200/m)
-  await access(new URL('../dist/index.html', import.meta.url))
-
-  // If a request does reach the worker, an HTML navigation to these paths gets the shell, not a 403 or 404.
-  const shell = new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
-  const env = { ASSETS: { fetch: (request) => new URL(request.url).pathname === '/index.html' ? shell : new Response('', { status: 404 }) } }
-  for (const path of ['/about', '/impressum', '/datenschutz', '/contact']) {
-    const response = await worker.fetch(new Request('https://map.example' + path, { headers: { accept: 'text/html' } }), env)
-    assert.equal(response, shell, path)
+  // no catch-all rewrite: with a top-level 404.html Pages answers unknown paths with 404
+  await assert.rejects(access(new URL('../dist/_redirects', import.meta.url)))
+  for (const file of ['index.html', '404.html', 'about.html', 'impressum.html', 'datenschutz.html', 'contact.html', 'contact/sent.html', 'contact/error.html', 'analysis.html', 'analysis/heatmap.html', 'sitemap.xml']) {
+    await access(new URL('../dist/' + file, import.meta.url))
   }
 })
 

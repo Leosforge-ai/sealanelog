@@ -241,11 +241,7 @@ export default {
       }
     }
 
-    const asset = await env.ASSETS.fetch(request)
-    if (asset.status === 404 && ['GET', 'HEAD'].includes(request.method)
-        && request.headers.get('accept')?.includes('text/html')) {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request))
-    }
-    return asset
+    // Pages answers a path without a file with 404.html and status 404 (every page has its own file, see seo-build.ts).
+    return env.ASSETS.fetch(request)
   },
 }

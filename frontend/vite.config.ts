@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
+import { writeSeoPages } from './seo-build'
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 const productName = /PRODUCT_NAME\s*=\s*'([^']+)'/.exec(readFileSync(new URL('./src/brand.ts', import.meta.url), 'utf8'))![1]
@@ -38,6 +39,13 @@ export default defineConfig(({ mode }) => {
     }, {
       name: 'product-name',
       transformIndexHtml: (html: string) => html.replaceAll('%PRODUCT_NAME%', productName),
+    }, {
+      // One HTML file per static page (own title, description, canonical, link preview, structured data), 404.html and sitemap.xml: seo-build.ts.
+      name: 'seo-pages',
+      apply: 'build',
+      writeBundle(options) {
+        writeSeoPages(options.dir ?? fileURLToPath(new URL('./dist', import.meta.url)))
+      },
     }],
     server: { port, strictPort: true },
     build: {
