@@ -11,7 +11,7 @@ from app.db.connection import migrate
 from app.db.drift_pipeline import ensure_schema as ensure_drift_schema
 from app.db.emission_method import apply_emission_method
 from app.db.gold import ensure_gold_schema
-from app.engines.emissions import estimate_ttw, estimate_ttw_v1
+from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1
 from app.engines.voyages import leg_emissions
 from app.schemas import VesselStatic
 
@@ -447,7 +447,15 @@ def test_stored_legs_move_to_version_2_by_the_ratio_on_the_same_positions(db):
     row = one(db, "SELECT basis, previous_t_co2, method_version, sea_kg + manoeuvring_kg"
                   " + anchored_kg + berthed_kg FROM voyage_emissions WHERE voyage_id = ?",
               [leg[0]])  # fmt: skip
-    assert row[:3] == ("positions", 10.0, 2)
+    stamp = one(db, "SELECT count(*), bool_or(repaired) FROM voyage_repairs WHERE voyage_id = ?",
+                [leg[0]])  # fmt: skip
+    if stamp[0]:
+        # The method 4 run then stamped a gap it could not repair: the value is unchanged and
+        # the leg moves to version 4, keeping the method 2 value as the one before.
+        assert not stamp[1] and row[0] == "positions" and row[2] == 4
+        assert row[1] == pytest.approx(stored[0])
+    else:
+        assert row[:3] == ("positions", 10.0, 2)
     assert row[3] == pytest.approx(stored[0] * 1000)  # phases add up to the stored total
     assert one(db, "SELECT count(*) FROM lake_watermarks WHERE dataset = 'voyages'")[0] == 0
     assert summary["positions"] >= 1
@@ -538,7 +546,7 @@ def test_reassembled_stored_leg_keeps_its_old_version(db, monkeypatch):
         [stored.voyage_id, fresh.voyage_id],
     ).fetchall())  # fmt: skip
     # The stored leg was not replaced, so it stays pending for the method change.
-    assert versions == {fresh.voyage_id: 3}
+    assert versions == {fresh.voyage_id: 4}
 
 
 def test_completed_days_are_identical_across_six_hour_builds(db):
@@ -625,3 +633,22 @@ def test_routine_purge_keeps_serving_and_rebuilds_at_the_next_run(db):
     assert one(db, calls) == (before - 1,)
     assert one(db, "SELECT count(*) FROM agg_an_heat_day")[0] == heat_days  # history kept
     assert analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=12))["reused"]
+
+
+def test_a_completed_method_run_means_a_new_build(db):
+    # A build made while the method run was open must not be reused once it completes.
+    first = run(db)
+    assert "reused" not in first and run(db).get("reused")
+    db.execute("INSERT OR REPLACE INTO emission_method_runs (version, started_at, finished_at,"
+               " summary) VALUES (?, ?, ?, ?)",
+               [METHOD_VERSION, NOW, NOW, '{"abandoned": ["x>y"]}'])  # fmt: skip
+    rebuilt = run(db)
+    assert "reused" not in rebuilt and rebuilt["legs_on_previous_method"] == 1
+
+
+def test_refused_legs_count_as_kept_on_the_previous_method(db):
+    db.execute("INSERT OR REPLACE INTO emission_method_runs (version, started_at, finished_at,"
+               " summary) VALUES (?, ?, ?, ?)",
+               [METHOD_VERSION, NOW, NOW,
+                '{"abandoned": ["x>y"], "refused": {"p>q": "implausible"}}'])  # fmt: skip
+    assert analytics.method_state(db)["legs_on_previous_method"] == 2

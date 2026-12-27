@@ -1174,6 +1174,23 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
 # --- the run --------------------------------------------------------------------------------------
 
 
+def method_state(db) -> dict:
+    """When the current emission method run finished, and how many legs it left on the version
+    before (positions unreadable, or refused by the limits); a finished run means a new build."""
+    row = db.execute(
+        "SELECT finished_at, summary FROM emission_method_runs WHERE version = ?",
+        [METHOD_VERSION],
+    ).fetchone() if db.execute(
+        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'emission_method_runs'"
+    ).fetchone()[0] else None
+    summary = json.loads(row[1]) if row and row[1] else {}
+    # Abandoned (positions unreadable) and refused (failed the limits) legs both keep the
+    # values of the version before.
+    kept = set(summary.get("abandoned", [])) | set(summary.get("refused", {}))
+    return {"method_run": str(row[0]) if row and row[0] else None,
+            "legs_on_previous_method": len(kept)}
+
+
 def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
     """Publish at most once per UTC day, except for privacy corrections."""
     built = now or _now()
@@ -1188,7 +1205,9 @@ def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
             "SELECT p.revision, r.data_through, r.method_version, r.summary, p.valid "
             "FROM analysis_publication p JOIN analysis_runs r USING (built_at)"
         ).fetchone()
-        if prior and prior[4] and prior[:3] == (revision, cutoff, METHOD_VERSION):
+        method = method_state(db)
+        if (prior and prior[4] and prior[:3] == (revision, cutoff, METHOD_VERSION)
+                and json.loads(prior[3]).get("method_run") == method["method_run"]):  # fmt: skip
             return revision, json.loads(prior[3])
         db.execute("UPDATE analysis_publication SET valid = FALSE WHERE singleton")
         # A routine purge marks the publication stale (rebuild, keep history); a change of the
@@ -1204,6 +1223,7 @@ def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
         return revision, None
 
     revision, previous = serialized(prepare)
+    method = serialized(method_state)
     if previous is not None:
         return {**previous, "reused": True}
     timings, summary = {}, {}
@@ -1226,13 +1246,13 @@ def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:
         db.execute(
             "INSERT OR REPLACE INTO analysis_runs VALUES (?, ?, ?, ?)",
             [built, cutoff, METHOD_VERSION,
-             json.dumps({"timings_s": timings, **summary}, default=str)],
+             json.dumps({"timings_s": timings, **summary, **method}, default=str)],
         )
         db.execute("INSERT OR REPLACE INTO analysis_publication VALUES (TRUE, ?, ?, TRUE)",
                    [built, revision])
 
     serialized(record)
-    return {"timings_s": timings, **summary}
+    return {"timings_s": timings, **summary, **method}
 
 
 def main() -> None:

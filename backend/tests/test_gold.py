@@ -1109,14 +1109,14 @@ def test_job_publishes_analysis_only_once_the_method_change_is_complete(
 ):
     from app.db import gold
 
-    def unfinished(serialized):
+    def unfinished(serialized, **_):
         raise ValueError("No reference legs yet for the method migration")
 
     settings = settings_for(tmp_path)
     monkeypatch.setattr(gold, "apply_emission_method", unfinished)
     make_silver_gold_job(writer, settings)()
     assert not table_exists(writer.db, "analysis_runs") or count(writer.db, "analysis_runs") == 0
-    monkeypatch.setattr(gold, "apply_emission_method", lambda serialized: None)
+    monkeypatch.setattr(gold, "apply_emission_method", lambda serialized, **_: None)
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "analysis_runs") == 1
 
@@ -1270,3 +1270,34 @@ def test_a_lake_hour_that_is_missing_stops_the_rebuild_before_any_change(writer,
                " VALUES ('ais_positions/dt=2026-12-14/hour=12', ?, ?)",
                [start + timedelta(hours=1), lost])  # fmt: skip
     assert apply_stay_rules(writer, start + timedelta(hours=4))["lake_hours"] == 1
+
+
+def test_analysis_and_snapshot_wait_while_legs_wait_for_their_positions(
+    writer, tmp_path, monkeypatch,
+):
+    # A method run with legs left for a retry would publish two method versions as one.
+    from app.db import gold
+
+    settings = settings_for(tmp_path)
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {"a>b": 1}})  # fmt: skip
+    make_silver_gold_job(writer, settings)()
+    assert not table_exists(writer.db, "analysis_runs") or count(writer.db, "analysis_runs") == 0
+    assert not table_exists(writer.db, "gold_snapshot") or count(writer.db, "gold_snapshot") == 0
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {}, "repaired": 1})  # fmt: skip
+    make_silver_gold_job(writer, settings)()
+    assert count(writer.db, "analysis_runs") == 1
+
+
+def test_a_retention_snapshot_is_deferred_too_while_legs_wait(writer, tmp_path, monkeypatch):
+    # The snapshot would record legs under two method versions; it waits for the method run.
+    from app.db import gold
+
+    settings = settings_for(tmp_path)
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {"a>b": 1}})  # fmt: skip
+    monkeypatch.setattr(gold, "silver_needs_snapshot", lambda *_, **__: True)
+    monkeypatch.setattr(gold, "snapshot_wanted", lambda *_: True)
+    make_silver_gold_job(writer, settings)()
+    assert not table_exists(writer.db, "gold_snapshot") or count(writer.db, "gold_snapshot") == 0

@@ -130,22 +130,25 @@ export function repairText(leg: Pick<Leg, 'gap_fill' | 'filled_km' | 'filled_sha
   return leg.gap_fill === 'mixed' ? `${repaired} ${rejected}` : repaired
 }
 
-/** Only stored repairs wholly inside this window may interrupt the observed line. */
+/** Only stored repairs wholly inside this window may interrupt the observed line. Real positions
+ * always win: an estimate is drawn only between two consecutive real positions at its exact start
+ * and end times, it starts and ends at those real positions, and the solid line keeps them. */
 export function splitTrack(track: TrackPoint[], repairs: Repair[]) {
   const times = track.map(p => Date.parse(p[2]))
-  const gaps = repairs.map(g => ({ ...g, from: Date.parse(g.start), to: Date.parse(g.end) }))
-    .filter(g => times[0] <= g.from && g.to <= times[times.length - 1])
-    .sort((a, b) => a.from - b.from)
+  const gaps = repairs.flatMap(g => {
+    const from = Date.parse(g.start), to = Date.parse(g.end)
+    const i = times.indexOf(from)
+    if (i < 0 || times[i + 1] !== to || g.path.length < 2) return []
+    const path: [number, number][] = [[track[i][0], track[i][1]], ...g.path.slice(1, -1), [track[i + 1][0], track[i + 1][1]]]
+    return [{ ...g, path, from, to, index: i }]
+  }).sort((a, b) => a.index - b.index)
+    .filter((g, k, all) => k === 0 || g.index !== all[k - 1].index)
   const observed: TrackPoint[][] = []
-  let current: TrackPoint[] = []
-  let index = 0
+  let begin = 0
   for (const gap of gaps) {
-    while (times[index] < gap.from) current.push(track[index++])
-    current.push([...gap.path[0], gap.start, null])
-    observed.push(current)
-    while (times[index] <= gap.to) index++
-    current = [[...gap.path[gap.path.length - 1], gap.end, null]]
+    observed.push(track.slice(begin, gap.index + 1))
+    begin = gap.index + 1
   }
-  observed.push(current.concat(track.slice(index)))
+  observed.push(track.slice(begin))
   return { observed, gaps }
 }

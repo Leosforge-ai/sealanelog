@@ -24,6 +24,7 @@ from app.db.bronze import (
 from app.db.connection import connect_compaction
 from app.db.r2 import R2Client
 from app.db.writer import POSITION_COLUMNS, BatchWriter
+from app.engines.emissions import METHOD_VERSION
 from app.engines.voyages import ARCHIVED_AIS, MRV_PARQUET_COLUMNS, VOYAGE_PARQUET_COLUMNS
 from app.schemas import as_utc
 
@@ -149,6 +150,21 @@ def available_gb() -> float:
     except OSError:
         pass
     return float("inf")
+
+
+def method_run_open(db) -> bool:
+    """Whether the run of the current emission method version has started and not finished.
+
+    An older version's interrupted run does not count: it can never finish once a newer
+    version is current."""
+    if not db.execute(
+        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'emission_method_runs'"
+    ).fetchone()[0]:
+        return False
+    return db.execute(
+        "SELECT count(*) > 0 FROM emission_method_runs WHERE version = ? AND finished_at IS NULL",
+        [METHOD_VERSION],
+    ).fetchone()[0]
 
 
 class LakeFlusher:
@@ -392,18 +408,25 @@ class LakeFlusher:
         for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
             for name, query in datasets.items():
                 try:
-                    self.export(name, f"{folder}/{name}.parquet", query)
+                    # Legs would be exported under two method versions while the run is open;
+                    # the last complete export stays, the first flush after the run exports.
+                    self.export(name, f"{folder}/{name}.parquet", query,
+                                unless=method_run_open if name == "voyages" else None)
                 except (duckdb.Error, OSError):
                     if strict:
                         raise
                     logger.exception("Lake export failed for %s", name)
 
     def export(
-        self, name: str, path: str, query: str, *, snapshot: bool = False
+        self, name: str, path: str, query: str, *, snapshot: bool = False, unless=None
     ) -> None:
         uri = f"{self.base}/{path}"
 
         def write(db):
+            # Checked under the same writer lock as the copy: a method run cannot start between.
+            if unless is not None and unless(db):
+                logger.info("Export of %s waits: %s", name, unless.__name__)
+                return
             count = _copy(db, uri, query, [], snapshot=snapshot)
             _watermark(db, name, datetime.now(UTC).replace(tzinfo=None), uri, count)
 

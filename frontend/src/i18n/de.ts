@@ -382,6 +382,7 @@ export const de: Record<string, string> = {
   'Gap not repaired': 'Lücke nicht geschlossen',
   'Gap not repaired. AIS positions were missing, so distance and CO₂ still use the straight line across this gap.': 'Lücke nicht geschlossen. AIS-Positionen fehlten. Für Strecke und CO₂ gilt in dieser Lücke weiterhin die direkte Verbindung zwischen den Positionen.',
   'Route repaired': 'Weg repariert',
+  '{count} legs keep method {version}: their positions could not be read or their recomputed values failed the checks': '{count} Fahrten behalten Methode {version}: Ihre Positionen konnten nicht gelesen werden oder ihre neu berechneten Werte bestanden die Prüfungen nicht',
   'Completed-leg distances and TTW CO₂ totals include estimated sea routes where AIS positions were missing.': 'Strecken und TTW-CO₂-Summen abgeschlossener Fahrten enthalten geschätzte Seewege, wo AIS-Positionen fehlten.',
   'How routes are repaired': 'Wie Wege repariert werden',
   'Completed legs with missing AIS data': 'Abgeschlossene Fahrten mit fehlenden AIS-Daten',

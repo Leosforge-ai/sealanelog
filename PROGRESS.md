@@ -476,3 +476,172 @@ Local branch `lharaujo/analysis-page`, based on local main `4290ed6` and design 
   13 km, Cape Malea 10 km, Kefalonia 6 km), which shorten rather than lengthen a route.
 - Isolated `make test` exited 0: backend 510 passed, ruff clean, TypeScript and Vite passed,
   node 103 passed, 8 skipped, 0 failed.
+
+## 2026-12-27 · Route repair: no run-back over the real track; real positions take precedence
+
+- Cause: searoute joins each fix to its nearest graph node even when it lies behind the
+  ship. The earlier fix skipped such nodes only when the next node was visible, so the route
+  still ran back over water the ship had sailed with real positions. Example: SICILIA, Palma
+  to Valencia, 26 December, a Z east of Ibiza, 148.6 km for a 78 km gap (now 83 km).
+- Fix (`sea_gap.pull`): each fix joins the graph at the point furthest along the path, within
+  300 km, that it sees over water, also part way along an edge; the end fix may also join
+  the start's connection; a port-snapped fix counts land only beyond 5 km.
+- Measured on a read-only production copy (27 December, 3,339 repaired legs, 4,129 gaps):
+  2,616 legs shorten, 37,268 km in total. Gaps with a heading reversal over 120 degrees fall
+  from 1,026 (953 legs) to 271; those left are bends around land and port approaches.
+- Owner rule: real positions always take precedence. Estimates fill only the stretch between
+  two real positions; the map draws the real track above the dashes and drops an estimate
+  whenever the shown track has a real position inside it. Methodology, About and analysis
+  text (EN and DE). The estimate key moved from under the legend to the top centre.
+- Tests: SICILIA regression (no reversal over 120 degrees, under 115 km, connectors clear),
+  updated distances, frontend precedence and layer order tests.
+
+### Method 4: recompute stored legs, sea margin, 27 December 2026
+
+- `METHOD_VERSION = 4`. `_repair_stored` reproduces each leg's method 3 run from its stored
+  gaps (`leg_emissions(..., repairer=_replay(gaps))`), takes the leg back to its unrepaired
+  distance (stored minus old `filled_km` plus `direct_km`) and CO2 (ratio of the two runs), and
+  applies the new run once. A stamp the new run does not confirm is deleted with its distance.
+  Resumable per leg (`voyage_emissions.method_version = 4`); a finished run is a no-op.
+- Joins from a fix to the graph keep a 0.5 km sea margin (`sea_gap.near_land`, 250 m sampling
+  on the line and at 0.5 km on either side). Fixes SICILIA clipping the north-east tip of Ibiza.
+- Read-only production copy (57,341 legs): method 3 to 4 changed 3,413 legs' distance
+  (-27,359.6 km) and 3,075 legs' CO2 (-2,473.65 t). Totals 6,963,322.70 to 6,935,963.12 km
+  and 745,231.12 to 742,757.47 t. Stamps: 2,699 sea_route_shortest, 727 mixed, 5,737
+  not_repaired. Gold facts all match. Heading reversals over 120 degrees: 290 of 4,249
+  repaired gaps. Connectors with over 0.5 km of land: 1 (a fjord port). Trusted interior
+  graph edges with over 0.5 km of land: 838 routes, mostly rivers, canals and straits
+  (Scheldt, Maas, Delaware, Elbe, Hudson, Panama, Dardanelles, Bosporus, Corinth, Singapore,
+  Kanmon); the rest are cape and island corner cuts (Cape Spartel, Cape Malea, Rio Grande do
+  Sul, Ca Mau, Seto Inland Sea).
+- No double counting: a clean method 4 run on the pre-PR-20 backup (method 2) matches the
+  upgraded copy on 50,836 of 50,839 legs inside both Silver spans (total difference 1.2 km,
+  0.1 t); the 3 others gained a Silver fix since the backup.
+
+### Review fixes for method 4, 27 December 2026
+
+An independent review of c880dbf found eight issues; each has a test that fails on c880dbf.
+
+1. A gap that gained a real position was missed by the replay, its stamp dropped but its CO2
+   kept. The unrepaired values now come from the stamps: distance minus `filled_km` plus
+   `direct_km`; CO2 from `previous_t_co2` (legs the method 3 run repaired), the stamp's CO2 at
+   its start fix (legs the writer built) or, from method 4 on, the stamp's `extra_t`.
+2. Legs without positions were skipped for good. Stamped legs beyond Silver are recomputed from
+   the hot buffer and lake as the writer read them; with no positions left they are rolled back.
+3. The map replaced the real end positions with stored coordinates. An estimate is now drawn only
+   between two consecutive real positions at its exact times and starts and ends at them.
+4. A failed port join was accepted unchecked up to 30 km. It must be clear beyond 5 km of the
+   port fix.
+5. Unchanged legs stayed on version 3 although counted. Every handled leg gets version 4.
+6. A 667 km edge passed the 300 km reach. The reach now applies inside an edge.
+7. Clearance sampled three lines and skipped the first and last kilometre. Now five lines
+   (0, ±0.25, ±0.5 km), the margin narrowing towards the fixes instead of being skipped.
+8. No check against the adjacent real track. An estimate within 0.3 km of the real track on
+   either side (beyond 2 km of its ends) is rejected as `overlaps_track`.
+
+Fresh read-only production copy (57,526 legs), method 3 to 4: 3,455 legs changed distance
+(-41,031.5 km) and 3,157 CO2 (-3,529.55 t). Totals 7,036,470.71 to 6,995,439.22 km and
+751,622.48 to 748,092.93 t. Stamps: 2,218 sea_route_shortest, 638 mixed, 6,345 not_repaired.
+Rejected gaps: 5,162 endpoint_on_land, 3,304 no_path, 2,629 unsafe_path, 258 overlaps_track,
+54 speed, 37 invalid_detour. Heading reversals over 120 degrees: 203 of 3,537 repaired gaps.
+No stamped leg left on an old version; no repaired gap without `extra_t`; Gold all matches.
+No double counting: equal to a clean run from the pre-PR-20 backup on 50,802 of 50,808 legs
+inside both Silver spans (1.2 km, 0.09 t; Silver positions or vessel data changed since).
+20 legs are rolled back approximately in this copy because the scratch run had no lake access;
+production passes the lake path.
+
+### Second review of method 4, 27 December 2026
+
+Each fix has a test that fails on a1b1fe0.
+
+1. Critical: the rollback read positions again (a cleaned Silver speed wrote -1.2 t). It now
+   uses only values stored with the estimate: stamps (`extra_t`), `previous_t_co2`, or the
+   leg's stored intensity for legs the writer built under method 3 (`approximate`). Each leg
+   must reconcile before it is written (positive values, no negative estimate, unrepaired not
+   above stored, at most five times after, totals = unrepaired + new estimates); a failing leg
+   keeps method 3 and is listed (`refused`); every method 4 stamp is checked after the run.
+2. High: failed or partial reads were stored as finished rollbacks. Such legs now keep their
+   values and wait; the run stays open and the next job retries only them, with a logged count,
+   up to eight attempts. Hot positions are used when Silver lacks the ship, even if another
+   ship's Silver spans the leg. Without a lake, a leg older than the hot buffer waits.
+3. High: a join that runs back past one of the ship's own earlier positions is rejected.
+4. Medium: clearance samples every 100 m, so a 100 m islet on the line is found.
+
+Fresh read-only production copy (57,658 legs), method 3 to 4: 3,435 legs changed distance
+(-40,143.4 km) and 3,150 CO2 (-3,539.87 t); totals 7,054,000.45 to 7,013,857.01 km and
+753,571.71 to 750,031.83 t. CO2 change per leg from -150.3 to +173.4 t, distance from -972.3 to
++775.1 km; no leg at or below zero. All 9,201 legs moved to version 4 reconcile; none refused,
+none invalid. 32 legs rolled back at their stored intensity (written by the writer under method
+3). 48 legs wait for positions only the lake holds (the scratch run had no lake). Against a clean
+run from the pre-PR-20 backup: 50,803 of 50,808 legs inside both Silver spans equal.
+
+### Third review of method 4, 27 December 2026
+
+Design kept, rules made strict: unrepaired values from what was stored, the new method applied
+as a ratio on complete positions. A full rebuild from positions would change legs for reasons
+other than the repair (earlier rescaling, calibration, raw against cleaned positions) and break
+the equality with a clean run. Each fix has a test that fails on cdb4a20.
+
+1. High: analysis and Gold snapshot are held at the last complete build while legs wait; a
+   completed run forces a new analysis build. Legs kept on method 3 after eight attempts are
+   disclosed (`legs_on_previous_method` in the analysis API and on the analysis page).
+2. High: an estimate may not exceed the leg's distance; such gaps become
+   `inconsistent_history` and the leg keeps its unrepaired values; the stamp check enforces it.
+3. High: positions must cover the leg from start to end as far as Silver, hot buffer and lake
+   together reach; otherwise the leg waits.
+4. Medium: retries add to the run summary.
+5. Medium: clearance samples a 100 m grid across the whole margin.
+
+Fresh read-only production copy (57,701 legs), method 3 to 4: 3,428 legs changed distance
+(-40,084.0 km) and 3,143 CO2 (-3,527.99 t); totals 7,062,381.99 to 7,022,298.01 km and
+754,227.64 to 750,699.65 t. CO2 change per leg -150.3 to +173.4 t. All 9,195 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their leg.
+66 legs wait (all began before the hot buffer; the scratch run had no lake). Against a clean run
+from the pre-PR-20 backup: 50,778 of 50,792 legs inside both Silver spans equal; 9 others use hot
+and lake positions where Silver does not reach the leg's ends, 5 gained a Silver fix or vessel data.
+
+### Fourth review of method 4, 27 December 2026
+
+Each fix has a test that fails on 874432a.
+
+1. High: the voyage export is not written while any emission method run is open; the first
+   flush after completion writes it. Checked on a production copy with legs waiting: the
+   flush wrote port_calls.parquet and no voyages.parquet.
+2. High: positions are read from Silver and the hot buffer together for every stamped leg;
+   coverage includes the stored gap bounds; real fixes of the other source inside a possible
+   gap are merged (glitches over 50 kn left out); the lake is read only when neither covers the
+   leg; any read error, or a needed lake that is missing, is a retry.
+3. Refused legs count as kept on the previous method, with abandoned ones.
+4. The Gold snapshot is deferred while legs wait, also when Silver nears the retention cap (the
+   Gold tables are never pruned; the cap still holds; the snapshot follows completion).
+
+Fresh read-only production copy (57,745 legs), method 3 to 4: 3,431 legs changed distance
+(-40,171.2 km) and 3,146 CO2 (-3,569.26 t); totals 7,068,609.63 to 7,028,438.41 km and
+754,811.72 to 751,242.46 t; CO2 change per leg -150.3 to +173.4 t. All 9,203 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their
+leg. 72 legs wait (all began before the hot buffer; the scratch run had no lake) and are
+untouched. Against a clean run from the pre-PR-20 backup: 50,774 of 50,788 legs inside both
+Silver spans equal; 12 others use or merge hot-buffer positions, 2 gained a Silver fix (at most
+6.6 km and 0.77 t per leg).
+
+### Fifth review of method 4, 27 December 2026
+
+Each fix has a test that fails on 2f2977a.
+
+1. Any failure on one leg (a lake row failing validation, IO, a partial read, a missing lake,
+   an error while recomputing it) counts as an attempt; at the eighth the leg keeps method 3
+   and is disclosed, so the run always completes. "Eight attempts" is now what the code does.
+2. The voyage export gate looks only at the run of the current method version and is checked
+   under the same writer lock as the copy.
+3. Hot-buffer fixes inside a possible gap are merged for every leg, stamped or not.
+4. The analysis page says legs kept on method 3 had unreadable positions or failed the checks
+   (English and German).
+
+Fresh read-only production copy (57,797 legs), method 3 to 4: 3,430 legs changed distance
+(-40,162.7 km) and 3,145 CO2 (-3,571.11 t); totals 7,082,033.94 to 7,041,871.24 km and
+757,863.47 to 754,292.35 t; CO2 change per leg -150.3 to +173.4 t. All 9,210 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their
+leg. 79 legs wait, all begun before the hot buffer (no lake in the scratch run), untouched; a
+lake flush on the copy wrote port_calls.parquet and no voyages.parquet. Against a clean run
+from the pre-PR-20 backup: 50,773 of 50,787 legs inside both Silver spans equal (at most 6.6 km
+and 0.77 t per leg for the 14 others: hot positions merged, or a Silver fix gained).

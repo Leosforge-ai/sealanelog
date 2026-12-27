@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 import duckdb
@@ -10,7 +11,7 @@ from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import EVENTS
 from app.db.writer import apply_repairs, store_repair
 from app.engines.port_calls import PortIndex, PortZone
-from app.engines.sea_gap import crosses
+from app.engines.sea_gap import crosses, near_land
 from app.engines.voyages import _haversine_nm, leg_emissions
 from app.schemas import Port, VesselEmissionsMRV, VesselStatic
 
@@ -28,7 +29,7 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
     result = leg_emissions(fixes, SHIP, MRV)
     assert old.nm * 1.852 == pytest.approx(917.8, abs=1)
     # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures.
-    assert result.nm * 1.852 == pytest.approx(1474, abs=2)
+    assert result.nm * 1.852 == pytest.approx(1470, abs=2)
     path = result.repairs[0]["path"]
     for a, n1, n2 in ((path[0], path[1], path[2]), (path[-1], path[-2], path[-3])):
         hop = _haversine_nm(a[1], a[0], n1[1], n1[0]) + _haversine_nm(n1[1], n1[0], n2[1], n2[0])
@@ -51,7 +52,7 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
                         actual_sailed_km,filled_km,estimated_voyage_ttw_t_co2
                         FROM voyages JOIN voyage_repairs USING(voyage_id)
                         JOIN voyage_emissions USING(voyage_id)""").fetchone()
-        assert row[:5] == (True, "sea_route_shortest", 1, True, 3)
+        assert row[:5] == (True, "sea_route_shortest", 1, True, 4)
         assert row[5] == pytest.approx(row[6])
         exported = db.execute(EVENTS["voyages"]).fetchone()
         assert exported[-1] == pytest.approx(row[6])
@@ -130,7 +131,7 @@ def test_stored_leg_is_repaired_once_by_the_method_run():
         ).fetchone()
         assert gap_fill == "sea_route_shortest"
         assert nm == pytest.approx(direct + 10 + (filled_km / 1.852 - direct))
-        assert t > 100 and previous == 100 and version == 3
+        assert t > 100 and previous == 100 and version == 4
         assert apply_emission_method(lambda operation: operation(db)) is None
 
 
@@ -180,7 +181,7 @@ def test_known_hamburg_approach_is_included_only_in_port(terminal):
     assert gap["snaps"] == {"start": "UN:DEHAM"}
     assert gap["path"][0] == [9.97, 53.545]
     assert gap["path"][1] != gap["path"][0]
-    assert gap["filled_km"] == pytest.approx(150.814, abs=0.1)
+    assert gap["filled_km"] == pytest.approx(149.368, abs=0.1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -189,7 +190,7 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert gap["snaps"] == {}
-    assert gap["filled_km"] == pytest.approx(2015.4, abs=1)
+    assert gap["filled_km"] == pytest.approx(2000.0, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -213,3 +214,639 @@ def test_port_far_from_the_graph_is_not_joined_across_land():
     # Without the limit: 134 km direct drawn as 238 km through the node near Santa Marta.
     assert not result.repairs
     assert result.rejected[0]["reason"] == "unsafe_path"
+
+
+def _turns(path):
+    """Heading changes in degrees between consecutive legs of a GeoJSON path."""
+    from math import atan2, degrees
+
+    bearings = [degrees(atan2(q[0] - p[0], q[1] - p[1])) for p, q in zip(path, path[1:])
+                if (q[0] - p[0], q[1] - p[1]) != (0, 0)]
+    return [abs((b - a + 180) % 360 - 180) for a, b in zip(bearings, bearings[1:])]
+
+
+def test_route_does_not_run_back_to_a_node_behind_the_ship():
+    # SICILIA, Palma to Valencia, 26 December: the line passes over Ibiza. The nearest graph
+    # node to the first fix lay 30 km east, behind the ship, and the route ran back to it
+    # (148.6 km, a Z over open water). The fix now joins the graph part way along that edge.
+    fixes = [(START, 39.025, 1.751, 18, 0), (START + timedelta(hours=4), 38.977, 0.85, 18, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert max(_turns(gap["path"])) < 120
+    assert gap["filled_km"] < 115
+
+@pytest.mark.parametrize("hour, a, b", [
+    (11.9, (39.025, 1.751), (38.977, 0.85)),   # Palma to Valencia, 26 December
+    (0.25, (38.95, 0.85), (39.128, 1.957)),     # Valencia to Palma, 26 December
+])
+def test_estimate_passes_ibiza_with_a_sea_margin(hour, a, b):
+    # Both SICILIA gaps cross Ibiza. Earlier routes clipped its north-east tip (0.1 km of land
+    # at 1.594E 39.098N) or hugged the shore; every join must now stay 0.5 km off land.
+    start = START.replace(hour=0) + timedelta(hours=hour)
+    fixes = [(start, *a, 18, 0), (start + timedelta(hours=4), *b, 18, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    path = gap["path"]
+    for p, q in zip(path, path[1:]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
+
+
+SICILIA_FIXES = [(datetime(2026, 12, 26, 11, 54), 39.025, 1.751),
+                 (datetime(2026, 12, 26, 15, 54), 38.977, 0.85)]
+OLD_Z = [[1.751, 39.025], [2.079, 39.145], [1.263, 39.242], [0.85, 38.977]]
+
+
+def _leg_db(fixes, version, nm, tonnes, stored=None, basis="positions", previous=None):
+    """A database with one stored leg as an older method left it."""
+    db = duckdb.connect(":memory:")
+    migrate(db)
+    ensure_schema(db)
+    db.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots,"
+        " nav_status, source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 'test', 'underway')",
+        [(SHIP.mmsi, *fix) for fix in fixes],
+    )
+    db.execute(
+        """INSERT INTO voyages (voyage_id, mmsi, origin_port_id, dest_port_id, departure_ts,
+               arrival_ts, actual_sailed_km, actual_sailed_nm, estimated_voyage_ttw_t_co2,
+               ttw_kg_co2_per_nm, intensity_source, commercial_safe)
+           VALUES ('a>b', ?, 'a', 'b', ?, ?, ?, ?, ?, 1, 'AIS_PHYSICS', true)""",
+        [SHIP.mmsi, fixes[0][0], fixes[-1][0], nm * 1.852, nm, tonnes],
+    )
+    db.execute("INSERT INTO voyage_emissions (voyage_id, method_version, basis, previous_t_co2,"
+               " sea_kg, computed_at) VALUES ('a>b', ?, ?, ?, ?, ?)",
+               [version, basis, previous, tonnes * 1000, START])  # fmt: skip
+    for done in range(2, version + 1):
+        db.execute("INSERT INTO emission_method_runs (version, started_at, finished_at)"
+                   " VALUES (?, ?, ?)", [done, START, START])  # fmt: skip
+    if stored:
+        repaired = any("path" in g for g in stored)
+        db.execute("INSERT INTO voyage_repairs VALUES ('a>b', ?, ?, ?, 1, ?)",
+                   [repaired, "sea_route_shortest" if repaired else "not_repaired",
+                    sum(g["filled_km"] for g in stored), json.dumps(stored)])  # fmt: skip
+    return db
+
+
+def _state(db):
+    return db.execute(
+        """SELECT v.actual_sailed_nm, v.actual_sailed_km, v.estimated_voyage_ttw_t_co2,
+                  e.method_version, r.repaired, r.filled_km, r.segments
+           FROM voyages v JOIN voyage_emissions e USING (voyage_id)
+           LEFT JOIN voyage_repairs r USING (voyage_id)"""
+    ).fetchone()
+
+
+def _old_stamp(fixes, path):
+    from app.engines.sea_gap import utc
+
+    km = sum(_haversine_nm(p[1], p[0], q[1], q[0]) for p, q in zip(path, path[1:])) * 1.852
+    direct = _haversine_nm(fixes[0][1], fixes[0][2], fixes[1][1], fixes[1][2]) * 1.852
+    return [dict(start=utc(fixes[0][0]), end=utc(fixes[1][0]), direct_km=direct, path=path,
+                 method="sea_route_shortest", filled_km=km, snaps={})]
+
+
+def _upgrade_from_method_3(fixes, path, raw_extra_nm=10, raw_tonnes=100.0, basis="positions"):
+    """The leg as method 3 stored it: the old estimate added to the raw distance and CO2.
+
+    ``positions``: repaired by the method 3 run, which kept the value before it. ``assembled``:
+    built under method 3 by the writer, its CO2 straight from the positions."""
+    from app.engines.voyages import segment_kg
+
+    stamp = _old_stamp(fixes, path)
+    points = [(*fix, 18, 0) for fix in fixes]
+    base = leg_emissions(points, SHIP, None, 2)
+    hours = (fixes[1][0] - fixes[0][0]).total_seconds() / 3600
+    extra = (segment_kg(SHIP, None, 3, 18, 0, stamp[0]["filled_km"] / 1.852, hours)[1]
+             - segment_kg(SHIP, None, 3, 18, 0, stamp[0]["direct_km"] / 1.852, hours)[1])
+    added_nm = (stamp[0]["filled_km"] - stamp[0]["direct_km"]) / 1.852
+    if basis == "positions":
+        nm = base.nm + raw_extra_nm + added_nm
+        tonnes = raw_tonnes * (base.co2_kg + extra) / base.co2_kg
+        return _leg_db(fixes, 3, nm, tonnes, stamp, previous=raw_tonnes), base
+    db = _leg_db(fixes, 3, base.nm + added_nm, (base.co2_kg + extra) / 1000, stamp, "assembled")
+    return db, base
+
+
+def _run(db, lake=None):
+    return apply_emission_method(lambda operation: operation(db), START + timedelta(days=9),
+                                 lake=lake)
+
+
+def test_method_4_recomputes_a_method_3_leg_once_without_counting_twice():
+    run = _run
+    base = leg_emissions([(*fix, 18, 0) for fix in SICILIA_FIXES], SHIP, None, 2)
+    clean = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    assert run(clean)["repaired"] == 1
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    before = _state(upgraded)
+    assert before[3] == 3 and before[5] == pytest.approx(148.6, abs=0.5)
+    assert run(upgraded)["repaired"] == 1
+    after, expected = _state(upgraded), _state(clean)
+    # Same distance, km, CO2, version and stamp as a clean run from the method 2 values.
+    assert after[:3] == pytest.approx(expected[:3], rel=1e-9)
+    assert after[3:6] == pytest.approx(expected[3:6]) and after[5] < 90
+    assert json.loads(after[6]) == json.loads(expected[6])
+    assert after[1] < before[1]
+    # The voyage export reports the new estimate.
+    assert db_export_km(upgraded) == pytest.approx(after[5])
+    # Interrupted after the leg was written: resuming changes nothing; a finished run is a no-op.
+    upgraded.execute("UPDATE emission_method_runs SET finished_at = NULL WHERE version = 4")
+    resumed = run(upgraded)
+    # The summary adds up the attempts: the leg counted once, nothing repaired again.
+    assert (resumed["repaired"], resumed["attempts"]) == (1, 2)
+    assert _state(upgraded) == after
+    assert run(upgraded) is None
+
+
+def test_method_4_drops_an_old_estimate_it_does_not_confirm():
+    # Open water: no line over land, so method 4 sees no gap. An older stamp there (built here by
+    # hand) must go, and with it the estimated distance and CO2.
+    fixes = [(START, 54.0, 3.0), (START + timedelta(hours=4), 54.5, 4.0)]
+    detour = [[3.0, 54.0], [3.0, 54.6], [4.0, 54.5]]
+    db, base = _upgrade_from_method_3(fixes, detour)
+    apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
+    nm, km, tonnes, version, repaired, *_ = _state(db)
+    assert repaired is None and version == 4
+    assert nm == pytest.approx(base.nm + 10)
+    assert tonnes == pytest.approx(100.0)
+
+
+def db_export_km(db):
+    return db.execute(EVENTS["voyages"]).fetchone()[-1]
+
+
+# --- review findings on method 4 --------------------------------------------------------------
+
+LAKE = "r2://test-lake"  # read through a stubbed track_read only
+MIDPOINT = (datetime(2026, 12, 26, 13, 54), 39.14, 1.30)  # a real position north of Ibiza
+
+
+def _approximate(upgraded):
+    """The unrepaired values of a method 3 writer leg: its stored intensity, no positions."""
+    nm, km, tonnes, *_ , segments = _state(upgraded)
+    [gap] = json.loads(segments)
+    nm0 = nm - (gap["filled_km"] - gap["direct_km"]) / 1.852
+    return nm0, tonnes * nm0 / nm
+
+
+@pytest.mark.parametrize("basis", ["positions", "assembled"])
+def test_a_gap_that_gained_a_real_position_is_taken_back_from_its_stamp(basis):
+    # Finding 1: Silver gained a real position inside the old gap. Detecting the gap again misses
+    # it; the stored values alone must take the old estimate back, distance and CO2.
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis=basis)
+    nm0, t0 = _approximate(upgraded)
+    upgraded.execute("INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude,"
+                     " sog_knots, nav_status, source, record_kind)"
+                     " VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')", [SHIP.mmsi, *MIDPOINT])
+    three = sorted([*SICILIA_FIXES, MIDPOINT])
+    points = [(*fix, 18, 0) for fix in three]
+    raw, new = leg_emissions(points, SHIP, None, 2), leg_emissions(points, SHIP, None)
+    summary = _run(upgraded)
+    nm, km, tonnes, version, *_ = _state(upgraded)
+    if basis == "positions":
+        clean = _leg_db(three, 2, base.nm + 10, 100.0)
+        _run(clean)
+        assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+    else:
+        # Built by the writer under method 3: no value before it was kept, so the estimate goes
+        # back at the leg's stored intensity, whatever the positions say now.
+        assert list(summary["outcomes"]) == ["repaired_approximate"]
+        assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
+        assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
+    assert version == 4 and tonnes > 0
+
+
+def test_a_leg_without_positions_is_rolled_back_to_its_unrepaired_values():
+    # Finding 2: the positions are gone. The leg may not keep its estimate for good.
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    upgraded.execute("DELETE FROM silver_ais_positions WHERE mmsi = ?", [SHIP.mmsi])
+    upgraded.execute("INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, source,"
+                     " record_kind) VALUES (1, ?, 0, 0, 't', 'underway'), (1, ?, 0, 0, 't', 'u')",
+                     [SICILIA_FIXES[0][0], SICILIA_FIXES[1][0]])  # fmt: skip
+    summary = _run(upgraded)
+    nm, km, tonnes, version, repaired, *_ = _state(upgraded)
+    assert repaired is None and version == 4
+    assert nm == pytest.approx(base.nm + 10) and tonnes == pytest.approx(100.0)
+    assert summary["outcomes"] == {"rolled_back_exact": 1}
+
+
+def test_a_leg_whose_values_do_not_change_still_moves_to_the_new_version():
+    # Finding 5: a stamped leg that comes out the same was counted as migrated but stayed on 3.
+    fixes = [(START, 53.545, 9.97), (START + timedelta(hours=4), 53.87, 8.70)]
+    [gap] = leg_emissions([(*f, 18, 0) for f in fixes], SHIP, None).rejected
+    base = leg_emissions([(*f, 18, 0) for f in fixes], SHIP, None, 2)
+    db = _leg_db(fixes, 3, base.nm, 50.0, [gap], "assembled")
+    _run(db)
+    nm, km, tonnes, version, repaired, *_ = _state(db)
+    assert (nm, tonnes, version, repaired) == (pytest.approx(base.nm), 50.0, 4, False)
+
+
+def test_a_snapped_join_that_crosses_land_beyond_the_port_is_rejected(monkeypatch):
+    # Finding 4: a port fix whose join to the graph is not clear beyond the port itself was
+    # accepted unchecked up to 30 km.
+    from app.engines import sea_gap
+
+    port = Port(port_id="UN:DEHAM", name="Hamburg", latitude=53.545, longitude=9.97,
+                country_code="DE", source="WPI")
+    fixes = [(START, 53.545, 9.97, 12, 0), (START + timedelta(hours=12), 54, 8, 12, 0)]
+    monkeypatch.setattr(sea_gap, "PORT_KM", 0.5)
+    result = leg_emissions(fixes, SHIP, MRV, ports=lambda: PortIndex([port]))
+    assert not result.repairs and result.rejected[0]["reason"] == "unsafe_path"
+
+
+def test_pull_stays_within_its_reach_inside_a_long_edge():
+    # Finding 6: a 667 km edge was taken whole although the reach is 300 km.
+    from app.engines.sea_gap import pull
+
+    line = [[0.0, 0.0], [6.0, 0.0], [7.0, 0.0]]
+    rest = pull([0.0, 0.1], line, lambda p, q: True, _haversine_nm, reach_km=300)
+    assert _haversine_nm(0, 0, rest[0][1], rest[0][0]) * 1.852 <= 300
+
+
+class _Islet:
+    """A fake land mask: a 100 m islet."""
+
+    def __init__(self, lon, lat):
+        self.lon, self.lat = lon, lat
+
+    def contains(self, lon, lat):
+        return _haversine_nm(lat, lon, self.lat, self.lon) * 1.852 < 0.1
+
+
+@pytest.mark.parametrize("along_km, side_km", [(0.8, 0.25), (2.0, 0.25)])
+def test_clearance_checks_the_whole_margin_also_near_the_ends(monkeypatch, along_km, side_km):
+    # Finding 7: only the line and the full margin were sampled, and not in the first kilometre.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Islet(along_km * deg, side_km * deg))
+    assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10)
+
+
+def test_an_estimate_may_not_run_over_the_real_track_next_to_it():
+    # Finding 8: the method 3 route ran back east over the real track before the gap.
+    from app.engines.sea_gap import overlaps
+
+    before = [[2.4, 39.35], [2.1, 39.2], [1.9, 39.11], [1.751, 39.025]]
+    assert overlaps(OLD_Z, (before, [[0.85, 38.977]]), _haversine_nm)
+    fixed = [[1.751, 39.025], [1.541, 39.129], [0.85, 38.977]]
+    assert not overlaps(fixed, (before, [[0.85, 38.977]]), _haversine_nm)
+
+
+def test_a_stamped_leg_beyond_silver_is_recomputed_from_its_own_positions():
+    # Finding 2: a leg the writer built and repaired after the last Silver run has no Silver
+    # positions yet; it is recomputed from the hot buffer, as the writer read it, not dropped.
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    nm0, t0 = _approximate(upgraded)
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *fix) for fix in SICILIA_FIXES],
+    )
+    points = [(*fix, 18, 0) for fix in SICILIA_FIXES]
+    raw, new = leg_emissions(points, SHIP, None, 2), leg_emissions(points, SHIP, None)
+    summary = _run(upgraded)
+    assert summary["outcomes"] == {"repaired_approximate": 1}
+    nm, km, tonnes, version, repaired, filled, _ = _state(upgraded)
+    assert (version, repaired) == (4, True) and filled == pytest.approx(new.repairs[0]["filled_km"])
+    assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
+    assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
+
+
+def test_another_gaps_straight_line_is_not_real_track():
+    # The outbound passage of a round trip was a gap too; its straight line lies where the
+    # return estimate runs. Only positions less than an hour apart count as real track.
+    out = [(START, 33.946, 130.103, 15, 0), (START + timedelta(hours=8), 35.036, 129.192, 15, 0)]
+    port = [(START + timedelta(hours=8, minutes=20 * k), 35.085, 129.098, 15, 0) for k in (1, 2)]
+    back = [(START + timedelta(hours=18), 33.929, 130.104, 15, 0)]
+    result = leg_emissions(out + port + back, SHIP, MRV)
+    assert len(result.repairs) == 2 and not result.rejected
+
+
+def test_a_rejected_only_stamp_beyond_silver_moves_to_the_new_version():
+    fixes = [(START, 53.545, 9.97), (START + timedelta(hours=4), 53.87, 8.70)]
+    [gap] = leg_emissions([(*f, 18, 0) for f in fixes], SHIP, None).rejected
+    base = leg_emissions([(*f, 18, 0) for f in fixes], SHIP, None, 2)
+    db = _leg_db(fixes, 3, base.nm, 50.0, [gap], "assembled")
+    db.execute("DELETE FROM silver_ais_positions")
+    _run(db)
+    assert _state(db)[3:5] == (4, False)
+
+
+# --- second review of method 4 ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("speed", [18, 1])
+def test_the_rollback_does_not_depend_on_positions_read_again(speed):
+    # Critical 1: with the Silver speed cleaned from 18 to 1 kn the rollback wrote -1.2 t. The
+    # unrepaired values now come from stored values only, and CO2 stays positive.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    nm0, t0 = _approximate(upgraded)
+    upgraded.execute("UPDATE silver_ais_positions SET sog_knots = ?", [speed])
+    summary = _run(upgraded)
+    nm, km, tonnes, *_ = _state(upgraded)
+    assert tonnes > 0 and nm >= nm0 and tonnes >= t0
+    assert summary["refused"] == {} and summary["invalid"] == []
+
+
+def test_a_leg_that_cannot_reconcile_is_left_as_it_is():
+    from app.db.emission_method import reconciles
+
+    leg = {"actual_sailed_nm": 100.0, "estimated_voyage_ttw_t_co2": 10.0}
+    gap = {"filled_km": 30.0, "direct_km": 20.0, "extra_t": 1.0}
+    assert reconciles(leg, 90.0, 9.0, 90.0 + 10 / 1.852, 10.0, [gap]) is None
+    assert reconciles(leg, 90.0, -1.0, 95.0, 1.0, [gap]) == "not_positive"
+    assert reconciles(leg, 90.0, 11.0, 95.0, 12.0, [gap]) == "unrepaired_above_stored"
+    assert reconciles(leg, 90.0, 9.0, 95.0, 10.0, [{**gap, "extra_t": -0.1}]) == "negative_estimate"
+    assert reconciles(leg, 90.0, 9.0, 90.0 + 10 / 1.852, 10.5, [gap]) == "co2_does_not_reconcile"
+    # A stored value before method 3 above the stored leg: refused, the leg keeps method 3.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    upgraded.execute("UPDATE voyage_emissions SET previous_t_co2 = 1e6")
+    before = _state(upgraded)
+    summary = _run(upgraded)
+    assert summary["refused"] == {"a>b": "unrepaired_above_stored"}
+    assert _state(upgraded) == before
+
+
+def test_an_unreadable_archive_leaves_the_leg_for_a_retry(monkeypatch):
+    # High 2: a failed archive read was stored as a finished approximate rollback.
+    from app.db import emission_method
+
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    before = _state(upgraded)
+
+    def unreadable(*_):
+        raise duckdb.IOException("archive unavailable")
+
+    monkeypatch.setattr(emission_method, "track_read", unreadable)
+    first = _run(upgraded, LAKE)
+    assert first["retry"] == {"a>b": 1} and _state(upgraded) == before
+    assert upgraded.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                            ).fetchone()[0] is None  # fmt: skip
+    monkeypatch.setattr(emission_method, "track_read", lambda *_: ([], True, False))
+    assert _run(upgraded, LAKE)["retry"] == {"a>b": 2}
+    monkeypatch.undo()
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
+    done = _run(upgraded, LAKE)
+    assert done["retry"] == {} and done["outcomes"] == {"repaired_approximate": 1}
+    assert _state(upgraded)[3] == 4 and _run(upgraded, LAKE) is None
+
+
+def test_hot_positions_count_when_silver_spans_the_leg_through_other_ships():
+    # High 2: another ship's Silver covered the leg's time, so this ship's hot positions were
+    # ignored and the leg rolled back.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("UPDATE silver_ais_positions SET mmsi = 211000001")
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
+    summary = _run(upgraded)
+    assert summary["outcomes"] == {"repaired_approximate": 1}
+    assert _state(upgraded)[4] is True
+
+
+def test_a_join_may_not_run_back_over_the_ships_own_recent_fix():
+    # High 3: an earlier fix, minutes before the gap, lay 6 % along the first join.
+    from app.engines.sea_gap import overlaps
+
+    a, n1, b = [1.751, 39.025], [1.541, 39.129], [0.85, 38.977]
+    ahead = [a[0] + 0.06 * (n1[0] - a[0]), a[1] + 0.06 * (n1[1] - a[1])]
+    behind = [a[0] - 0.06 * (n1[0] - a[0]), a[1] - 0.06 * (n1[1] - a[1])]
+    assert overlaps([a, n1, b], ([ahead, a], [b]), _haversine_nm)
+    assert not overlaps([a, n1, b], ([behind, a], [b]), _haversine_nm)
+
+
+def test_clearance_finds_an_islet_on_the_line_between_samples(monkeypatch):
+    # Medium 4: an islet 100 m across centred on the line at 2.125 km fell between samples.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Islet(2.125 * deg, 0.0))
+    assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10, margin_km=0.0)
+
+
+def test_without_a_lake_a_leg_older_than_the_hot_buffer_waits():
+    # The hot buffer no longer holds the start of the leg and there is no lake to read it from:
+    # recomputing from the rest would be wrong, so the leg waits.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.execute(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [SHIP.mmsi, *SICILIA_FIXES[1]])
+    before = _state(upgraded)
+    assert _run(upgraded)["retry"] == {"a>b": 1} and _state(upgraded) == before
+
+
+# --- third review of method 4 -----------------------------------------------------------------
+
+
+def test_an_estimate_longer_than_the_leg_is_disclosed_not_stored():
+    # High 2: 83.56 km estimated on a 42.56 km leg. The stored distance contradicts the
+    # positions: the gap is disclosed, the leg keeps its unrepaired values.
+    db = _leg_db(SICILIA_FIXES, 2, 20.0, 100.0)
+    summary = _run(db)
+    nm, km, tonnes, version, repaired, filled, segments = _state(db)
+    assert (nm, tonnes, version, repaired, filled) == (20.0, 100.0, 4, False, 0)
+    assert json.loads(segments)[0]["reason"] == "inconsistent_history"
+    assert summary["invalid"] == [] and summary["refused"] == {}
+
+
+def test_silver_counts_only_when_it_covers_the_whole_leg():
+    # High 3: five minutes of Silver stood for a four-hour leg whose hot positions reach both
+    # ends, and the repair was erased.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    start = SICILIA_FIXES[0][0]
+    five = (start + timedelta(minutes=5), 39.03, 1.74)
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status,"
+        " source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')",
+        [(SHIP.mmsi, *SICILIA_FIXES[0]), (SHIP.mmsi, *five),
+         (211000001, start + timedelta(hours=6), 0.0, 0.0)])  # another ship spans the leg
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in (SICILIA_FIXES[0], five, SICILIA_FIXES[1])])
+    _run(upgraded)
+    assert _state(upgraded)[4] is True
+
+
+def test_retry_attempts_add_up_in_the_summary(monkeypatch):
+    # Medium 4: each retry replaced the summary of the attempts before it.
+    from app.db import emission_method
+
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    other = 211000002
+    db.execute("INSERT INTO voyages SELECT * REPLACE ('c>d' AS voyage_id, ? AS mmsi) FROM voyages",
+               [other])  # fmt: skip
+    db.execute("INSERT INTO voyage_emissions SELECT * REPLACE ('c>d' AS voyage_id,"
+               " 'assembled' AS basis, NULL AS previous_t_co2) FROM voyage_emissions")
+    db.execute("INSERT INTO voyage_repairs"
+               " SELECT * REPLACE ('c>d' AS voyage_id) FROM voyage_repairs")
+    real = emission_method.track_read
+
+    def flaky(db_, mmsi, *rest):
+        if mmsi == other:
+            raise duckdb.IOException("archive unavailable")
+        return real(db_, mmsi, *rest)
+
+    monkeypatch.setattr(emission_method, "track_read", flaky)
+    first = _run(db, LAKE)
+    assert first["retry"] == {"c>d": 1} and first["outcomes"] == {"repaired_exact": 1}
+    monkeypatch.undo()
+    db.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(other, *f) for f in SICILIA_FIXES])
+    second = _run(db, LAKE)
+    assert second["retry"] == {} and second["attempts"] == 2
+    assert second["outcomes"] == {"repaired_exact": 1, "repaired_approximate": 1}
+    assert second["repaired"] == 2
+
+
+def test_clearance_finds_an_islet_beside_the_line_within_the_margin(monkeypatch):
+    # Medium 5: an islet 100 m across, 125 m off the line, fell between the sampled lines.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Islet(5 * deg, 0.125 * deg))
+    assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10)
+
+
+# --- fourth review of method 4 ----------------------------------------------------------------
+
+
+def test_an_archive_error_is_a_retry_even_when_silver_covers_the_hot_positions(monkeypatch):
+    # High 2: after an archive read error, five minutes of Silver were taken for a four-hour
+    # leg and its repair erased.
+    from app.db import emission_method
+
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    start = SICILIA_FIXES[0][0]
+    five = (start + timedelta(minutes=5), 39.03, 1.74)
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status,"
+        " source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')",
+        [(SHIP.mmsi, *SICILIA_FIXES[0]), (SHIP.mmsi, *five),
+         (211000001, start + timedelta(hours=6), 0.0, 0.0)])
+    real = emission_method.track_read
+
+    def broken_archive(db, mmsi, a, b, lake):
+        points, safe, _ = real(db, mmsi, a, b, lake)
+        return points, safe, False  # the lake read failed
+
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in (SICILIA_FIXES[0], five)])
+    monkeypatch.setattr(emission_method, "track_read", broken_archive)
+    before = _state(upgraded)
+    assert _run(upgraded, LAKE)["retry"] == {"a>b": 1} and _state(upgraded) == before
+
+
+def test_a_real_hot_position_inside_a_silver_gap_counts():
+    # High 2: Silver covered both ends; the hot buffer held a real position inside the gap. It
+    # was ignored and the leg charged the estimate across it.
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, MIDPOINT])])
+    three = sorted([*SICILIA_FIXES, MIDPOINT])
+    clean = _leg_db(three, 2, base.nm + 10, 100.0)
+    _run(clean)
+    _run(upgraded)
+    assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+def test_a_glitch_in_the_hot_buffer_is_not_merged():
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    glitch = (SICILIA_FIXES[0][0] + timedelta(hours=2), 45.0, 10.0)  # 600 km off in two hours
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, glitch])])
+    clean = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    _run(clean)
+    _run(upgraded)
+    assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+# --- fifth review of method 4 -----------------------------------------------------------------
+
+
+def _three_stamped_legs():
+    """Leg a>b and two copies on other ships, all stamped by method 3, none with Silver."""
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    db.execute("DELETE FROM silver_ais_positions")
+    for key, mmsi in (("c>d", 211000003), ("e>f", 211000004)):
+        db.execute("INSERT INTO voyages SELECT * REPLACE (? AS voyage_id, ? AS mmsi)"
+                   " FROM voyages WHERE voyage_id = 'a>b'", [key, mmsi])  # fmt: skip
+        db.execute("INSERT INTO voyage_emissions SELECT * REPLACE (? AS voyage_id)"
+                   " FROM voyage_emissions WHERE voyage_id = 'a>b'", [key])  # fmt: skip
+        db.execute("INSERT INTO voyage_repairs SELECT * REPLACE (? AS voyage_id)"
+                   " FROM voyage_repairs WHERE voyage_id = 'a>b'", [key])  # fmt: skip
+    return db
+
+
+def test_a_run_with_any_mix_of_failures_always_finishes(monkeypatch):
+    # A lake row failing validation, an IO error and a partial read: each leg counts its
+    # attempts and is abandoned at the limit, kept on method 3 and disclosed; the run finishes.
+    from app.db import analytics, emission_method
+    from app.schemas import AISPosition
+
+    db = _three_stamped_legs()
+    before = db.execute("SELECT voyage_id, actual_sailed_nm, estimated_voyage_ttw_t_co2"
+                        " FROM voyages ORDER BY 1").fetchall()  # fmt: skip
+
+    def failing(db_, mmsi, *_):
+        if mmsi == SHIP.mmsi:
+            AISPosition(mmsi=mmsi, ts=START, latitude=91, longitude=0, source="t")
+        if mmsi == 211000003:
+            raise duckdb.IOException("archive unavailable")
+        return [], True, False
+
+    monkeypatch.setattr(emission_method, "track_read", failing)
+    for attempt in range(1, emission_method.MAX_ATTEMPTS + 1):
+        summary = _run(db, LAKE)
+        finished = db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                              ).fetchone()[0]  # fmt: skip
+        assert (finished is not None) == (attempt == emission_method.MAX_ATTEMPTS)
+    assert summary["abandoned"] == ["a>b", "c>d", "e>f"] and summary["retry"] == {}
+    assert summary["attempts"] == emission_method.MAX_ATTEMPTS
+    assert db.execute("SELECT voyage_id, actual_sailed_nm, estimated_voyage_ttw_t_co2"
+                      " FROM voyages ORDER BY 1").fetchall() == before  # fmt: skip
+    assert analytics.method_state(db)["legs_on_previous_method"] == 3
+    assert _run(db, LAKE) is None
+
+
+def test_a_leg_waiting_for_a_missing_lake_ends_abandoned():
+    from app.db import emission_method
+
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    db.execute("DELETE FROM silver_ais_positions")
+    db.execute(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [SHIP.mmsi, *SICILIA_FIXES[1]])
+    for _ in range(emission_method.MAX_ATTEMPTS):
+        summary = _run(db)
+    assert summary["abandoned"] == ["a>b"]
+    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
+                      ).fetchone()[0] is not None  # fmt: skip
+
+
+def test_a_real_hot_position_counts_on_an_unstamped_leg_too():
+    # The same real midpoint, on a leg no method had repaired yet, was ignored.
+    base = leg_emissions([(*f, 18, 0) for f in SICILIA_FIXES], SHIP, None, 2)
+    leg = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    leg.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, MIDPOINT])])
+    clean = _leg_db(sorted([*SICILIA_FIXES, MIDPOINT]), 2, base.nm + 10, 100.0)
+    _run(leg)
+    _run(clean)
+    assert _state(leg)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
