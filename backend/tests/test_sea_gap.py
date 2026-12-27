@@ -326,8 +326,9 @@ def _upgrade_from_method_3(fixes, path, raw_extra_nm=10, raw_tonnes=100.0, basis
     return db, base
 
 
-def _run(db):
-    return apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
+def _run(db, lake=None):
+    return apply_emission_method(lambda operation: operation(db), START + timedelta(days=9),
+                                 lake=lake)
 
 
 def test_method_4_recomputes_a_method_3_leg_once_without_counting_twice():
@@ -375,6 +376,7 @@ def db_export_km(db):
 
 # --- review findings on method 4 --------------------------------------------------------------
 
+LAKE = "r2://test-lake"  # read through a stubbed track_read only
 MIDPOINT = (datetime(2026, 12, 26, 13, 54), 39.14, 1.30)  # a real position north of Ibiza
 
 
@@ -578,19 +580,19 @@ def test_an_unreadable_archive_leaves_the_leg_for_a_retry(monkeypatch):
         raise duckdb.IOException("archive unavailable")
 
     monkeypatch.setattr(emission_method, "track_read", unreadable)
-    first = _run(upgraded)
+    first = _run(upgraded, LAKE)
     assert first["retry"] == {"a>b": 1} and _state(upgraded) == before
     assert upgraded.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
                             ).fetchone()[0] is None  # fmt: skip
     monkeypatch.setattr(emission_method, "track_read", lambda *_: ([], True, False))
-    assert _run(upgraded)["retry"] == {"a>b": 2}
+    assert _run(upgraded, LAKE)["retry"] == {"a>b": 2}
     monkeypatch.undo()
     upgraded.executemany(
         "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
         " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
-    done = _run(upgraded)
+    done = _run(upgraded, LAKE)
     assert done["retry"] == {} and done["outcomes"] == {"repaired_approximate": 1}
-    assert _state(upgraded)[3] == 4 and _run(upgraded) is None
+    assert _state(upgraded)[3] == 4 and _run(upgraded, LAKE) is None
 
 
 def test_hot_positions_count_when_silver_spans_the_leg_through_other_ships():
@@ -692,13 +694,13 @@ def test_retry_attempts_add_up_in_the_summary(monkeypatch):
         return real(db_, mmsi, *rest)
 
     monkeypatch.setattr(emission_method, "track_read", flaky)
-    first = _run(db)
+    first = _run(db, LAKE)
     assert first["retry"] == {"c>d": 1} and first["outcomes"] == {"repaired_exact": 1}
     monkeypatch.undo()
     db.executemany(
         "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
         " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(other, *f) for f in SICILIA_FIXES])
-    second = _run(db)
+    second = _run(db, LAKE)
     assert second["retry"] == {} and second["attempts"] == 2
     assert second["outcomes"] == {"repaired_exact": 1, "repaired_approximate": 1}
     assert second["repaired"] == 2
@@ -711,3 +713,63 @@ def test_clearance_finds_an_islet_beside_the_line_within_the_margin(monkeypatch)
     deg = 1 / 111.2
     monkeypatch.setattr(sea_gap, "land", lambda: _Islet(5 * deg, 0.125 * deg))
     assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10)
+
+
+# --- fourth review of method 4 ----------------------------------------------------------------
+
+
+def test_an_archive_error_is_a_retry_even_when_silver_covers_the_hot_positions(monkeypatch):
+    # High 2: after an archive read error, five minutes of Silver were taken for a four-hour
+    # leg and its repair erased.
+    from app.db import emission_method
+
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    start = SICILIA_FIXES[0][0]
+    five = (start + timedelta(minutes=5), 39.03, 1.74)
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status,"
+        " source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')",
+        [(SHIP.mmsi, *SICILIA_FIXES[0]), (SHIP.mmsi, *five),
+         (211000001, start + timedelta(hours=6), 0.0, 0.0)])
+    real = emission_method.track_read
+
+    def broken_archive(db, mmsi, a, b, lake):
+        points, safe, _ = real(db, mmsi, a, b, lake)
+        return points, safe, False  # the lake read failed
+
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in (SICILIA_FIXES[0], five)])
+    monkeypatch.setattr(emission_method, "track_read", broken_archive)
+    before = _state(upgraded)
+    assert _run(upgraded, LAKE)["retry"] == {"a>b": 1} and _state(upgraded) == before
+
+
+def test_a_real_hot_position_inside_a_silver_gap_counts():
+    # High 2: Silver covered both ends; the hot buffer held a real position inside the gap. It
+    # was ignored and the leg charged the estimate across it.
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, MIDPOINT])])
+    three = sorted([*SICILIA_FIXES, MIDPOINT])
+    clean = _leg_db(three, 2, base.nm + 10, 100.0)
+    _run(clean)
+    _run(upgraded)
+    assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+def test_a_glitch_in_the_hot_buffer_is_not_merged():
+    upgraded, base = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    glitch = (SICILIA_FIXES[0][0] + timedelta(hours=2), 45.0, 10.0)  # 600 km off in two hours
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in sorted([*SICILIA_FIXES, glitch])])
+    clean = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    _run(clean)
+    _run(upgraded)
+    assert _state(upgraded)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)

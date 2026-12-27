@@ -919,12 +919,13 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
                 logger.warning("Analysis aggregates not rebuilt until method %s is applied",
                                METHOD_VERSION)
             today = datetime.now(UTC).date()
-            # A Gold snapshot waits for a complete method run, unless Silver rows are about to
-            # reach the retention cap and need it.
-            held = not method_done and not writer.serialized(lambda db: silver_needs_snapshot(
-                db, settings.silver_retention_days, margin=prune_margin(settings)))
-            if held:
-                logger.warning("Gold snapshot held until method %s is applied", METHOD_VERSION)
+            # A Gold snapshot waits for a complete method run, also when Silver rows near the
+            # retention cap: it would record legs under two method versions. The Gold tables
+            # stay in the database (they are never pruned), the 90-day Silver cap still holds,
+            # and the first run after the method completes writes the snapshot.
+            if not method_done:
+                logger.warning("Gold snapshot deferred until method %s is applied",
+                               METHOD_VERSION)
             elif writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(
                     lambda db: build_snapshot(db, settings.lake_base_uri, today)

@@ -599,3 +599,27 @@ version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longe
 66 legs wait (all began before the hot buffer; the scratch run had no lake). Against a clean run
 from the pre-PR-20 backup: 50,778 of 50,792 legs inside both Silver spans equal; 9 others use hot
 and lake positions where Silver does not reach the leg's ends, 5 gained a Silver fix or vessel data.
+
+### Fourth review of method 4, 27 December 2026
+
+Each fix has a test that fails on 874432a.
+
+1. High: the voyage export is not written while any emission method run is open; the first
+   flush after completion writes it. Checked on a production copy with legs waiting: the
+   flush wrote port_calls.parquet and no voyages.parquet.
+2. High: positions are read from Silver and the hot buffer together for every stamped leg;
+   coverage includes the stored gap bounds; real fixes of the other source inside a possible
+   gap are merged (glitches over 50 kn left out); the lake is read only when neither covers the
+   leg; any read error, or a needed lake that is missing, is a retry.
+3. Refused legs count as kept on the previous method, with abandoned ones.
+4. The Gold snapshot is deferred while legs wait, also when Silver nears the retention cap (the
+   Gold tables are never pruned; the cap still holds; the snapshot follows completion).
+
+Fresh read-only production copy (57,745 legs), method 3 to 4: 3,431 legs changed distance
+(-40,171.2 km) and 3,146 CO2 (-3,569.26 t); totals 7,068,609.63 to 7,028,438.41 km and
+754,811.72 to 751,242.46 t; CO2 change per leg -150.3 to +173.4 t. All 9,203 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their
+leg. 72 legs wait (all began before the hot buffer; the scratch run had no lake) and are
+untouched. Against a clean run from the pre-PR-20 backup: 50,774 of 50,788 legs inside both
+Silver spans equal; 12 others use or merge hot-buffer positions, 2 gained a Silver fix (at most
+6.6 km and 0.77 t per leg).

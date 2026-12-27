@@ -29,6 +29,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from statistics import median
 
@@ -42,6 +43,7 @@ from app.engines.sea_gap import port_index
 from app.engines.voyages import (
     KM_PER_NM,
     LegEmissions,
+    _haversine_nm,
     leg_emissions,
     track_read,
 )
@@ -52,6 +54,8 @@ logger = logging.getLogger(__name__)
 MAX_RETRIES = 8
 # A source covers a leg when it reaches this close to the first and last position known.
 COVER_SLACK = timedelta(minutes=15)
+# A fix implying more than this to and from its neighbours is a position glitch (as in Silver).
+GLITCH_KN = 50
 BATCH = 2000
 PHASES = ("sea_kg", "manoeuvring_kg", "anchored_kg", "berthed_kg")
 Serialized = Callable[[Callable[[duckdb.DuckDBPyConnection], object]], object]
@@ -365,33 +369,100 @@ def _covers(points, first, last, slack=COVER_SLACK):
     return len(points) >= 2 and points[0][0] - first <= slack and last - points[-1][0] <= slack
 
 
-def _points(db, leg, silver, lake, earliest_hot):
+def _merge(base, other):
+    """``base`` with the real fixes of ``other`` that fall inside a possible gap of it.
+
+    A possible gap is an interval of at least an hour over at least 2 km: there an intervening
+    real fix changes the result, so it always counts. Elsewhere ``base`` is kept as it is (Silver
+    compresses a stay to a few points). A fix that would imply more than 50 kn to and from the
+    ends of the interval is a position glitch, as Silver treats it, and is left out."""
+    merged = list(base)
+    for (t1, lat1, lon1, *_), (t2, lat2, lon2, *_) in pairwise(base):
+        hours = (t2 - t1).total_seconds() / 3600
+        if hours < 1 or _haversine_nm(lat1, lon1, lat2, lon2) * KM_PER_NM < 2:
+            continue
+        for fix in other:
+            t, lat, lon = fix[0], fix[1], fix[2]
+            if not t1 < t < t2:
+                continue
+            before = _haversine_nm(lat1, lon1, lat, lon) / max((t - t1).total_seconds(), 1) * 3600
+            after = _haversine_nm(lat, lon, lat2, lon2) / max((t2 - t).total_seconds(), 1) * 3600
+            if before <= GLITCH_KN or after <= GLITCH_KN:
+                merged.append(fix)
+    merged.sort(key=lambda fix: fix[0])
+    return [fix for i, fix in enumerate(merged) if i == 0 or merged[i - 1][0] != fix[0]]
+
+
+def _hot_fixes(db, legs: list[dict]) -> dict[str, list[tuple]]:
+    """The hot buffer's positions of each leg, one per timestamp, as ``_fixes`` reads Silver."""
+    if not legs:
+        return {}
+    rows = db.execute(
+        """SELECT v.voyage_id, s.ts, s.latitude, s.longitude, s.sog_knots, s.nav_status
+           FROM (SELECT unnest(?, recursive := true)) v
+           JOIN ais_positions s
+             ON s.mmsi = v.mmsi AND s.ts BETWEEN v.departure_ts AND v.arrival_ts
+           ORDER BY v.voyage_id, s.ts""",
+        [[{"voyage_id": leg["voyage_id"], "mmsi": leg["mmsi"],
+           "departure_ts": leg["departure_ts"], "arrival_ts": leg["arrival_ts"]}
+          for leg in legs]],
+    ).fetchall()  # fmt: skip
+    fixes: dict[str, list[tuple]] = defaultdict(list)
+    for voyage_id, ts, lat, lon, sog, nav in rows:
+        leg_fixes = fixes[voyage_id]
+        if not leg_fixes or leg_fixes[-1][0] != ts:
+            leg_fixes.append((ts, lat, lon, sog, nav))
+    return fixes
+
+
+def _choose(silver, raw, bounds):
+    """The positions covering the leg as far as all of them and the stored gaps reach, with the
+    other source's real fixes inside possible gaps merged in; None when none covers it."""
+    times = [p[0] for p in (*silver, *raw)] + bounds
+    first, last = min(times), max(times)
+    if _covers(silver, first, last):
+        return _merge(silver, raw)
+    if _covers(raw, first, last):
+        return _merge(raw, silver)
+    return None
+
+
+def _points(db, leg, silver, hot, gaps, lake, earliest_hot):
     """The positions to recompute a stamped leg from, and whether the read was complete.
 
-    A source is used only when it covers the leg from start to end, as far as all sources
-    together reach (Silver, hot buffer and lake): Silver first, which a clean run also uses,
-    else the hot buffer and lake as the writer read them. A failed archive read, a leg older
-    than the hot buffer without a lake, or no source covering the leg is incomplete."""
+    Silver and the hot buffer are read for every stamped leg; Silver drops raw fixes only in
+    hours it processed, as glitches, so the hot buffer holds every recent real fix it may lack.
+    One source must cover the leg from start to end as far as both and the stored gaps reach
+    (Silver first, as a clean run uses it); real fixes the other holds inside a possible gap are
+    merged in, so an intervening real position always counts. When neither covers the leg the
+    lake is read as well, as the writer read it. A read error, or a lake needed but missing,
+    leaves the leg for a retry. A complete read with no positions at all rolls the leg back."""
+    bounds = [datetime.fromisoformat(g[key]).astimezone(UTC).replace(tzinfo=None)
+              for g in gaps if "path" in g for key in ("start", "end")]  # fmt: skip
+    if silver or hot:
+        chosen = _choose(silver, hot, bounds)
+        if chosen is not None:
+            return chosen, True
+    if lake is None:
+        # Without a lake the hot buffer is all the writer had: complete unless the leg began
+        # before it.
+        if earliest_hot is not None and leg["departure_ts"] < earliest_hot:
+            return [], False
+        return ([], True) if not silver and not hot else ([], False)
     try:
         points, _, complete = track_read(db, leg["mmsi"], leg["departure_ts"],
                                          leg["arrival_ts"], lake)  # fmt: skip
     except (duckdb.Error, OSError):
-        logger.warning("Positions of leg %s unreadable, retried next run", leg["voyage_id"],
-                       exc_info=True)  # fmt: skip
-        return [], False
-    if lake is None and earliest_hot is not None and leg["departure_ts"] < earliest_hot:
         complete = False
+    if not complete:
+        logger.warning("Positions of leg %s unreadable, retried next run", leg["voyage_id"])
+        return [], False
     raw = [(p.ts.replace(tzinfo=None), p.latitude, p.longitude, p.sog_knots, p.nav_status)
            for p in points]  # fmt: skip
     if not silver and not raw:
-        return [], complete
-    first = min(points_[0][0] for points_ in (silver, raw) if points_)
-    last = max(points_[-1][0] for points_ in (silver, raw) if points_)
-    if _covers(silver, first, last):
-        return silver, True
-    if complete and _covers(raw, first, last):
-        return raw, True
-    return raw or silver, False
+        return [], True
+    chosen = _choose(silver, raw, bounds)
+    return (chosen, True) if chosen is not None else ([], False)
 
 
 def _repair_stored(serialized, start, end, lake=None, only=None):
@@ -422,12 +493,16 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
 
         def read(db, batch=batch):
             silver = _fixes(db, batch)
+            hot = _hot_fixes(db, [v for v in batch if v["voyage_id"] in stamped])
+            stored_gaps = _stored_repairs(db, batch)
             earliest_hot = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
             positions = {}
             for v in batch:
                 found = silver.get(v["voyage_id"], [])
                 if v["voyage_id"] in stamped:
-                    positions[v["voyage_id"]] = _points(db, v, found, lake, earliest_hot)
+                    positions[v["voyage_id"]] = _points(
+                        db, v, found, hot.get(v["voyage_id"], []),
+                        stored_gaps.get(v["voyage_id"], []), lake, earliest_hot)
                 else:
                     positions[v["voyage_id"]] = (found, True)
             return (

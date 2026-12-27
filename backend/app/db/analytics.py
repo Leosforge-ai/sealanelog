@@ -1176,16 +1176,19 @@ def build_heat_windows(db: duckdb.DuckDBPyConnection, now: datetime | None = Non
 
 def method_state(db) -> dict:
     """When the current emission method run finished, and how many legs it left on the version
-    before (after their positions stayed unreadable); a finished run means a new build."""
+    before (positions unreadable, or refused by the limits); a finished run means a new build."""
     row = db.execute(
         "SELECT finished_at, summary FROM emission_method_runs WHERE version = ?",
         [METHOD_VERSION],
     ).fetchone() if db.execute(
         "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'emission_method_runs'"
     ).fetchone()[0] else None
-    abandoned = (json.loads(row[1]) if row and row[1] else {}).get("abandoned", [])
+    summary = json.loads(row[1]) if row and row[1] else {}
+    # Abandoned (positions unreadable) and refused (failed the limits) legs both keep the
+    # values of the version before.
+    kept = set(summary.get("abandoned", [])) | set(summary.get("refused", {}))
     return {"method_run": str(row[0]) if row and row[0] else None,
-            "legs_on_previous_method": len(abandoned)}
+            "legs_on_previous_method": len(kept)}
 
 
 def run_analysis(serialized: Serialized, now: datetime | None = None) -> dict:

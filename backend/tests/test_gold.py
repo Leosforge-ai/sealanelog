@@ -1288,3 +1288,16 @@ def test_analysis_and_snapshot_wait_while_legs_wait_for_their_positions(
                         lambda serialized, **_: {"retry": {}, "repaired": 1})  # fmt: skip
     make_silver_gold_job(writer, settings)()
     assert count(writer.db, "analysis_runs") == 1
+
+
+def test_a_retention_snapshot_is_deferred_too_while_legs_wait(writer, tmp_path, monkeypatch):
+    # The snapshot would record legs under two method versions; it waits for the method run.
+    from app.db import gold
+
+    settings = settings_for(tmp_path)
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {"a>b": 1}})  # fmt: skip
+    monkeypatch.setattr(gold, "silver_needs_snapshot", lambda *_, **__: True)
+    monkeypatch.setattr(gold, "snapshot_wanted", lambda *_: True)
+    make_silver_gold_job(writer, settings)()
+    assert not table_exists(writer.db, "gold_snapshot") or count(writer.db, "gold_snapshot") == 0

@@ -151,6 +151,17 @@ def available_gb() -> float:
     return float("inf")
 
 
+def method_run_open(db) -> bool:
+    """Whether an emission method run has started and not finished."""
+    if not db.execute(
+        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'emission_method_runs'"
+    ).fetchone()[0]:
+        return False
+    return db.execute(
+        "SELECT count(*) > 0 FROM emission_method_runs WHERE finished_at IS NULL"
+    ).fetchone()[0]
+
+
 class LakeFlusher:
     def __init__(self, writer: BatchWriter, settings: Settings):
         self.writer = writer
@@ -391,6 +402,11 @@ class LakeFlusher:
 
         for folder, datasets in (("reference", REFERENCES), ("events", EVENTS)):
             for name, query in datasets.items():
+                if name == "voyages" and self.writer.serialized(method_run_open):
+                    # Legs would be exported under two method versions; the last complete
+                    # export stays, and the first flush after the run exports again.
+                    logger.info("Voyage export waits for the emission method run to complete")
+                    continue
                 try:
                     self.export(name, f"{folder}/{name}.parquet", query)
                 except (duckdb.Error, OSError):

@@ -95,18 +95,25 @@ the gaps are disclosed as `inconsistent_history` and the leg keeps its unrepaire
 version 3 values and is listed (`refused`). After the run every version 4 stamp is checked against
 its leg (`invalid`).
 
-A stamped leg is recomputed only from positions that cover it from start to end, as far as Silver,
-hot buffer and lake together reach (15 minutes slack): Silver first, as a clean run does, else the
-hot buffer and lake as the writer read them. When the read fails, no source covers the leg, or
-without a lake the leg began before the hot buffer, the leg keeps its version 3 values and waits: the run stays open, the next Silver/Gold job
+A stamped leg is recomputed from Silver and the hot buffer, read together (Silver drops raw fixes
+only in hours it processed, as glitches, so the hot buffer holds every recent real fix it may lack).
+One source must cover the leg from start to end as far as both and the stored gap bounds reach,
+with 15 minutes slack: Silver first, as a clean run uses it. Real fixes the other source holds
+inside a possible gap (an hour or more over 2 km) are merged in, unless they imply more than 50 kn
+to and from its ends (a glitch), so an intervening real position always counts. When neither
+covers the leg, the lake is read too, as the writer read it. A read error, a lake needed but not
+configured, or no source covering the leg leaves the leg with its version 3 values; it waits: the run stays open, the next Silver/Gold job
 retries only those legs, and each attempt is logged with its count. After eight attempts the leg
 keeps its version 3 values for good and is listed (`abandoned`). Every leg written gets version 4,
 also when its values did not change. Retries add to the summary of the run.
 
-While legs wait, the analysis pages, the Gold snapshot (unless Silver retention needs it) and the
-voyage export stay at the last complete build. When the run completes, the analysis is rebuilt
+While legs wait, the analysis pages, the Gold snapshot and the voyage export
+(`events/voyages.parquet`, not written while any method run is open) stay at the last complete
+build. The Gold snapshot is deferred even when Silver rows near the retention cap: the Gold tables
+stay in the database and are never pruned, the 90-day Silver cap still holds, and the first job
+after completion writes the snapshot. When the run completes, the analysis is rebuilt
 (a build made before is not reused) and the voyage export republished. Legs left on version 3
-after eight attempts keep consistent version 3 values and are disclosed with every analysis figure
+(after eight attempts, or refused by the limits) keep consistent version 3 values and are disclosed with every analysis figure
 (`legs_on_previous_method`, also shown on the analysis page).
 
 On the 27 December production copy (57,658 legs) the 9,201 legs the run moved to version 4 all

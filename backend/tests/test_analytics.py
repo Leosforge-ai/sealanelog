@@ -644,3 +644,11 @@ def test_a_completed_method_run_means_a_new_build(db):
                [METHOD_VERSION, NOW, NOW, '{"abandoned": ["x>y"]}'])  # fmt: skip
     rebuilt = run(db)
     assert "reused" not in rebuilt and rebuilt["legs_on_previous_method"] == 1
+
+
+def test_refused_legs_count_as_kept_on_the_previous_method(db):
+    db.execute("INSERT OR REPLACE INTO emission_method_runs (version, started_at, finished_at,"
+               " summary) VALUES (?, ?, ?, ?)",
+               [METHOD_VERSION, NOW, NOW,
+                '{"abandoned": ["x>y"], "refused": {"p>q": "implausible"}}'])  # fmt: skip
+    assert analytics.method_state(db)["legs_on_previous_method"] == 2

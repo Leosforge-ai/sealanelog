@@ -478,3 +478,17 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
             "/api/voyages", "/api/voyages/context",
         }
         assert client.get("/api/replay").json()["configured"] is False
+
+
+def test_no_voyage_export_while_an_emission_method_run_is_open(local):
+    # Legs would be exported under two method versions; the export waits for the run.
+    settings, writer, lake, base = local
+    writer.db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (4, ?)",
+                      [NOW.replace(tzinfo=None)])  # fmt: skip
+    lake.flush(NOW)
+    assert not (base / "events/voyages.parquet").exists()
+    assert (base / "events/port_calls.parquet").exists()
+    writer.db.execute("UPDATE emission_method_runs SET finished_at = ?",
+                      [NOW.replace(tzinfo=None)])  # fmt: skip
+    lake.flush(NOW)
+    assert (base / "events/voyages.parquet").exists()
