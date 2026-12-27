@@ -83,6 +83,21 @@ test('an estimate starts and ends at the real positions, which the solid line ke
   assert.deepEqual(legs.splitTrack(track, [{ ...gap, start: '2026-12-19T01:30:00Z' }]).gaps, [])
 })
 
+test('an estimate anchors to the thinned track a few seconds from its stored ends', () => {
+  // Live SICILIA, 26 December: the estimate starts at 11:54:55, the shown track has 11:54:48.
+  const track = [
+    [1.7555, 39.0273, '2026-12-26T11:54:13Z', 20], [1.7518, 39.0256, '2026-12-26T11:54:48Z', 20],
+    [0.8496, 38.9774, '2026-12-26T15:50:13Z', 20], [0.8464, 38.9787, '2026-12-26T15:50:43Z', 20],
+  ]
+  const gap = { start: '2026-12-26T11:54:55Z', end: '2026-12-26T15:50:13Z', path: [[1.751, 39.025], [1.541, 39.129], [0.8496, 38.9774]] }
+  const split = legs.splitTrack(track, [gap])
+  assert.deepEqual(split.gaps[0].path, [[1.7518, 39.0256], [1.541, 39.129], [0.8496, 38.9774]])
+  assert.deepEqual(split.observed, [track.slice(0, 2), track.slice(2)])
+  // A real position inside the estimate: real positions win, no dashes.
+  const inside = [...track.slice(0, 2), [1.3, 39.14, '2026-12-26T13:54:00Z', 18], ...track.slice(2)]
+  assert.deepEqual(legs.splitTrack(inside, [gap]).gaps, [])
+})
+
 test('the real track is drawn above the estimate and the estimate key is not under the legend', async () => {
   const source = await readFile(new URL('../src/components/MaritimeMap.tsx', import.meta.url), 'utf8')
   assert.ok(source.indexOf("id: 'estimated-route'") < source.indexOf("id: 'vessel-track-glow'"))

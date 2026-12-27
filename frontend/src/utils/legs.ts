@@ -133,12 +133,19 @@ export function repairText(leg: Pick<Leg, 'gap_fill' | 'filled_km' | 'filled_sha
 /** Only stored repairs wholly inside this window may interrupt the observed line. Real positions
  * always win: an estimate is drawn only between two consecutive real positions at its exact start
  * and end times, it starts and ends at those real positions, and the solid line keeps them. */
+/** How far a displayed real position may lie from an estimate's stored start or end time. */
+const ANCHOR_MS = 2 * 60 * 1000
+
 export function splitTrack(track: TrackPoint[], repairs: Repair[]) {
   const times = track.map(p => Date.parse(p[2]))
   const gaps = repairs.flatMap(g => {
     const from = Date.parse(g.start), to = Date.parse(g.end)
-    const i = times.indexOf(from)
-    if (i < 0 || times[i + 1] !== to || g.path.length < 2) return []
+    // The displayed track is thinned, so the fix an estimate starts at may be replaced by a
+    // real position seconds before it. Anchor to the last real position within ANCHOR_MS of
+    // the start; the next real position must be the end, so none lies inside the estimate.
+    let i = -1
+    times.forEach((time, k) => { if (Math.abs(time - from) <= ANCHOR_MS) i = k })
+    if (i < 0 || i + 1 >= times.length || Math.abs(times[i + 1] - to) > ANCHOR_MS || g.path.length < 2) return []
     const path: [number, number][] = [[track[i][0], track[i][1]], ...g.path.slice(1, -1), [track[i + 1][0], track[i + 1][1]]]
     return [{ ...g, path, from, to, index: i }]
   }).sort((a, b) => a.index - b.index)
