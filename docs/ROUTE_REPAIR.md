@@ -36,8 +36,8 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    joins the graph at the point furthest along the path, within 300 km along it (also inside a
    longer edge), that it sees over water, also part way along an edge; the end fix may also
    join the start's own connection. A fix snapped to a port counts land only beyond 5 km from
-   it. A join from a fix to the graph keeps a 0.5 km sea margin: it is sampled every 250 m on
-   the line and on two lines each side, at 0.25 and 0.5 km; near the fix the margin narrows to
+   it. A join from a fix to the graph keeps a 0.5 km sea margin: it is sampled on
+   a grid 100 m apart along the line and across it out to the margin; near the fix it narrows to
    the distance from it, so a fix may lie close to the shore. It cannot clip a cape or an islet
    (the north-east tip of Ibiza clipped by 0.1 km in an earlier version).
    Real positions take precedence: an estimate may not come within 0.3 km of the real track on
@@ -89,16 +89,25 @@ and to the stored leg, so a later method takes it back exactly.
 The new run is applied to the unrepaired values once. Before a leg is written it must reconcile:
 distance and CO2 positive, no estimate shorter than its straight line or adding negative CO2, the
 unrepaired values not above the stored ones, at most five times them after the repair, and the
-new totals equal to the unrepaired values plus the new estimates. A leg that fails keeps its
+new totals equal to the unrepaired values plus the new estimates. The estimated distance may
+never exceed the leg's distance; where it would, the stored distance contradicts the positions,
+the gaps are disclosed as `inconsistent_history` and the leg keeps its unrepaired values. A leg that fails keeps its
 version 3 values and is listed (`refused`). After the run every version 4 stamp is checked against
 its leg (`invalid`).
 
-Positions come from Silver; a stamped leg Silver does not hold is read from the hot buffer and the
-lake, as the writer read it. When that read fails, or without a lake the leg began before the hot
-buffer, the leg keeps its version 3 values and waits: the run stays open, the next Silver/Gold job
+A stamped leg is recomputed only from positions that cover it from start to end, as far as Silver,
+hot buffer and lake together reach (15 minutes slack): Silver first, as a clean run does, else the
+hot buffer and lake as the writer read them. When the read fails, no source covers the leg, or
+without a lake the leg began before the hot buffer, the leg keeps its version 3 values and waits: the run stays open, the next Silver/Gold job
 retries only those legs, and each attempt is logged with its count. After eight attempts the leg
 keeps its version 3 values for good and is listed (`abandoned`). Every leg written gets version 4,
-also when its values did not change.
+also when its values did not change. Retries add to the summary of the run.
+
+While legs wait, the analysis pages, the Gold snapshot (unless Silver retention needs it) and the
+voyage export stay at the last complete build. When the run completes, the analysis is rebuilt
+(a build made before is not reused) and the voyage export republished. Legs left on version 3
+after eight attempts keep consistent version 3 values and are disclosed with every analysis figure
+(`legs_on_previous_method`, also shown on the analysis page).
 
 On the 27 December production copy (57,658 legs) the 9,201 legs the run moved to version 4 all
 reconcile, no leg ends with a CO2 or distance at or below zero, and the result equals a clean version

@@ -93,7 +93,9 @@ def _sources(variant: str, extra: tuple[str, ...] = ()) -> list[dict]:
 
 def _run(db) -> dict | None:
     rows = read_rows(
-        db, "SELECT built_at, data_through, method_version FROM analysis_runs"
+        db, "SELECT built_at, data_through, method_version,"
+            " coalesce(json_extract(summary, '$.legs_on_previous_method')::INTEGER, 0)"
+            " AS legs_on_previous_method FROM analysis_runs"
             " JOIN analysis_publication USING (built_at) WHERE valid"
     ) if read_rows(db, "SELECT 1 FROM duckdb_tables() WHERE table_name = 'analysis_publication'") \
         else []  # fmt: skip
@@ -142,6 +144,8 @@ async def _respond(request: Request, response: Response, build) -> dict:
         **body,
         "built_at": _iso(run["built_at"]), "data_through": _iso(run["data_through"]),
         "method_version": run["method_version"], "min_ships_per_cell": MIN_SHIPS,
+        # Legs the method run left on the version before, disclosed with every figure.
+        "legs_on_previous_method": run["legs_on_previous_method"],
     })  # fmt: skip
     tag = hashlib.sha256(
         f"{run['built_at']}|{request.url.path}|{request.url.query}".encode()

@@ -460,6 +460,11 @@ export default function Analysis() {
         <p className="an-note">
           {t('Method version')} {summary.data?.method_version ?? '–'} · {t('built')} {summary.data?.built_at ? new Date(summary.data.built_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '–'}
           {' · '}{t('a cell needs at least five different ships')} · {PRODUCT_NAME}
+          {(summary.data?.legs_on_previous_method ?? 0) > 0 && (
+            <> · {t('{count} legs keep method {version} because their positions could not be read', {
+              count: summary.data?.legs_on_previous_method ?? 0, version: (summary.data?.method_version ?? 1) - 1,
+            })}</>
+          )}
         </p>
       </section>
     </PageShell>

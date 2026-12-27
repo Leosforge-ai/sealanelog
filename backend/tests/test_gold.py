@@ -1270,3 +1270,21 @@ def test_a_lake_hour_that_is_missing_stops_the_rebuild_before_any_change(writer,
                " VALUES ('ais_positions/dt=2026-12-14/hour=12', ?, ?)",
                [start + timedelta(hours=1), lost])  # fmt: skip
     assert apply_stay_rules(writer, start + timedelta(hours=4))["lake_hours"] == 1
+
+
+def test_analysis_and_snapshot_wait_while_legs_wait_for_their_positions(
+    writer, tmp_path, monkeypatch,
+):
+    # A method run with legs left for a retry would publish two method versions as one.
+    from app.db import gold
+
+    settings = settings_for(tmp_path)
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {"a>b": 1}})  # fmt: skip
+    make_silver_gold_job(writer, settings)()
+    assert not table_exists(writer.db, "analysis_runs") or count(writer.db, "analysis_runs") == 0
+    assert not table_exists(writer.db, "gold_snapshot") or count(writer.db, "gold_snapshot") == 0
+    monkeypatch.setattr(gold, "apply_emission_method",
+                        lambda serialized, **_: {"retry": {}, "repaired": 1})  # fmt: skip
+    make_silver_gold_job(writer, settings)()
+    assert count(writer.db, "analysis_runs") == 1

@@ -53,23 +53,28 @@ def port_index(db):
 def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
     """Whether a straight join passes over land or within ``margin_km`` of it.
 
-    Sampled every ``step_km`` (100 m, so an islet 100 m across on the line is not missed) on the
-    line and on two lines each side, at half and the full margin. Near either end the margin
-    narrows to the distance from that end, so a fix may lie close to the shore while the join
-    beyond it still keeps clear."""
+    Sampled on a grid ``step_km`` (100 m) apart along the line and across it out to the margin
+    on both sides, so an islet 100 m across is found anywhere within the margin. The centre
+    line is tested first, over its whole length. Near either end the margin narrows to the
+    distance from that end, so a fix may lie close to the shore while the join beyond it still
+    keeps clear."""
     steps = max(1, ceil(km / step_km))
     scale = cos(radians((a[1] + b[1]) / 2)) or 1e-9
     dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
     norm = hypot(dx, dy) or 1.0
     # Unit normal, as degrees of longitude and latitude per km.
     nx, ny = -dy / norm / 111.2 / scale, dx / norm / 111.2
-    for i in range(1, steps):
-        x, y = a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps
-        if land().contains(x, y):
-            return True
+    centre = [(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
+              for i in range(1, steps)]  # fmt: skip
+    if any(land().contains(x, y) for x, y in centre):
+        return True
+    lanes = max(1, ceil(margin_km / step_km))
+    for i, (x, y) in enumerate(centre, start=1):
         margin = min(margin_km, min(i, steps - i) * km / steps)
-        for offset in (margin / 2, margin, -margin / 2, -margin):
-            if land().contains(x + nx * offset, y + ny * offset):
+        for k in range(1, lanes + 1):
+            offset = margin * k / lanes
+            if (land().contains(x + nx * offset, y + ny * offset)
+                    or land().contains(x - nx * offset, y - ny * offset)):  # fmt: skip
                 return True
     return False
 

@@ -349,7 +349,9 @@ def test_method_4_recomputes_a_method_3_leg_once_without_counting_twice():
     assert db_export_km(upgraded) == pytest.approx(after[5])
     # Interrupted after the leg was written: resuming changes nothing; a finished run is a no-op.
     upgraded.execute("UPDATE emission_method_runs SET finished_at = NULL WHERE version = 4")
-    assert run(upgraded)["repaired"] == 0
+    resumed = run(upgraded)
+    # The summary adds up the attempts: the leg counted once, nothing repaired again.
+    assert (resumed["repaired"], resumed["attempts"]) == (1, 2)
     assert _state(upgraded) == after
     assert run(upgraded) is None
 
@@ -634,3 +636,78 @@ def test_without_a_lake_a_leg_older_than_the_hot_buffer_waits():
         " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [SHIP.mmsi, *SICILIA_FIXES[1]])
     before = _state(upgraded)
     assert _run(upgraded)["retry"] == {"a>b": 1} and _state(upgraded) == before
+
+
+# --- third review of method 4 -----------------------------------------------------------------
+
+
+def test_an_estimate_longer_than_the_leg_is_disclosed_not_stored():
+    # High 2: 83.56 km estimated on a 42.56 km leg. The stored distance contradicts the
+    # positions: the gap is disclosed, the leg keeps its unrepaired values.
+    db = _leg_db(SICILIA_FIXES, 2, 20.0, 100.0)
+    summary = _run(db)
+    nm, km, tonnes, version, repaired, filled, segments = _state(db)
+    assert (nm, tonnes, version, repaired, filled) == (20.0, 100.0, 4, False, 0)
+    assert json.loads(segments)[0]["reason"] == "inconsistent_history"
+    assert summary["invalid"] == [] and summary["refused"] == {}
+
+
+def test_silver_counts_only_when_it_covers_the_whole_leg():
+    # High 3: five minutes of Silver stood for a four-hour leg whose hot positions reach both
+    # ends, and the repair was erased.
+    upgraded, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z, basis="assembled")
+    start = SICILIA_FIXES[0][0]
+    five = (start + timedelta(minutes=5), 39.03, 1.74)
+    upgraded.execute("DELETE FROM silver_ais_positions")
+    upgraded.executemany(
+        "INSERT INTO silver_ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status,"
+        " source, record_kind) VALUES (?, ?, ?, ?, 18, 0, 't', 'underway')",
+        [(SHIP.mmsi, *SICILIA_FIXES[0]), (SHIP.mmsi, *five),
+         (211000001, start + timedelta(hours=6), 0.0, 0.0)])  # another ship spans the leg
+    upgraded.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')",
+        [(SHIP.mmsi, *f) for f in (SICILIA_FIXES[0], five, SICILIA_FIXES[1])])
+    _run(upgraded)
+    assert _state(upgraded)[4] is True
+
+
+def test_retry_attempts_add_up_in_the_summary(monkeypatch):
+    # Medium 4: each retry replaced the summary of the attempts before it.
+    from app.db import emission_method
+
+    db, _ = _upgrade_from_method_3(SICILIA_FIXES, OLD_Z)
+    other = 211000002
+    db.execute("INSERT INTO voyages SELECT * REPLACE ('c>d' AS voyage_id, ? AS mmsi) FROM voyages",
+               [other])  # fmt: skip
+    db.execute("INSERT INTO voyage_emissions SELECT * REPLACE ('c>d' AS voyage_id,"
+               " 'assembled' AS basis, NULL AS previous_t_co2) FROM voyage_emissions")
+    db.execute("INSERT INTO voyage_repairs"
+               " SELECT * REPLACE ('c>d' AS voyage_id) FROM voyage_repairs")
+    real = emission_method.track_read
+
+    def flaky(db_, mmsi, *rest):
+        if mmsi == other:
+            raise duckdb.IOException("archive unavailable")
+        return real(db_, mmsi, *rest)
+
+    monkeypatch.setattr(emission_method, "track_read", flaky)
+    first = _run(db)
+    assert first["retry"] == {"c>d": 1} and first["outcomes"] == {"repaired_exact": 1}
+    monkeypatch.undo()
+    db.executemany(
+        "INSERT INTO ais_positions (mmsi, ts, latitude, longitude, sog_knots, nav_status, source)"
+        " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(other, *f) for f in SICILIA_FIXES])
+    second = _run(db)
+    assert second["retry"] == {} and second["attempts"] == 2
+    assert second["outcomes"] == {"repaired_exact": 1, "repaired_approximate": 1}
+    assert second["repaired"] == 2
+
+
+def test_clearance_finds_an_islet_beside_the_line_within_the_margin(monkeypatch):
+    # Medium 5: an islet 100 m across, 125 m off the line, fell between the sampled lines.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Islet(5 * deg, 0.125 * deg))
+    assert sea_gap.near_land([0.0, 0.0], [10 * deg, 0.0], 10)

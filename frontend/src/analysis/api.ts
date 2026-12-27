@@ -15,6 +15,8 @@ export interface Header {
   built_at: string
   data_through: string | null
   method_version: number
+  /** Legs the method run left on the version before, because their positions stayed unreadable. */
+  legs_on_previous_method?: number
   min_ships_per_cell: number
 }
 
@@ -29,6 +31,8 @@ export interface Meta {
   built_at: string
   data_through: string | null
   method_version: number
+  /** Legs the method run left on the version before, because their positions stayed unreadable. */
+  legs_on_previous_method?: number
   min_ships_per_cell: number
 }
 

@@ -896,10 +896,13 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             logger.info("Legs checked against their port areas: %s", classified)
             try:
                 lake = settings.lake_base_uri
-                if rescaled := apply_emission_method(writer.serialized, lake=lake):
+                rescaled = apply_emission_method(writer.serialized, lake=lake)
+                if rescaled:
                     logger.info("Stored legs moved to emission method %s: %s",
                                 METHOD_VERSION, rescaled)
-                method_done = True
+                # Legs still waiting for their positions keep the run open: publishing now
+                # would mix two method versions.
+                method_done = not (rescaled and rescaled.get("retry"))
             except Exception:
                 method_done = False
                 logger.exception("Emission method %s not applied; retrying next run",
@@ -916,7 +919,13 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
                 logger.warning("Analysis aggregates not rebuilt until method %s is applied",
                                METHOD_VERSION)
             today = datetime.now(UTC).date()
-            if writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
+            # A Gold snapshot waits for a complete method run, unless Silver rows are about to
+            # reach the retention cap and need it.
+            held = not method_done and not writer.serialized(lambda db: silver_needs_snapshot(
+                db, settings.silver_retention_days, margin=prune_margin(settings)))
+            if held:
+                logger.warning("Gold snapshot held until method %s is applied", METHOD_VERSION)
+            elif writer.serialized(lambda db: snapshot_wanted(db, today, settings)):
                 counts = writer.serialized(
                     lambda db: build_snapshot(db, settings.lake_base_uri, today)
                 )

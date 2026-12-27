@@ -574,3 +574,28 @@ Fresh read-only production copy (57,658 legs), method 3 to 4: 3,435 legs changed
 none invalid. 32 legs rolled back at their stored intensity (written by the writer under method
 3). 48 legs wait for positions only the lake holds (the scratch run had no lake). Against a clean
 run from the pre-PR-20 backup: 50,803 of 50,808 legs inside both Silver spans equal.
+
+### Third review of method 4, 27 December 2026
+
+Design kept, rules made strict: unrepaired values from what was stored, the new method applied
+as a ratio on complete positions. A full rebuild from positions would change legs for reasons
+other than the repair (earlier rescaling, calibration, raw against cleaned positions) and break
+the equality with a clean run. Each fix has a test that fails on cdb4a20.
+
+1. High: analysis and Gold snapshot are held at the last complete build while legs wait; a
+   completed run forces a new analysis build. Legs kept on method 3 after eight attempts are
+   disclosed (`legs_on_previous_method` in the analysis API and on the analysis page).
+2. High: an estimate may not exceed the leg's distance; such gaps become
+   `inconsistent_history` and the leg keeps its unrepaired values; the stamp check enforces it.
+3. High: positions must cover the leg from start to end as far as Silver, hot buffer and lake
+   together reach; otherwise the leg waits.
+4. Medium: retries add to the run summary.
+5. Medium: clearance samples a 100 m grid across the whole margin.
+
+Fresh read-only production copy (57,701 legs), method 3 to 4: 3,428 legs changed distance
+(-40,084.0 km) and 3,143 CO2 (-3,527.99 t); totals 7,062,381.99 to 7,022,298.01 km and
+754,227.64 to 750,699.65 t. CO2 change per leg -150.3 to +173.4 t. All 9,195 legs moved to
+version 4 reconcile; 0 refused, 0 invalid, 0 at or below zero, 0 estimates longer than their leg.
+66 legs wait (all began before the hot buffer; the scratch run had no lake). Against a clean run
+from the pre-PR-20 backup: 50,778 of 50,792 legs inside both Silver spans equal; 9 others use hot
+and lake positions where Silver does not reach the leg's ends, 5 gained a Silver fix or vessel data.

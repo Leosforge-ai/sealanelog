@@ -28,7 +28,7 @@ import json
 import logging
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
 
@@ -50,6 +50,8 @@ from app.schemas import VesselEmissionsMRV, VesselStatic
 logger = logging.getLogger(__name__)
 # Runs a leg waits for unreadable positions before it keeps its older values.
 MAX_RETRIES = 8
+# A source covers a leg when it reaches this close to the first and last position known.
+COVER_SLACK = timedelta(minutes=15)
 BATCH = 2000
 PHASES = ("sea_kg", "manoeuvring_kg", "anchored_kg", "berthed_kg")
 Serialized = Callable[[Callable[[duckdb.DuckDBPyConnection], object]], object]
@@ -314,7 +316,8 @@ def reconciles(leg, nm0, t0, nm, tonnes, repairs) -> str | None:
 
     Hard limits: distance and CO2 positive, no estimate shorter than its straight line or
     adding negative CO2, the unrepaired values not above the stored ones, at most five times
-    them after the repair; and the totals reconcile: unrepaired plus the new estimates."""
+    them after the repair, the estimated distance not longer than the leg; and the totals
+    reconcile: unrepaired plus the new estimates."""
     old_nm, old_t = leg["actual_sailed_nm"], leg["estimated_voyage_ttw_t_co2"]
     if not (nm0 > 0 and t0 > 0 and nm > 0 and tonnes > 0):
         return "not_positive"
@@ -324,6 +327,9 @@ def reconciles(leg, nm0, t0, nm, tonnes, repairs) -> str | None:
         return "negative_estimate"
     if nm > 5 * nm0 or tonnes > 5 * t0:
         return "implausible"
+    filled = sum(g["filled_km"] for g in repairs)
+    if filled > nm * KM_PER_NM * (1 + 1e-9) + 1e-9:
+        return "estimate_longer_than_leg"
     added_nm = sum(g["filled_km"] - g["direct_km"] for g in repairs) / KM_PER_NM
     if abs(nm - nm0 - added_nm) > 1e-6 * max(1.0, nm):
         return "distance_does_not_reconcile"
@@ -335,30 +341,37 @@ def reconciles(leg, nm0, t0, nm, tonnes, repairs) -> str | None:
 def invalid_repairs(db) -> list[str]:
     """Legs of the current version whose stored stamps contradict their stored totals."""
     rows = db.execute(
-        """SELECT v.voyage_id, v.actual_sailed_nm, v.estimated_voyage_ttw_t_co2, r.segments
+        """SELECT v.voyage_id, v.actual_sailed_nm, v.estimated_voyage_ttw_t_co2, r.segments,
+                  r.filled_km, r.filled_share
            FROM voyage_repairs r JOIN voyages v USING (voyage_id)
            JOIN voyage_emissions e USING (voyage_id)
            WHERE r.repaired AND e.method_version = ?""",
         [METHOD_VERSION],
     ).fetchall()
     bad = []
-    for key, nm, tonnes, segments in rows:
+    for key, nm, tonnes, segments, filled_km, share in rows:
         gaps = [g for g in json.loads(segments) if "path" in g]
         added = sum(g["filled_km"] - g["direct_km"] for g in gaps) / KM_PER_NM
         extra = sum(g.get("extra_t", float("nan")) for g in gaps)
-        if not (nm - added > 0 and tonnes - extra > 0 and extra >= 0 and added >= 0):
+        filled = sum(g["filled_km"] for g in gaps)
+        if not (nm - added > 0 and tonnes - extra > 0 and extra >= 0 and added >= 0
+                and abs(filled - filled_km) <= 1e-6 * max(1.0, filled)
+                and filled <= nm * KM_PER_NM * (1 + 1e-9) and 0 <= share <= 1):  # fmt: skip
             bad.append(key)
     return bad
 
 
-def _points(db, leg, silver, inside, lake, earliest_hot):
+def _covers(points, first, last, slack=COVER_SLACK):
+    return len(points) >= 2 and points[0][0] - first <= slack and last - points[-1][0] <= slack
+
+
+def _points(db, leg, silver, lake, earliest_hot):
     """The positions to recompute a stamped leg from, and whether the read was complete.
 
-    Silver when it covers the leg and holds this ship's positions there; otherwise the hot
-    buffer and lake, as the writer read them. A failed archive read, or without a lake a leg
-    that began before the hot buffer, is incomplete."""
-    if inside and len(silver) >= 2:
-        return silver, True
+    A source is used only when it covers the leg from start to end, as far as all sources
+    together reach (Silver, hot buffer and lake): Silver first, which a clean run also uses,
+    else the hot buffer and lake as the writer read them. A failed archive read, a leg older
+    than the hot buffer without a lake, or no source covering the leg is incomplete."""
     try:
         points, _, complete = track_read(db, leg["mmsi"], leg["departure_ts"],
                                          leg["arrival_ts"], lake)  # fmt: skip
@@ -368,9 +381,17 @@ def _points(db, leg, silver, inside, lake, earliest_hot):
         return [], False
     if lake is None and earliest_hot is not None and leg["departure_ts"] < earliest_hot:
         complete = False
-    fixes = [(p.ts.replace(tzinfo=None), p.latitude, p.longitude, p.sog_knots, p.nav_status)
-             for p in points]  # fmt: skip
-    return fixes, complete
+    raw = [(p.ts.replace(tzinfo=None), p.latitude, p.longitude, p.sog_knots, p.nav_status)
+           for p in points]  # fmt: skip
+    if not silver and not raw:
+        return [], complete
+    first = min(points_[0][0] for points_ in (silver, raw) if points_)
+    last = max(points_[-1][0] for points_ in (silver, raw) if points_)
+    if _covers(silver, first, last):
+        return silver, True
+    if complete and _covers(raw, first, last):
+        return raw, True
+    return raw or silver, False
 
 
 def _repair_stored(serialized, start, end, lake=None, only=None):
@@ -404,10 +425,9 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
             earliest_hot = db.execute("SELECT min(ts) FROM ais_positions").fetchone()[0]
             positions = {}
             for v in batch:
-                inside = bool(start and start <= v["departure_ts"] and v["arrival_ts"] <= end)
                 found = silver.get(v["voyage_id"], [])
                 if v["voyage_id"] in stamped:
-                    positions[v["voyage_id"]] = _points(db, v, found, inside, lake, earliest_hot)
+                    positions[v["voyage_id"]] = _points(db, v, found, lake, earliest_hot)
                 else:
                     positions[v["voyage_id"]] = (found, True)
             return (
@@ -444,11 +464,19 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
                     continue
                 base = leg_emissions(points, vessel, mrv, 2)
                 nm, tonnes = nm0, t0
-                if new.repairs and base.co2_kg and new.co2_kg:
-                    nm, tonnes = nm0 + (new.nm - base.nm), t0 * new.co2_kg / base.co2_kg
+                revised = nm0 + (new.nm - base.nm)
+                filled = sum(g["filled_km"] for g in new.repairs)
+                if new.repairs and base.co2_kg and new.co2_kg and filled <= revised * KM_PER_NM:
+                    nm, tonnes = revised, t0 * new.co2_kg / base.co2_kg
                     for gap in new.repairs:
                         gap["extra_t"] = t0 * gap["extra_kg"] / base.co2_kg
                 else:
+                    # An estimate longer than the whole leg contradicts the stored distance:
+                    # the gaps are disclosed, the leg keeps its unrepaired values.
+                    for gap in new.repairs:
+                        new.rejected.append(dict(start=gap["start"], end=gap["end"],
+                            direct_km=gap["direct_km"], method="not_repaired",
+                            reason="inconsistent_history", filled_km=0.0))
                     new.repairs.clear()
                 if not new.repairs:
                     new = LegEmissions(phase_kg=base.phase_kg, phase_h=base.phase_h,
@@ -486,13 +514,14 @@ def apply_emission_method(
         if not row:
             db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (?, ?)",
                        [METHOD_VERSION, now])  # fmt: skip
-        retries = (json.loads(row[1]) if row and row[1] else {}).get("retry", {})
-        return _pending(db), _silver_span(db), retries
+        earlier = json.loads(row[1]) if row and row[1] else {}
+        return _pending(db), _silver_span(db), earlier
 
     planned = serialized(plan)
     if planned is None:
         return None
-    legs, (start, end), retries = planned
+    legs, (start, end), earlier = planned
+    retries = earlier.get("retry", {})
     inside = [leg for leg in legs
               if start and leg["departure_ts"] >= start and leg["arrival_ts"] <= end]  # fmt: skip
     with_positions = _rescale_with_positions(serialized, inside)
@@ -515,14 +544,27 @@ def apply_emission_method(
                      key, METHOD_VERSION - 1, MAX_RETRIES)  # fmt: skip
 
     def finish(db):
-        summary = {"repaired": repaired, "outcomes": outcomes, "method_version": METHOD_VERSION,
-                   "positions": with_positions, "class_ratio": by_class,
-                   "retry": pending, "abandoned": abandoned, "refused": refused,
-                   "invalid": invalid_repairs(db), "totals": _totals(db)}  # fmt: skip
+        # A retry adds to the summary of the attempts before it.
+        merged = defaultdict(int, earlier.get("outcomes", {}))
+        for key, n in outcomes.items():
+            merged[key] += n
+        summary = {
+            "repaired": earlier.get("repaired", 0) + repaired, "outcomes": dict(merged),
+            "method_version": METHOD_VERSION,
+            "positions": earlier.get("positions", 0) + with_positions,
+            "class_ratio": earlier.get("class_ratio", 0) + by_class,
+            "retry": pending,
+            "abandoned": sorted(set(earlier.get("abandoned", [])) | set(abandoned)),
+            "refused": {**earlier.get("refused", {}), **refused},
+            "attempts": earlier.get("attempts", 0) + 1,
+            "invalid": invalid_repairs(db), "totals": _totals(db),
+        }
         if summary["invalid"]:
             logger.error("Stored repairs contradict their legs: %s", summary["invalid"][:20])
-        db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
-        # Legs waiting for their positions keep the run open; the next job retries them.
+        if not pending:
+            # Complete: the voyage export is published again from the new values. While legs
+            # wait, the last complete export and analysis build stay published.
+            db.execute("DELETE FROM lake_watermarks WHERE dataset = 'voyages'")
         db.execute(
             "UPDATE emission_method_runs SET finished_at = ?, summary = ? WHERE version = ?",
             [None if pending else _now(), json.dumps(summary, default=str), METHOD_VERSION],

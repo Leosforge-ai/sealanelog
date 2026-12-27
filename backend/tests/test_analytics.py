@@ -11,7 +11,7 @@ from app.db.connection import migrate
 from app.db.drift_pipeline import ensure_schema as ensure_drift_schema
 from app.db.emission_method import apply_emission_method
 from app.db.gold import ensure_gold_schema
-from app.engines.emissions import estimate_ttw, estimate_ttw_v1
+from app.engines.emissions import METHOD_VERSION, estimate_ttw, estimate_ttw_v1
 from app.engines.voyages import leg_emissions
 from app.schemas import VesselStatic
 
@@ -633,3 +633,14 @@ def test_routine_purge_keeps_serving_and_rebuilds_at_the_next_run(db):
     assert one(db, calls) == (before - 1,)
     assert one(db, "SELECT count(*) FROM agg_an_heat_day")[0] == heat_days  # history kept
     assert analytics.run_analysis(lambda fn: fn(db), jan + timedelta(hours=12))["reused"]
+
+
+def test_a_completed_method_run_means_a_new_build(db):
+    # A build made while the method run was open must not be reused once it completes.
+    first = run(db)
+    assert "reused" not in first and run(db).get("reused")
+    db.execute("INSERT OR REPLACE INTO emission_method_runs (version, started_at, finished_at,"
+               " summary) VALUES (?, ?, ?, ?)",
+               [METHOD_VERSION, NOW, NOW, '{"abandoned": ["x>y"]}'])  # fmt: skip
+    rebuilt = run(db)
+    assert "reused" not in rebuilt and rebuilt["legs_on_previous_method"] == 1

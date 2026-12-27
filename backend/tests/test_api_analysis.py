@@ -74,6 +74,7 @@ async def test_every_endpoint_answers_without_vessel_identities(settings):
                 assert body["built_at"] == NOW.isoformat(timespec="seconds") + "Z"
                 assert body["method_version"] == 4
                 assert body["min_ships_per_cell"] == 5
+                assert body["legs_on_previous_method"] == 0
 
 
 @sync
