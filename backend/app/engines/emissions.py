@@ -36,7 +36,7 @@ from typing import Literal
 
 from app.schemas import VesselEmissionsMRV, VesselStatic
 
-METHOD_VERSION = 4
+METHOD_VERSION = 5
 Mode = Literal["UNDERWAY", "MANEUVERING", "ANCHORED", "BERTHED"]
 Fuel = Literal["VLSFO", "MGO"]
 # Table 17 column order: at berth, anchored, manoeuvring, at sea.

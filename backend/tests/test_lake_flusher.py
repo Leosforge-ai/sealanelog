@@ -12,6 +12,7 @@ from app.db import lake_flusher
 from app.db.connection import read_rows
 from app.db.lake_flusher import LakeFlusher
 from app.db.writer import BatchWriter
+from app.engines.emissions import METHOD_VERSION
 from app.ingestion.enrichment import apply_sanctions, parse_sanctions
 from app.ingestion.openwaters import ingest, subscription
 from app.ingestion.replay import positions, replay_store, run_file
@@ -483,8 +484,8 @@ def test_configuration_and_credentialed_cors(tmp_path, monkeypatch):
 def test_no_voyage_export_while_an_emission_method_run_is_open(local):
     # Legs would be exported under two method versions; the export waits for the run.
     settings, writer, lake, base = local
-    writer.db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (4, ?)",
-                      [NOW.replace(tzinfo=None)])  # fmt: skip
+    writer.db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (?, ?)",
+                      [METHOD_VERSION, NOW.replace(tzinfo=None)])  # fmt: skip
     lake.flush(NOW)
     assert not (base / "events/voyages.parquet").exists()
     assert (base / "events/port_calls.parquet").exists()
@@ -497,8 +498,9 @@ def test_no_voyage_export_while_an_emission_method_run_is_open(local):
 def test_an_interrupted_older_method_run_does_not_hold_the_export(local):
     settings, writer, lake, base = local
     writer.db.execute("INSERT INTO emission_method_runs (version, started_at, finished_at)"
-                      " VALUES (3, ?, NULL), (4, ?, ?)",
-                      [NOW.replace(tzinfo=None)] * 3)  # fmt: skip
+                      " VALUES (?, ?, NULL), (?, ?, ?)",
+                      [METHOD_VERSION - 1, NOW.replace(tzinfo=None), METHOD_VERSION]
+                      + [NOW.replace(tzinfo=None)] * 2)  # fmt: skip
     lake.flush(NOW)
     assert (base / "events/voyages.parquet").exists()
 
@@ -516,7 +518,8 @@ def test_the_export_checks_the_method_run_under_the_same_lock_as_the_copy(local,
         return real(db, *args, **kwargs)
 
     def starts_run(db):
-        db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (4, now())")
+        db.execute("INSERT INTO emission_method_runs (version, started_at) VALUES (?, now())",
+                   [METHOD_VERSION])
         return lake_flusher.method_run_open(db)
 
     monkeypatch.setattr(lake_flusher, "_copy", copy)

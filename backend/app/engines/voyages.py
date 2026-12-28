@@ -219,7 +219,7 @@ def leg_emissions(
                 last += 1
             track = (lonlat[first : i + 1], lonlat[i + 1 : last + 1])
             gap = repairer(ts1, ts2, [lon1, lat1], [lon2, lat2], segment_nm * KM_PER_NM,
-                           _haversine_nm, max_kn, ports, track)
+                           _haversine_nm, max_kn, ports, track, ship=vessel)
             if gap and gap["method"] == "not_repaired":
                 result.rejected.append(gap)
             elif gap:

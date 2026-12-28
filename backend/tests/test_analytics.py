@@ -450,9 +450,9 @@ def test_stored_legs_move_to_version_2_by_the_ratio_on_the_same_positions(db):
     stamp = one(db, "SELECT count(*), bool_or(repaired) FROM voyage_repairs WHERE voyage_id = ?",
                 [leg[0]])  # fmt: skip
     if stamp[0]:
-        # The method 4 run then stamped a gap it could not repair: the value is unchanged and
-        # the leg moves to version 4, keeping the method 2 value as the one before.
-        assert not stamp[1] and row[0] == "positions" and row[2] == 4
+        # The method run then stamped a gap it could not repair: the value is unchanged and
+        # the leg moves to the current version, keeping the method 2 value as the one before.
+        assert not stamp[1] and row[0] == "positions" and row[2] == METHOD_VERSION
         assert row[1] == pytest.approx(stored[0])
     else:
         assert row[:3] == ("positions", 10.0, 2)
@@ -546,7 +546,7 @@ def test_reassembled_stored_leg_keeps_its_old_version(db, monkeypatch):
         [stored.voyage_id, fresh.voyage_id],
     ).fetchall())  # fmt: skip
     # The stored leg was not replaced, so it stays pending for the method change.
-    assert versions == {fresh.voyage_id: 4}
+    assert versions == {fresh.voyage_id: METHOD_VERSION}
 
 
 def test_completed_days_are_identical_across_six_hour_builds(db):

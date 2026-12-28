@@ -1,0 +1,134 @@
+"""Allowed passage areas: canals, rivers, port channels and narrow straits where an estimated
+route may cross the coarse GSHHG shoreline. Coordinates here are GeoJSON ``[lon, lat]``.
+
+The list lives in ``passages.json`` (versioned, each area with its reason, evidence and source).
+An area is a box and a corridor: the land test ignores a point only inside the box and within
+``width_km`` of one of the area's lines. The lines are the sea-lane graph edges passing through
+the box (``"graph": true``) and the area's own ``lines``; ``"route": true`` adds those lines to
+the graph as navigable edges (the graph lacks the Kiel Canal). Size ``limits`` close an area to
+ships known to be longer, wider or deeper than it allows; an unknown dimension does not close it.
+
+Audit of stored routes on a copy: ``uv run python -m app.engines.passages --database copy.duckdb``.
+"""
+
+import argparse
+import json
+from dataclasses import dataclass
+from functools import cache
+from math import ceil, cos, hypot, radians
+from pathlib import Path
+
+FILE = Path(__file__).with_name("passages.json")
+KM_PER_DEG = 111.2
+DIMENSIONS = (("length_m", "length_m"), ("beam_m", "beam_m"), ("draught_m", "draught_m"))
+
+
+@dataclass(frozen=True)
+class Area:
+    id: str
+    name: str
+    box: tuple[float, float, float, float]  # lon_min, lat_min, lon_max, lat_max
+    width_km: float
+    segments: tuple[tuple[tuple[float, float], tuple[float, float]], ...]
+    route: tuple[tuple[tuple[float, float], ...], ...]
+    limits: dict
+
+    def contains(self, lon: float, lat: float) -> bool:
+        x0, y0, x1, y1 = self.box
+        if not (x0 <= lon <= x1 and y0 <= lat <= y1):
+            return False
+        kx = KM_PER_DEG * cos(radians(lat))
+        for (ax, ay), (bx, by) in self.segments:
+            dx, dy = (bx - ax) * kx, (by - ay) * KM_PER_DEG
+            px, py = (lon - ax) * kx, (lat - ay) * KM_PER_DEG
+            t = max(0.0, min(1.0, (px * dx + py * dy) / (dx * dx + dy * dy or 1.0)))
+            if hypot(px - t * dx, py - t * dy) <= self.width_km:
+                return True
+        return False
+
+    def too_small_for(self, ship) -> str | None:
+        """The first limit a ship of known size exceeds, as ``length_m>235``, or None."""
+        for key, field in DIMENSIONS:
+            limit, value = self.limits.get(key), getattr(ship, field, None) if ship else None
+            if limit and value and value > limit:
+                return f"{key}>{limit:g}"
+        return None
+
+
+def _through(edge, box, step_km=1.0):
+    """Whether a straight graph edge passes through a box (sampled about every kilometre)."""
+    (ax, ay), (bx, by) = edge
+    x0, y0, x1, y1 = box
+    if max(ax, bx) < x0 or min(ax, bx) > x1 or max(ay, by) < y0 or min(ay, by) > y1:
+        return False
+    steps = max(1, ceil(hypot((bx - ax) * KM_PER_DEG, (by - ay) * KM_PER_DEG) / step_km))
+    return any(x0 <= ax + (bx - ax) * i / steps <= x1 and y0 <= ay + (by - ay) * i / steps <= y1
+               for i in range(steps + 1))  # fmt: skip
+
+
+def document() -> dict:
+    return json.loads(FILE.read_text())
+
+
+@cache
+def areas() -> tuple[Area, ...]:
+    import searoute
+
+    edges = [(tuple(u), tuple(v)) for u, v in searoute.setup_M("networkx").edges()]
+    result = []
+    for raw in document()["areas"]:
+        box = tuple(raw["box"])
+        lines = [tuple(tuple(p) for p in line) for line in raw.get("lines", [])]
+        segments = [(p, q) for line in lines for p, q in zip(line, line[1:], strict=False)]
+        if raw.get("graph"):
+            segments += [edge for edge in edges if _through(edge, box)]
+        route = tuple(lines) if raw.get("route") else ()
+        result.append(Area(raw["id"], raw["name"], box, raw["width_km"], tuple(segments), route,
+                           raw.get("limits", {})))  # fmt: skip
+    return tuple(result)
+
+
+def area_at(lon: float, lat: float) -> Area | None:
+    return next((area for area in areas() if area.contains(lon, lat)), None)
+
+
+def version() -> int:
+    return document()["version"]
+
+
+def audit(db, distance) -> dict:
+    """Stored repaired routes with land, within the 0.5 km margin, outside the allowed areas."""
+    from app.engines.sea_gap import land_check
+
+    rows = db.execute("SELECT voyage_id, segments FROM voyage_repairs WHERE repaired").fetchall()
+    found, used = [], {}
+    for key, segments in rows:
+        for gap in json.loads(segments):
+            if "path" not in gap:
+                continue
+            path = gap["path"]
+            for p, q in zip(path, path[1:], strict=False):
+                blocked, through = land_check(p, q, distance(p[1], p[0], q[1], q[0]) * 1.852)
+                for area in through:
+                    used.setdefault(area, set()).add((key, gap["start"]))
+                if blocked:
+                    found.append({"voyage_id": key, "start": gap["start"], "edge": [p, q]})
+                    break
+    return {"routes_with_land_outside_areas": len(found), "examples": found[:20],
+            "routes_through_area": {k: len(v) for k, v in sorted(used.items())}}
+
+
+def main() -> None:
+    import duckdb
+
+    from app.engines.voyages import _haversine_nm
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--database", type=Path, required=True, help="a copy, opened read-only")
+    args = parser.parse_args()
+    with duckdb.connect(str(args.database), read_only=True) as db:
+        print(json.dumps(audit(db, _haversine_nm), indent=2))
+
+
+if __name__ == "__main__":
+    main()
