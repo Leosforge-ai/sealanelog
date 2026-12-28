@@ -141,16 +141,29 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
 
     ``taper`` says where the margin narrows to the distance from an end: ``"both"``, ``"start"``
     (only at ``a``, a ship's real position) or ``"none"``; elsewhere the whole margin holds along
-    the join and round both ends. Land is GSHHG as roaring-landmask answers it, which is never
-    land outside the cells of its raster mask (15 arc seconds). Every mask cell that comes within
-    the margin is found (a grid finer than the cells over the margin widened by a cell diagonal)
-    and the land cells among them are scanned on a ``step_km`` grid; land counts out to the margin
-    plus half the grid diagonal, so a feature wider than the grid cannot be missed. ``km`` is
-    kept for the callers; distances are measured on the local scale of each point."""
+    the join and round both ends. The GSHHG boundary is tested exactly (``_scan_coastline``).
+    Where the join meets the land of an allowed area, the edge of the area's corridor may cut
+    through land that has no coastline near the join; there the raster scan (``_scan_raster``)
+    finds it as well."""
     lm = land()
-    if hasattr(lm, "shapes"):
-        return _scan_coastline(a, b, km, margin_km, taper, exempt)
-    # A land mask without geometry (a test double): its raster-free fine scan.
+    if not hasattr(lm, "shapes"):
+        # A land mask without geometry (a test double).
+        return _scan_raster(a, b, km, margin_km, step_km, taper, exempt)
+    point, through = _scan_coastline(a, b, km, margin_km, taper, exempt)
+    if point is None and through:
+        point, more = _scan_raster(a, b, km, margin_km, step_km, taper, exempt)
+        through = through | more
+    return point, through
+
+
+def _scan_raster(a, b, km, margin_km, step_km, taper, exempt):
+    """Land within the margin found on a grid. Land is GSHHG as roaring-landmask answers it, which
+    is never land outside the cells of its raster mask (15 arc seconds). Every mask cell that comes
+    within the margin is found (a grid finer than the cells over the margin widened by a cell
+    diagonal) and the land cells among them are scanned on a ``step_km`` grid; land counts out to
+    the margin plus half the grid diagonal, so a feature wider than the grid cannot be missed.
+    ``km`` is kept for the callers; distances are measured on the local scale of each point."""
+    lm = land()
     mask, cell = _raster(lm)
     slack = step_km * 0.7072
     ax, ay, bx, by = a[0], a[1], b[0], b[1]

@@ -1095,3 +1095,17 @@ def test_a_repair_does_not_depend_on_the_gaps_repaired_before_it(monkeypatch):
     after = leg_emissions(kiel, SHIP, MRV).repairs
     assert alone and after and after[0]["path"] == alone[0]["path"]
     assert after[0]["passages"] == ["kiel_canal"]
+
+
+def test_land_beyond_the_edge_of_an_allowed_corridor_is_found():
+    # A join from a fix on the Nieuwe Maas at Rotterdam crosses land 15 m from its line just
+    # outside the Rotterdam corridor. The coastline near it lies inside the corridor, so the
+    # boundary test exempted it all; where a join meets an allowed area the grid scan runs too.
+    from app.engines.passages import area_at
+    from app.engines.sea_gap import _km, land_check
+
+    fix, node = [4.373383333333334, 51.89785], [4.254277404761905, 51.92369778571428]
+    point = (4.301852796597818, 51.91351918465227)
+    assert land().contains(*point) and area_at(*point) is None
+    blocked, through = land_check(fix, node, _km(fix, node), taper="start")
+    assert blocked
