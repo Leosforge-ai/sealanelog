@@ -34,7 +34,11 @@ class Settings(BaseSettings):
     # Sized next to the live API on a 30 GB host (benchmarks/README.md): 4 threads read 1.4-1.8x
     # faster than 2; without a limit DuckDB may take 80% of RAM.
     duckdb_threads: int = Field(default=4, ge=1, le=64)
-    duckdb_memory_limit: str = Field(default="3GB", pattern=MEMORY_SIZE)
+    duckdb_memory_limit: str = Field(default="2GB", pattern=MEMORY_SIZE)
+    # Where DuckDB spills what does not fit in the memory limit (a sub-folder per instance), and
+    # the most it may keep there. Unset: next to the hot buffer. Point it at a large disk.
+    duckdb_temp_directory: Path | None = None
+    duckdb_max_temp_directory_size: str = Field(default="5GB", pattern=MEMORY_SIZE)
     log_file: Path | None = Path("data/logs/sealanelog.log")
     lake_path: Path | None = None
     hot_buffer_retention_hours: int = Field(default=48, gt=0)
@@ -56,7 +60,8 @@ class Settings(BaseSettings):
     lake_compaction_enabled: bool = True
     lake_compaction_interval_min: float = Field(default=30, gt=0, allow_inf_nan=False)
     lake_compaction_threads: int = Field(default=2, ge=1, le=64)
-    lake_compaction_memory_limit: str = Field(default="1536MB", pattern=MEMORY_SIZE)
+    lake_compaction_memory_limit: str = Field(default="1GB", pattern=MEMORY_SIZE)
+    lake_compaction_max_temp_directory_size: str = Field(default="2GB", pattern=MEMORY_SIZE)
     lake_compaction_min_available_gb: float = Field(default=4, ge=0, allow_inf_nan=False)
     snapshot_interval_min: float = Field(default=5, gt=0, allow_inf_nan=False)
     r2_account_id: str = ""
@@ -136,6 +141,12 @@ class Settings(BaseSettings):
     @property
     def database(self) -> Path:
         return ROOT / self.duckdb_path
+
+    @property
+    def temp_directory(self) -> Path:
+        return ROOT / self.duckdb_temp_directory if self.duckdb_temp_directory else (
+            self.database.parent / "duckdb_tmp"
+        )
 
     @property
     def r2_enabled(self) -> bool:
