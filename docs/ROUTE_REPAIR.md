@@ -21,9 +21,13 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    Only a line over land is a gap to repair. For a land crossing, use
    the shortest path on the available maritime graph, including connectors to the actual fixes.
    Every part of the route, the network's own edges included, must keep 0.5 km from GSHHG land
-   outside the allowed passage areas (below): sampled on a grid 100 m apart along the line and
-   across it out to the margin, and on discs of the margin's radius round both ends, so the full
-   0.5 km holds at every vertex too. Only a join from one of the ship's real fixes narrows the
+   outside the allowed passage areas (below), along the whole edge and round both its ends, so
+   the full 0.5 km holds at every vertex too. roaring-landmask never answers land outside the
+   cells of its 15 arc second raster mask, so every mask cell within reach is found (a grid finer
+   than the cells over the margin widened by a cell diagonal), and the cells with land are scanned
+   on a 10 m grid; land counts out to the margin plus half that grid's diagonal (7 m), so no
+   feature wider than 10 m can lie within 0.5 km of an edge unseen. (A 100 m grid missed GSHHG land
+   491 m from an edge off Donegal.) Only a join from one of the ship's real fixes narrows the
    margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
    trusted interior network edges; on the 28 December copy 514 stored routes crossed land or the
    margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
@@ -79,11 +83,11 @@ straits where the coarse GSHHG shoreline hides navigable water. Inside them land
 route. An area is a box and a corridor: a land sample is ignored only inside the box and within the
 area's width of one of its lines. The lines are the searoute-py graph edges through the box, and for
 the Kiel Canal, which the graph lacks, its own line, added to the graph as a route: the centre line
-of 123,449 AIS positions of 724 ships under way in the canal, 14 to 28 December 2026, all received
-from Open Waters (personal tier), as cell medians smoothed to 32 points and joined to the graph
-nodes on the Elbe and in Kiel Bay. Open Waters allows non-commercial use within its published
-limits, and its volunteer aggregate is ODbL: the line is a derived database, credited "Contains
-data from Open Waters", published in `passages.json` under ODbL 1.0, non-commercial use only.
+of the OpenStreetMap ways `waterway=canal`, `name=Nord-Ostsee-Kanal` (Overpass API, OSM data as of
+2026-12-28T14:00:50Z), from the Brunsbüttel lock exit to Kiel-Holtenau, 100.7 km, simplified to 58
+points within 50 m (© OpenStreetMap contributors, ODbL 1.0), then through the Kiel Fjord to the graph
+node in Kiel Bay along a shortest path over GSHHG water (8 points), and joined to the graph
+nodes on the Elbe by straight lines.
 
 The list was derived from where stored method 4 routes crossed land on the 28 December 2026
 production copy: every edge within 0.5 km of land was clustered, and each cluster that is a canal,
@@ -264,8 +268,8 @@ changed since the backup.
   Canal), [Corinth Canal S.A.](https://corinthcanal.com/), Caernarfon Harbour Trust (Menai Strait),
   Suez Canal Authority, Autoridad del Canal de Panamá; published facts copied by hand into
   `passages.json` with their source; the Menai Strait values are estimates.
-- Kiel Canal line: derived from [Open Waters](https://openwaters.io/license/) AIS positions.
-  Contains data from Open Waters, ODbL 1.0; non-commercial use only.
+- Kiel Canal line: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0
+  (the canal ways, OSM data as of 2026-12-28T14:00:50Z); the Kiel Fjord leg follows GSHHG water.
 - The credits also appear in the About page source table, the README and
   [DATA_SOURCES.md](DATA_SOURCES.md).
 

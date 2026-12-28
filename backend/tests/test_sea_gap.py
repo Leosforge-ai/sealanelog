@@ -995,3 +995,61 @@ def test_interior_edges_keep_the_full_margin_also_at_their_vertices():
         km = _haversine_nm(node[1], node[0], other[1], other[0]) * 1.852
         assert not _off_land_everywhere(node, other, km)
         assert edge_verdict(*_edge(node, other))[0]
+
+
+def test_land_491_m_from_an_edge_between_samples_is_found():
+    # Stored method 5 edge off Donegal: a 5 m scan finds GSHHG land at 8.289244W 55.156686N,
+    # 491 m from it, between the 100 m samples, so the edge was accepted inside the margin.
+    from app.engines.sea_gap import _km, edge_verdict
+
+    a, b = (-8.306471, 55.154068), (-8.179763, 55.216103)
+    point = (-8.289243891, 55.156685583)
+    assert land().contains(*point)
+    kx = 111.2 * cos(radians(point[1]))
+    ex, ey = (b[0] - a[0]) * kx, (b[1] - a[1]) * 111.2
+    px, py = (point[0] - a[0]) * kx, (point[1] - a[1]) * 111.2
+    t = (px * ex + py * ey) / (ex * ex + ey * ey)
+    assert 0 < t < 1 and hypot(px - t * ex, py - t * ey) < 0.5
+    assert edge_verdict(a, b)[0]
+    assert sea_gap_land_check(a, b, _km(a, b))
+
+
+def sea_gap_land_check(a, b, km):
+    from app.engines.sea_gap import land_check
+
+    return land_check(list(a), list(b), km)[0]
+
+
+class _Speck:
+    """A fake land mask: one islet 20 m across, with the raster attributes of none."""
+
+    def __init__(self, lon, lat):
+        self.lon, self.lat = lon, lat
+
+    def contains(self, lon, lat):
+        return _haversine_nm(lat, lon, self.lat, self.lon) * 1.852 < 0.01
+
+
+@pytest.mark.parametrize("along_km, side_km", [
+    (0.037, 0.493), (3.351, -0.497), (7.77, 0.4999), (10.3, 0.2), (-0.31, 0.38), (5.005, 0.0)])
+def test_an_islet_20_m_across_anywhere_within_the_margin_blocks_an_edge(monkeypatch, along_km,
+                                                                       side_km):
+    # The scan is a 10 m grid out to the margin plus half its diagonal: no feature wider than the
+    # grid can hide within 0.5 km of an edge or round its ends.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Speck(along_km * deg, side_km * deg))
+    assert sea_gap.land_check([0.0, 0.0], [10 * deg, 0.0], 10)[0]
+    # Beyond the margin it is no obstacle.
+    monkeypatch.setattr(sea_gap, "land", lambda: _Speck(along_km * deg, 0.53 * deg))
+    assert not sea_gap.land_check([0.0, 0.0], [10 * deg, 0.0], 10)[0]
+
+
+def test_the_kiel_canal_line_comes_from_openstreetmap_and_credits_it():
+    from app.engines.passages import document
+
+    [kiel] = [area for area in document()["areas"] if area["id"] == "kiel_canal"]
+    assert "OpenStreetMap" in kiel["line_source"]
+    assert kiel["line_attribution"].startswith("© OpenStreetMap contributors")
+    assert "open waters" not in json.dumps(document()).lower()

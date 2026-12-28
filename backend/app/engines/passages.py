@@ -47,6 +47,27 @@ class Area:
                 return True
         return False
 
+    def contains_many(self, lon, lat):
+        """``contains`` for numpy arrays of points."""
+        import numpy as np
+
+        x0, y0, x1, y1 = self.box
+        inside = (lon >= x0) & (lon <= x1) & (lat >= y0) & (lat <= y1)
+        found = np.zeros(len(lon), bool)
+        if not inside.any():
+            return found
+        x, y = lon[inside], lat[inside]
+        kx = KM_PER_DEG * np.cos(np.radians(y))
+        hit = np.zeros(len(x), bool)
+        for (ax, ay), (bx, by) in self.segments:
+            dx, dy = (bx - ax) * kx, (by - ay) * KM_PER_DEG
+            px, py = (x - ax) * kx, (y - ay) * KM_PER_DEG
+            length2 = dx * dx + dy * dy
+            t = np.clip((px * dx + py * dy) / np.where(length2 > 0, length2, 1.0), 0.0, 1.0)
+            hit |= np.hypot(px - t * dx, py - t * dy) <= self.width_km
+        found[inside] = hit
+        return found
+
     def too_small_for(self, ship) -> str | None:
         """The first limit a ship of known size exceeds, as ``length_m>235``, or None."""
         for key, field in DIMENSIONS:
@@ -95,6 +116,20 @@ def areas() -> tuple[Area, ...]:
 
 def area_at(lon: float, lat: float) -> Area | None:
     return next((area for area in areas() if area.contains(lon, lat)), None)
+
+
+def areas_at(lon, lat) -> list[Area | None]:
+    """``area_at`` for numpy arrays of points."""
+    import numpy as np
+
+    result: list[Area | None] = [None] * len(lon)
+    left = np.ones(len(lon), bool)
+    for area in areas():
+        hit = area.contains_many(lon, lat) & left
+        for i in np.flatnonzero(hit):
+            result[i] = area
+        left &= ~hit
+    return result
 
 
 def version() -> int:

@@ -17,6 +17,7 @@ dependencies = [
     "websockets>=15,<17",
     "searoute==1.7.1",
     "roaring-landmask>=0.12.0",
+    "numpy>=2,<3",
 ]
 
 [dependency-groups]

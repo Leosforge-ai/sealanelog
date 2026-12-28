@@ -707,9 +707,8 @@ An independent review of c1f9d1e found these; the first two have tests that fail
 2. High: the margin narrowed towards every vertex (two edges off Tainan accepted 210 m from land).
    The whole 0.5 km now holds along every edge and on a disc round every vertex; it narrows only on
    the join from one of the ship's own fixes, and for a port fix from 5 km out. The text says so.
-3. Provenance: the Kiel Canal line comes from 123,449 Open Waters positions (personal tier);
-   credited "Contains data from Open Waters", ODbL 1.0, non-commercial (passages.json, DATA_SOURCES,
-   README, About). Menai limits marked as estimates with their sources.
+3. Provenance: Menai limits marked as estimates with their sources. (The Kiel Canal line was
+   first credited to Open Waters; replaced by the OpenStreetMap line in the second review.)
 4. A public mention of the downstream repository removed from DATA_SOURCES, RELEASING and CHANGELOG
    (the contract file keeps its name).
 5. Fresh copy (14:16, 66,384 legs): +4,080.8 km, +773.34 t; 1,418 routes changed, 821 newly

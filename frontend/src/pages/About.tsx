@@ -109,9 +109,9 @@ export const sources = [
   },
   {
     name: 'Kiel Canal line',
-    use: 'Route of the Kiel Canal, which the sea-lane network lacks, derived from Open Waters AIS positions of ships in the canal.',
-    licence: 'Contains data from Open Waters, ODbL 1.0; non-commercial use only.',
-    href: 'https://openwaters.io/license/',
+    use: 'Route of the Kiel Canal, which the sea-lane network lacks, from the OpenStreetMap canal ways (OSM data as of 2026-12-28).',
+    licence: '© OpenStreetMap contributors, ODbL 1.0.',
+    href: 'https://www.openstreetmap.org/copyright',
   },
 ]
 
@@ -134,7 +134,7 @@ const usedForDe: Record<string, string> = {
   'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
   'searoute-py / Eurostat SeaRoute / ORNL': 'Seewegenetz, mit dem der Seeweg einer abgeschlossenen Fahrt geschätzt wird, wo AIS-Positionen fehlen. Nur der geschätzte Weg wird gezeichnet und gemessen; das Netz selbst wird nicht veröffentlicht.',
   'GSHHG / roaring-landmask': 'Landprüfung der direkten Strecke und jedes Teils eines geschätzten Seewegs außerhalb gelisteter Kanäle, Flüsse und Meerengen.',
-  'Kiel Canal line': 'Verlauf des Nord-Ostsee-Kanals, der im Seewegenetz fehlt, abgeleitet aus Open-Waters-AIS-Positionen der Schiffe im Kanal.',
+  'Kiel Canal line': 'Verlauf des Nord-Ostsee-Kanals, der im Seewegenetz fehlt, aus den OpenStreetMap-Wegen des Kanals (OSM-Daten vom 2026-12-28).',
   'Canal and strait size limits': 'Sperrt Nord-Ostsee-Kanal, Kanal von Korinth, Menai Strait, Suez- und Panamakanal für geschätzte Wege von Schiffen, die zu groß dafür sind.',
 }
 function AboutEn() {
@@ -225,8 +225,9 @@ function AboutEn() {
         The estimated distance includes that river or estuary approach. Other land positions are rejected.
         An estimate is rejected when the ship could not have sailed it in the time between
         the two positions at up to 1.25 times the fastest speed it reported on the leg (at least 15 knots). The
-        network lacks the Kiel Canal, so we add it along a line taken from ships’ positions in it. The Kiel and Corinth
-        canals and the Menai Strait are closed to ships whose reported length, beam or draught is larger than they allow.
+        network lacks the Kiel Canal, so we add it along its OpenStreetMap centre line (© OpenStreetMap contributors).
+        The Kiel and Corinth canals are closed to ships whose reported length, beam or draught is larger than their
+        published limits, the Menai Strait to ships larger than our estimate (no limit is published).
         A rejected gap keeps the straight-line distance.
         We cannot confirm the ship’s actual course, draught clearance or canal access.
       </p>
@@ -368,8 +369,9 @@ function AboutDe() {
         Eine Schätzung wird
         verworfen, wenn das Schiff sie in der Zeit zwischen den beiden Positionen nicht hätte fahren können, bei höchstens
         dem 1,25-Fachen der schnellsten auf der Fahrt gemeldeten Geschwindigkeit (mindestens 15 Knoten). Dem Netz fehlt
-        der Nord-Ostsee-Kanal; wir ergänzen ihn entlang einer Linie aus den Positionen der Schiffe im Kanal. Nord-Ostsee-Kanal,
-        Kanal von Korinth und Menai Strait sind für Schiffe gesperrt, deren gemeldete Länge, Breite oder Tiefgang darüber liegt.
+        der Nord-Ostsee-Kanal; wir ergänzen ihn entlang seiner Mittellinie aus OpenStreetMap (© OpenStreetMap-Mitwirkende).
+        Nord-Ostsee-Kanal und Kanal von Korinth sind für Schiffe gesperrt, deren gemeldete Länge, Breite oder Tiefgang über den
+        veröffentlichten Grenzen liegt, die Menai Strait für Schiffe über unserer Schätzung (dort ist keine Grenze veröffentlicht).
         Eine verworfene Lücke behält die direkte Strecke. Den tatsächlichen Kurs, den Tiefgang und die Kanalzulassung des Schiffs kennen wir nicht.
       </p>
       <p>

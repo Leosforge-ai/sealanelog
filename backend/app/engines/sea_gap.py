@@ -3,10 +3,11 @@
 from datetime import UTC
 from functools import cache
 from itertools import pairwise
-from math import ceil, copysign, cos, hypot, isfinite, pi, radians, sin
+from math import ceil, copysign, cos, hypot, isfinite, radians
 from threading import RLock
 
 import networkx
+import numpy as np
 import searoute
 from networkx import NetworkXException
 from roaring_landmask import LandmaskProvider, RoaringLandmask
@@ -62,66 +63,141 @@ def port_index(db):
     return PortIndex(active_ports(ports), terminal_zones())
 
 
-def _samples(a, b, km, margin_km, step_km, taper="both"):
-    """Points of a straight join, centre line first, then the margin on both sides.
+# Spacing of the fine scan of land near a join (km); land closer than the margin plus half its
+# diagonal counts, so no GSHHG feature wider than this is missed within the margin.
+FINE_KM = 0.01
+
+
+_RASTER: list = [None, None, None]
+
+
+def _raster(lm):
+    """The mask of a landmask and its cell size; reading ``mask`` copies it, so it is kept."""
+    if _RASTER[0] is not lm:
+        _RASTER[:] = [lm, getattr(lm, "mask", None), getattr(lm, "dx", None) or 1 / 240]
+    return _RASTER[1], _RASTER[2]
+
+
+def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=True):
+    """The first point of land within the margin of a straight join that no allowed area exempts
+    (or None), and the ids of the areas whose land lies within it.
 
     ``taper`` says where the margin narrows to the distance from an end: ``"both"``, ``"start"``
-    (only at ``a``, a ship's real position) or ``"none"``. An end without narrowing gets the
-    whole margin round it, a disc of samples, so a vertex keeps it in every direction."""
-    steps = max(1, ceil(km / step_km))
-    scale = cos(radians((a[1] + b[1]) / 2)) or 1e-9
-    dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
-    norm = hypot(dx, dy) or 1.0
-    # Unit normal, as degrees of longitude and latitude per km.
-    nx, ny = -dy / norm / 111.2 / scale, dx / norm / 111.2
-    centre = [(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
-              for i in range(1, steps)]  # fmt: skip
-    yield from centre
-    lanes = max(1, ceil(margin_km / step_km))
-    for i, (x, y) in enumerate(centre, start=1):
-        near = {"both": min(i, steps - i), "start": i, "none": steps}[taper]
-        margin = min(margin_km, near * km / steps)
-        for k in range(1, lanes + 1):
-            offset = margin * k / lanes
-            yield x + nx * offset, y + ny * offset
-            yield x - nx * offset, y - ny * offset
-    ends = {"both": (), "start": (b,), "none": (a, b)}[taper]
-    for x, y in ends:
-        yield x, y
-        for k in range(1, lanes + 1):
-            radius = margin_km * k / lanes
-            turns = max(8, ceil(2 * pi * radius / step_km))
-            for j in range(turns):
-                angle = 2 * pi * j / turns
-                yield (x + radius * cos(angle) / 111.2 / scale,
-                       y + radius * sin(angle) / 111.2)  # fmt: skip
+    (only at ``a``, a ship's real position) or ``"none"``; elsewhere the whole margin holds along
+    the join and round both ends. Land is GSHHG as roaring-landmask answers it, which is never
+    land outside the cells of its raster mask (15 arc seconds). Every mask cell that comes within
+    the margin is found (a grid finer than the cells over the margin widened by a cell diagonal)
+    and the land cells among them are scanned on a ``step_km`` grid; land counts out to the margin
+    plus half the grid diagonal, so a feature wider than the grid cannot be missed. ``km`` is
+    kept for the callers; distances are measured on the local scale of each point."""
+    lm = land()
+    mask, cell = _raster(lm)
+    slack = step_km * 0.7072
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    reach = margin_km + slack
 
+    def nearness(x, y):
+        # Distance from the join, the margin there, at the local scale of the point (km).
+        kx = 111.2 * cos(radians(y))
+        ex, ey = (bx - ax) * kx, (by - ay) * 111.2
+        px, py = (x - ax) * kx, (y - ay) * 111.2
+        length2 = ex * ex + ey * ey
+        raw = (px * ex + py * ey) / length2 if length2 else 0.0
+        t = max(0.0, min(1.0, raw))
+        length = length2**0.5
+        along = t * length
+        if taper == "none" or (taper == "start" and raw > 1):
+            margin = margin_km
+        elif taper == "start":
+            margin = min(margin_km, along)
+        else:
+            margin = min(margin_km, along, length - along)
+        return hypot(px - t * ex, py - t * ey), margin
 
-def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="both"):
-    """Whether a straight join passes over land or within ``margin_km`` of it.
-
-    Sampled on a grid ``step_km`` (100 m) apart along the line and across it out to the margin
-    on both sides, so an islet 100 m across is found anywhere within the margin. The centre
-    line is tested first, over its whole length. Near either end the margin narrows to the
-    distance from that end, so a fix may lie close to the shore while the join beyond it still
-    keeps clear."""
-    return any(land().contains(x, y) for x, y in _samples(a, b, km, margin_km, step_km, taper))
-
-
-def _scan(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="none"):
-    """The first sample of a join on land outside the allowed areas (or None), and the ids of
-    the areas whose land it crosses before it."""
+    # The mask cells within reach: a grid finer than the smallest cell over the band widened by
+    # a cell diagonal finds each of them.
+    top = min(85.0, max(abs(ay), abs(by)) + reach / 111.2 + cell)
+    side = cell * 111.2 * cos(radians(top))
+    diagonal = hypot(cell * 111.2, cell * 111.2)
+    h = max(0.005, side / 1.5)
+    wide = reach + diagonal
+    if (ax, ay) == (bx, by):
+        bx += 1e-9  # a point: the disc round it
+    length = _km((ax, ay), (bx, by))
+    # Points along the straight lon/lat line (before and beyond its ends too) and across it,
+    # at the local scale of each.
+    f = (-wide + np.arange(ceil((length + 2 * wide) / h) + 1) * h) / length
+    x0, y0 = ax + (bx - ax) * f, ay + (by - ay) * f
+    kx = 111.2 * np.maximum(np.cos(np.radians(y0)), 1e-9)
+    tx, ty = (bx - ax) * kx, (by - ay) * 111.2
+    norm = np.hypot(tx, ty)
+    nx, ny = -ty / norm, tx / norm
+    across = -wide + np.arange(ceil(2 * wide / h) + 1) * h
+    xs = (x0[:, None] + across[None, :] * (nx / kx)[:, None]).ravel()
+    ys = (y0[:, None] + across[None, :] * (ny / 111.2)[:, None]).ravel()
+    rows = 1 << 20
+    keys = np.unique(np.round((xs + 180) / cell).astype(np.int64) * rows
+                     + np.round((ys + 90) / cell).astype(np.int64))  # fmt: skip
+    cells = [(int(key) // rows, int(key) % rows) for key in keys]
     through = set()
-    for x, y in _samples(a, b, km, margin_km, step_km, taper):
-        if land().contains(x, y):
-            area = passages.area_at(x, y)
-            if area is None:
-                return (x, y), frozenset(through)
-            through.add(area.id)
+    half = cell / 2
+    many = getattr(lm, "contains_many", None)
+    candidates = []
+    for ci, cj in cells:
+        cx, cy = ci * cell - 180, cj * cell - 90
+        if mask is not None and not mask.contains(cx, cy):
+            continue  # no land in this cell
+        gap, _ = nearness(cx, cy)
+        if gap - diagonal / 2 <= reach:
+            candidates.append((gap, cx, cy))
+    # Nearest cells first: land close to the join is found soonest.
+    for _, cx, cy in sorted(candidates):
+        lat_step = step_km / 111.2
+        lon_step = step_km / (111.2 * (cos(radians(cy)) or 1e-9))
+        ys = cy - half + np.arange(ceil(cell / lat_step) + 1) * lat_step
+        xs = cx - half + np.arange(ceil(cell / lon_step) + 1) * lon_step
+        gx, gy = np.meshgrid(xs, ys)
+        gx, gy = gx.ravel(), gy.ravel()
+        kx = 111.2 * np.cos(np.radians(gy))
+        ex, ey = (bx - ax) * kx, (by - ay) * 111.2
+        px, py = (gx - ax) * kx, (gy - ay) * 111.2
+        length2 = ex * ex + ey * ey
+        raw = (px * ex + py * ey) / np.where(length2 > 0, length2, 1.0)
+        t = np.clip(raw, 0.0, 1.0)
+        span = np.sqrt(length2)
+        along = t * span
+        if taper == "none":
+            margin = np.full_like(gx, margin_km)
+        elif taper == "start":
+            margin = np.where(raw > 1, margin_km, np.minimum(margin_km, along))
+        else:
+            margin = np.minimum(margin_km, np.minimum(along, span - along))
+        near = np.hypot(px - t * ex, py - t * ey) <= margin + slack
+        if not near.any():
+            continue
+        gx, gy = gx[near], gy[near]
+        if many is not None:
+            on_land = many(np.ascontiguousarray(gx), np.ascontiguousarray(gy))
+        else:
+            on_land = np.array([lm.contains(x, y) for x, y in zip(gx, gy, strict=True)])
+        gx, gy = gx[on_land], gy[on_land]
+        found = passages.areas_at(gx, gy) if exempt else [None] * len(gx)
+        if None in found:
+            k = found.index(None)
+            through.update(area.id for area in found[:k])
+            return (float(gx[k]), float(gy[k])), frozenset(through)
+        through.update({area.id for area in found})
     return None, frozenset(through)
 
 
-def land_check(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="none"):
+def near_land(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="both"):
+    """Whether a straight join passes over land or within ``margin_km`` of it (``_scan`` without
+    the allowed areas). By default the margin narrows near either end to the distance from it, so
+    a fix may lie close to the shore while the join beyond it still keeps clear."""
+    return _scan(a, b, km, margin_km, step_km, taper, exempt=False)[0] is not None
+
+
+def land_check(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none"):
     """``near_land`` outside the allowed passage areas: whether land outside them blocks the
     join, and the ids of the areas whose land it crosses (where size limits apply). The whole
     margin applies along the join and round both ends unless ``taper`` says otherwise."""

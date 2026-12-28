@@ -25,8 +25,8 @@
       53.874321
      ],
      [
-      9.145,
-      53.892
+      9.1179215,
+      53.8794627
      ]
     ],
     [
@@ -35,134 +35,266 @@
       53.877053
      ],
      [
-      9.145,
-      53.892
+      9.1179215,
+      53.8794627
      ]
     ],
     [
      [
-      9.145,
-      53.892
+      9.1179215,
+      53.8794627
      ],
      [
-      9.18,
-      53.912
+      9.1229009,
+      53.8811093
      ],
      [
-      9.278,
-      53.982
+      9.1338599,
+      53.887995
      ],
      [
-      9.294,
-      54.006
+      9.1520403,
+      53.8969598
      ],
      [
-      9.306,
-      54.05
+      9.1951833,
+      53.9211014
      ],
      [
-      9.346,
-      54.142
+      9.2712819,
+      53.9767214
      ],
      [
-      9.368,
-      54.152
+      9.2851206,
+      53.9883826
      ],
      [
-      9.438,
-      54.172
+      9.2928166,
+      54.0002815
      ],
      [
-      9.528,
-      54.192
+      9.3072524,
+      54.0537151
      ],
      [
-      9.574,
-      54.206
+      9.3143404,
+      54.0710123
      ],
      [
-      9.598,
-      54.222
+      9.3291279,
+      54.0989629
      ],
      [
-      9.638,
-      54.282
+      9.3296425,
+      54.1056134
      ],
      [
-      9.644,
-      54.286
+      9.3278176,
+      54.1171641
      ],
      [
-      9.694,
-      54.296
+      9.3288363,
+      54.123794
      ],
      [
-      9.718,
-      54.322
+      9.333519,
+      54.1323575
      ],
      [
-      9.776,
-      54.354
+      9.3422445,
+      54.1402738
      ],
      [
-      9.8,
-      54.36
+      9.3496115,
+      54.1444778
      ],
      [
-      9.87,
-      54.36
+      9.3844973,
+      54.1568308
      ],
      [
-      9.94,
-      54.34
+      9.4214004,
+      54.1658182
      ],
      [
-      9.96,
-      54.34
+      9.4535023,
+      54.1758987
      ],
      [
-      10.03,
-      54.36
+      9.5198567,
+      54.1898795
      ],
      [
-      10.05,
-      54.36
+      9.5450946,
+      54.1959618
      ],
      [
-      10.1,
-      54.37
+      9.5628606,
+      54.203483
      ],
      [
-      10.13,
-      54.37
+      9.5841038,
+      54.2138757
      ],
      [
-      10.155,
-      54.362
+      9.5947395,
+      54.2203187
      ],
      [
-      10.175,
-      54.372
+      9.6013054,
+      54.2266354
      ],
      [
-      10.19,
-      54.385
+      9.6062298,
+      54.232943
      ],
      [
-      10.2,
-      54.4
+      9.6316817,
+      54.2748833
      ],
      [
-      10.21,
-      54.415
+      9.6396138,
+      54.282382
      ],
      [
-      10.225,
-      54.43
+      9.6516559,
+      54.2881072
      ],
      [
-      10.24,
-      54.45
+      9.6943619,
+      54.2958045
+     ],
+     [
+      9.7039767,
+      54.2997024
+     ],
+     [
+      9.7096997,
+      54.3046343
+     ],
+     [
+      9.7118197,
+      54.3086581
+     ],
+     [
+      9.7144776,
+      54.3203185
+     ],
+     [
+      9.7199581,
+      54.3262515
+     ],
+     [
+      9.7824592,
+      54.3582144
+     ],
+     [
+      9.7930936,
+      54.3614432
+     ],
+     [
+      9.804781,
+      54.3632507
+     ],
+     [
+      9.8543635,
+      54.3633501
+     ],
+     [
+      9.866972,
+      54.3608896
+     ],
+     [
+      9.9240062,
+      54.343118
+     ],
+     [
+      9.9329217,
+      54.3414545
+     ],
+     [
+      9.9422407,
+      54.3408198
+     ],
+     [
+      9.9681995,
+      54.3425882
+     ],
+     [
+      9.9840555,
+      54.3449424
+     ],
+     [
+      9.9949385,
+      54.3488747
+     ],
+     [
+      10.0097818,
+      54.3564361
+     ],
+     [
+      10.0213309,
+      54.3598462
+     ],
+     [
+      10.0326545,
+      54.3607336
+     ],
+     [
+      10.0523703,
+      54.3594601
+     ],
+     [
+      10.0607982,
+      54.3601543
+     ],
+     [
+      10.077103,
+      54.3684548
+     ],
+     [
+      10.0881259,
+      54.3711841
+     ],
+     [
+      10.0977292,
+      54.3719843
+     ],
+     [
+      10.1039298,
+      54.3715682
+     ],
+     [
+      10.1575041,
+      54.3639956
+     ],
+     [
+      10.1720953,
+      54.3658084
+     ],
+     [
+      10.1718,
+      54.377492
+     ],
+     [
+      10.2114,
+      54.401156
+     ],
+     [
+      10.2114,
+      54.406376
+     ],
+     [
+      10.2342,
+      54.418904
+     ],
+     [
+      10.2414,
+      54.420644
+     ],
+     [
+      10.2546,
+      54.421688
      ],
      [
       10.310669,
@@ -170,7 +302,7 @@
      ]
     ]
    ],
-   "line_source": "Centre line derived from 123,449 AIS positions of 724 ships under way (3 to 12 kn) in the canal, 14 to 28 December 2026, all received from Open Waters (openwaters.io, personal tier), cell medians smoothed and simplified to 32 points, joined to the sea-lane graph nodes on the Elbe and in Kiel Bay. Open Waters terms: the APIs are free for non-commercial use within their published limits (https://openwaters.io/terms/); volunteer receptions are CC0 and the volunteer aggregate is ODbL (https://openwaters.io/license/). The line is a derived database: Contains data from Open Waters, ODbL 1.0; published here under ODbL 1.0; non-commercial use only, like the personal-tier positions it comes from.",
+   "line_source": "Canal: centre line of the OpenStreetMap ways waterway=canal name=Nord-Ostsee-Kanal (Overpass API, OSM data as of 2026-12-28T14:00:50Z), from the Elbe lock exit at Brunsbüttel (9.1179E 53.8795N) through the Kiel-Holtenau locks to 10.1721E 54.3658N, 100.7 km, simplified to 58 points within 50 m. © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Kiel Fjord to the graph node in Kiel Bay: a shortest path over GSHHG water on a 60 m grid, kept away from the shore where it can, simplified to 8 points within 80 m. Joined to the sea-lane graph nodes on the Elbe by straight lines.",
    "limits": {
     "length_m": 235,
     "beam_m": 32.5,
@@ -182,7 +314,7 @@
     "method_5_routes_through": 55,
     "named_by_owner": true
    },
-   "line_licence": "ODbL 1.0 (derived from Open Waters AIS); attribution: Contains data from Open Waters"
+   "line_attribution": "© OpenStreetMap contributors (ODbL 1.0); GSHHG (Wessel and Smith 1996, LGPL 3.0)"
   },
   {
    "id": "corinth_canal",
