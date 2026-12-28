@@ -3,7 +3,8 @@
 from datetime import UTC
 from functools import cache
 from itertools import pairwise
-from math import ceil, cos, hypot, isfinite, radians
+from math import ceil, copysign, cos, hypot, isfinite, radians
+from threading import RLock
 
 import networkx
 import searoute
@@ -29,6 +30,11 @@ OVERLAP_KM = 0.3
 MAX_ROUTES = 30
 # searoute's default: the Northwest Passage stays closed.
 CLOSED = frozenset({"northwest"})
+# Offsets tried, nearest first, for a waypoint beside a graph edge over land (km).
+DETOUR_KM = (1, 2, 3, 5, 8, 12, 20, 30)
+# Graph edges found over land in this process; each is replaced by its detour, if one clears.
+OVER_LAND: set = set()
+_graph_lock = RLock()
 
 
 @cache
@@ -87,17 +93,24 @@ def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
     return any(land().contains(x, y) for x, y in _samples(a, b, km, margin_km, step_km))
 
 
-def land_check(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
-    """``near_land`` outside the allowed passage areas: whether land outside them blocks the
-    join, and the ids of the areas whose land it crosses (where size limits apply)."""
+def _scan(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
+    """The first sample of a join on land outside the allowed areas (or None), and the ids of
+    the areas whose land it crosses before it."""
     through = set()
     for x, y in _samples(a, b, km, margin_km, step_km):
         if land().contains(x, y):
             area = passages.area_at(x, y)
             if area is None:
-                return True, frozenset(through)
+                return (x, y), frozenset(through)
             through.add(area.id)
-    return False, frozenset(through)
+    return None, frozenset(through)
+
+
+def land_check(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
+    """``near_land`` outside the allowed passage areas: whether land outside them blocks the
+    join, and the ids of the areas whose land it crosses (where size limits apply)."""
+    point, through = _scan(a, b, km, margin_km, step_km)
+    return point is not None, through
 
 
 @cache
@@ -129,17 +142,65 @@ def _edge(u, v):
     return (u, v) if u <= v else (v, u)
 
 
-def shortest(a, b, closed=frozenset()):
-    """Shortest graph path between the nodes nearest to two fixes, without ``closed`` edges."""
+@cache
+def detour(u, v, depth=2):
+    """Waypoints beside a graph edge over land that take it clear of land, or None.
+
+    Tried at the place the edge first meets land, on the side away from it first, at 1 to 30 km
+    off the edge, nearest first; a leg that still meets land may be bent once more."""
+    point, _ = _scan(list(u), list(v), _km(u, v))
+    if point is None:
+        return ()
+    scale = cos(radians((u[1] + v[1]) / 2)) or 1e-9
+    dx, dy = (v[0] - u[0]) * scale, v[1] - u[1]
+    norm = hypot(dx, dy) or 1.0
+    t = max(0.0, min(1.0, ((point[0] - u[0]) * scale * dx + (point[1] - u[1]) * dy) / norm**2))
+    base = (u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t)
+    nx, ny = -dy / norm / 111.2 / scale, dx / norm / 111.2
+    land_side = (point[0] - base[0]) * nx * scale**2 + (point[1] - base[1]) * ny
+    away = -copysign(1.0, land_side) if land_side else 1.0
+    for km in DETOUR_KM:
+        for side in (away, -away):
+            w = (round(base[0] + side * km * nx, 6), round(base[1] + side * km * ny, 6))
+            first, second = edge_verdict(*_edge(u, w))[0], edge_verdict(*_edge(w, v))[0]
+            if not first and not second:
+                return (w,)
+            if depth > 1 and first != second:
+                rest = detour(*((u, w) if first else (w, v)), depth=depth - 1)
+                if rest is not None:
+                    return (*rest, w) if first else (w, *rest)
+    return None
+
+
+def close_over_land(u, v):
+    """Hide a graph edge over land for good and add its detour, if one clears, to the graph."""
+    with _graph_lock:
+        if (u, v) in OVER_LAND:
+            return
+        OVER_LAND.add((u, v))
+        waypoints = detour(u, v)
+        if waypoints:
+            _, extended = graph()
+            line = [u, *waypoints, v]
+            for p, q in pairwise(line):
+                extended.add_edge(p, q, weight=round(_km(p, q), 1), detour=True)
+
+
+def shortest(a, b, closed=frozenset(), over_land=True):
+    """Shortest graph path between the nodes nearest to two fixes, without ``closed`` edges
+    and (``over_land``) the edges found over land."""
     tree, extended = graph()
     source, target = tree.query(a), tree.query(b)
+    hidden = OVER_LAND if over_land else ()
 
     def weight(u, v, data):
-        if data.get("passage") in CLOSED or _edge(u, v) in closed:
+        key = _edge(u, v)
+        if data.get("passage") in CLOSED or key in closed or key in hidden:
             return None
         return data["weight"]
 
-    return networkx.bidirectional_dijkstra(extended, source, target, weight)
+    with _graph_lock:
+        return networkx.bidirectional_dijkstra(extended, source, target, weight)
 
 
 def overlaps(path, track, distance, within_km=OVERLAP_KM, skip_km=2.0, step_km=0.5):
@@ -297,9 +358,10 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
             # searoute resolves each fix to its nearest graph node before pathfinding.
             weight, nodes = shortest(a, b, frozenset(closed))
         except (ValueError, NetworkXException):
-            return rejected(_reason(why) if closed else "no_path")
+            # Without the edges over land (also those found on earlier gaps) no path is left.
+            return rejected(_reason(why) if why or _connected(a, b) else "no_path")
         if not nodes or len(nodes) < 2 or not isfinite(weight) or weight <= 0:
-            return rejected(_reason(why) if closed else "no_path")
+            return rejected("no_path")
         graph_nodes = [list(node) for node in nodes]
 
         # searoute joins each fix to its nearest graph node, which can lie behind the ship, so
@@ -313,7 +375,7 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
                     distance)  # fmt: skip
         nodes = back[::-1][1:] or nodes
         path = [a, *nodes, b]
-        length, failed, through = 0, set(), set()
+        length, failed, through, bad = 0, set(), set(), False
         for i, (p, q) in enumerate(pairwise(path)):
             if abs(p[0] - q[0]) > 180 or abs(q[0]) > 180 or abs(q[1]) > 90:
                 return rejected("unsafe_path")
@@ -338,18 +400,29 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
                 ok, reason, crossed = passable(p, q, span, verdict)
                 through |= crossed
                 if not ok:
-                    failed.add(_edge(tuple(u), tuple(v)))
+                    bad = True
+                    key = _edge(tuple(u), tuple(v))
+                    if reason == "route_crosses_land" and edge_verdict(*key)[0]:
+                        # Over land for every ship: replaced by a detour beside it, if one clears.
+                        close_over_land(*key)
+                    else:
+                        failed.add(key)
                     why.add(reason)
             length += span
-        if not failed:
+        if not bad:
             break
-        # Drop the edges over land and look for the next shortest path without them.
+        # Drop the edges over land (or closed to this ship) and look for the next shortest path.
         closed |= failed
     else:
         return rejected(_reason(why))
+    # A route that had to leave out a canal too small for the ship and became too long or too
+    # fast is disclosed as refused for the ship's size.
+    small = "ship_too_large_for_passage" in why
     if length > limit:
-        return rejected("speed")
-    if length > km * 5 or length <= km + 0.001:
+        return rejected("ship_too_large_for_passage" if small else "speed")
+    if length > km * 5:
+        return rejected("ship_too_large_for_passage" if small else "invalid_detour")
+    if length <= km + 0.001:
         return rejected("invalid_detour")
     if overlaps(path, track, distance):
         return rejected("overlaps_track")
@@ -357,6 +430,14 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
     if through:
         result["passages"] = sorted(through)
     return result
+
+
+def _connected(a, b):
+    try:
+        shortest(a, b, over_land=False)
+    except (ValueError, NetworkXException):
+        return False
+    return True
 
 
 def _reason(why):

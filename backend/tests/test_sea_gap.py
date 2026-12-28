@@ -32,9 +32,8 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
     old = leg_emissions(fixes, LARGE, MRV, 2)
     result = leg_emissions(fixes, LARGE, MRV)
     assert old.nm * 1.852 == pytest.approx(917.8, abs=1)
-    # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures;
-    # 1,470 km before the graph edges within 0.5 km of land were closed.
-    assert result.nm * 1.852 == pytest.approx(1481, abs=2)
+    # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures.
+    assert result.nm * 1.852 == pytest.approx(1470, abs=2)
     path = result.repairs[0]["path"]
     for a, n1, n2 in ((path[0], path[1], path[2]), (path[-1], path[-2], path[-3])):
         hop = _haversine_nm(a[1], a[0], n1[1], n1[0]) + _haversine_nm(n1[1], n1[0], n2[1], n2[0])
@@ -102,7 +101,8 @@ def test_kiel_canal_transit_is_allowed():
     # 236 m long: too long for the canal, too slow to go around Skagen in 20 h.
     long = VesselStatic(mmsi=SHIP.mmsi, length_m=236)
     result = leg_emissions(fixes, long, MRV)
-    assert not result.repairs and result.rejected[0]["reason"] == "speed"
+    assert not result.repairs
+    assert result.rejected[0]["reason"] == "ship_too_large_for_passage"
     assert result.nm == leg_emissions(fixes, long, MRV, 2).nm
     with duckdb.connect(":memory:") as db:
         migrate(db)
@@ -149,6 +149,7 @@ def test_a_route_with_no_way_round_the_land_is_not_repaired(monkeypatch):
 
     # Every graph edge over land: nothing is left to route through.
     monkeypatch.setattr(sea_gap, "edge_verdict", lambda u, v: (True, frozenset()))
+    monkeypatch.setattr(sea_gap, "OVER_LAND", set())
     fixes = [(START, 41.07957, 2.807113, 17.6, 0),
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     result = leg_emissions(fixes, SHIP, MRV)
@@ -247,8 +248,9 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert gap["snaps"] == {}
-    # South of Kythira: the graph edge past Cape Malea comes within 0.5 km of land (2,000 km).
-    assert gap["filled_km"] == pytest.approx(2068.7, abs=1)
+    # The graph edge past Cape Malea comes within 0.5 km of land: a waypoint 1 to 30 km beside
+    # it takes the route clear (2,000 km before).
+    assert gap["filled_km"] == pytest.approx(2005.3, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -910,3 +912,17 @@ def test_a_real_hot_position_counts_on_an_unstamped_leg_too():
     _run(leg)
     _run(clean)
     assert _state(leg)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+def test_an_edge_near_an_islet_is_bent_beside_it_not_dropped_for_a_long_way_round():
+    # Singapore Strait to Colombo, 20 to 24 December. Dropping the graph edge north of Sumatra
+    # that passes an islet within 0.5 km sent the route 666 km round; a waypoint beside the
+    # edge keeps it clear at about the same length.
+    fixes = [(datetime(2026, 12, 20, 15, 11, 26), 1.92555, 102.28629, 17.5, 0),
+             (datetime(2026, 12, 24, 18, 27, 11), 6.94618, 79.82902, 17.5, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert gap["filled_km"] == pytest.approx(2763.3, abs=3)
+    path = gap["path"]
+    for p, q in zip(path, path[1:]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
