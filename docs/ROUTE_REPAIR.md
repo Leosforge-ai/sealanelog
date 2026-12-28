@@ -22,7 +22,9 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    the shortest path on the available maritime graph, including connectors to the actual fixes.
    Every part of the route, the network's own edges included, must keep 0.5 km from GSHHG land
    outside the allowed passage areas (below): sampled on a grid 100 m apart along the line and
-   across it out to the margin, the margin narrowing near either end of the edge. Method 4
+   across it out to the margin, and on discs of the margin's radius round both ends, so the full
+   0.5 km holds at every vertex too. Only a join from one of the ship's real fixes narrows the
+   margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
    trusted interior network edges; on the 28 December copy 475 stored routes crossed land or the
    margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
    Malea, islets off north Sumatra). A whole graph edge is checked once per process. An edge over
@@ -76,9 +78,12 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
 straits where the coarse GSHHG shoreline hides navigable water. Inside them land does not block a
 route. An area is a box and a corridor: a land sample is ignored only inside the box and within the
 area's width of one of its lines. The lines are the searoute-py graph edges through the box, and for
-the Kiel Canal, which the graph lacks, its own line (centre line from SeaLaneLog's AIS positions of
-ships under way in the canal, 14 to 28 December 2026, joined to the graph nodes on the Elbe and in
-Kiel Bay), added to the graph as a route.
+the Kiel Canal, which the graph lacks, its own line, added to the graph as a route: the centre line
+of 123,449 AIS positions of 724 ships under way in the canal, 14 to 28 December 2026, all received
+from Open Waters (personal tier), as cell medians smoothed to 32 points and joined to the graph
+nodes on the Elbe and in Kiel Bay. Open Waters allows non-commercial use within its published
+limits, and its volunteer aggregate is ODbL: the line is a derived database, credited "Contains
+data from Open Waters", published in `passages.json` under ODbL 1.0, non-commercial use only.
 
 The list was derived from where stored method 4 routes crossed land on the 28 December 2026
 production copy: every edge within 0.5 km of land was clustered, and each cluster that is a canal,
@@ -133,9 +138,10 @@ that copy.
 Size-limit sources: Kiel Canal, Wasserstraßen- und Schifffahrtsverwaltung des Bundes (235 m, 32.5 m,
 9.5 m; ships at the largest length and beam have less draught); Corinth Canal, Corinth Canal S.A.
 commercial brochure 2026 (largest breadth 22.5 m, maximum draught 6.50 m; navigable width 24.6 m,
-no length limit published); Menai Strait, no published limit: Caernarfon Harbour Trust pilotage
-regulations 2023 (a pilot for over 50 m or 3.5 m draught in the Swellies) and Caernarfon port
-capacity (75 m length, 3.0 m draught), Britannia Bridge 27.4 m air draught (not in AIS); Suez Canal
+no length limit published); Menai Strait, estimated, since no published limit was found: 75 m length
+and 3.0 m draught are Caernarfon's accepted vessel size in the UK Ports Directory (another directory
+lists 72 m), next to the Caernarfon Harbour Trust pilotage regulations 2023 (a pilot in the Swellies
+above 50 m or 3.5 m draught); Britannia Bridge 27.4 m air draught (not in AIS); Suez Canal
 Authority (66 ft, 20.1 m draught); Autoridad del Canal de Panamá, Neopanamax locks (366 m, 51.25 m,
 15.2 m). The Seto Inland Sea is an area as a whole: it is reached only through narrow straits, and
 its graph edges approximate the fairways between its islands.
@@ -254,7 +260,9 @@ changed since the backup.
 - Canal and strait size limits: Wasserstraßen- und Schifffahrtsverwaltung des Bundes (Kiel
   Canal), [Corinth Canal S.A.](https://corinthcanal.com/), Caernarfon Harbour Trust (Menai Strait),
   Suez Canal Authority, Autoridad del Canal de Panamá; published facts copied by hand into
-  `passages.json` with their source. The Kiel Canal line comes from SeaLaneLog's own AIS positions.
+  `passages.json` with their source; the Menai Strait values are estimates.
+- Kiel Canal line: derived from [Open Waters](https://openwaters.io/license/) AIS positions.
+  Contains data from Open Waters, ODbL 1.0; non-commercial use only.
 - The credits also appear in the About page source table, the README and
   [DATA_SOURCES.md](DATA_SOURCES.md).
 

@@ -104,8 +104,14 @@ export const sources = [
   {
     name: 'Canal and strait size limits',
     use: 'Closing the Kiel and Corinth canals, the Menai Strait, Suez and Panama to estimated routes of ships too large for them.',
-    licence: 'Size limits of the Kiel Canal (WSV: 235 m length, 32.5 m beam, 9.5 m draught), Corinth Canal (Corinth Canal S.A. 2026: 22.5 m beam, 6.5 m draught), Menai Strait (Caernarfon Harbour Trust and port capacity: 75 m, 3.0 m), Suez Canal (Suez Canal Authority: 20.1 m draught) and Panama Canal (Autoridad del Canal de Panamá, Neopanamax locks: 366 m, 51.25 m, 15.2 m).',
+    licence: 'Size limits of the Kiel Canal (WSV: 235 m length, 32.5 m beam, 9.5 m draught), Corinth Canal (Corinth Canal S.A. 2026: 22.5 m beam, 6.5 m draught), Menai Strait (estimated, no published limit: Caernarfon’s accepted size, 75 m and 3.0 m), Suez Canal (Suez Canal Authority: 20.1 m draught) and Panama Canal (Autoridad del Canal de Panamá, Neopanamax locks: 366 m, 51.25 m, 15.2 m).',
     href: 'https://corinthcanal.com/',
+  },
+  {
+    name: 'Kiel Canal line',
+    use: 'Route of the Kiel Canal, which the sea-lane network lacks, derived from Open Waters AIS positions of ships in the canal.',
+    licence: 'Contains data from Open Waters, ODbL 1.0; non-commercial use only.',
+    href: 'https://openwaters.io/license/',
   },
 ]
 
@@ -128,6 +134,7 @@ const usedForDe: Record<string, string> = {
   'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
   'searoute-py / Eurostat SeaRoute / ORNL': 'Seewegenetz, mit dem der Seeweg einer abgeschlossenen Fahrt geschätzt wird, wo AIS-Positionen fehlen. Nur der geschätzte Weg wird gezeichnet und gemessen; das Netz selbst wird nicht veröffentlicht.',
   'GSHHG / roaring-landmask': 'Landprüfung der direkten Strecke und jedes Teils eines geschätzten Seewegs außerhalb gelisteter Kanäle, Flüsse und Meerengen.',
+  'Kiel Canal line': 'Verlauf des Nord-Ostsee-Kanals, der im Seewegenetz fehlt, abgeleitet aus Open-Waters-AIS-Positionen der Schiffe im Kanal.',
   'Canal and strait size limits': 'Sperrt Nord-Ostsee-Kanal, Kanal von Korinth, Menai Strait, Suez- und Panamakanal für geschätzte Wege von Schiffen, die zu groß dafür sind.',
 }
 function AboutEn() {
@@ -211,6 +218,8 @@ function AboutEn() {
         We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
         {' '}and GSHHG. Every part of the route, the network’s own edges included, must stay 0.5 km clear of land,
         except inside a listed canal, river, port channel or narrow strait, where the coarse coastline hides the water.
+        The full 0.5 km holds along every edge and round every turn; it narrows only on the join to one of the ship’s
+        own positions, to the distance from that position, and for a position in a port from 5 km out.
         When an edge fails we try the next shortest route without it; when none is left, the gap is not repaired.
         A position mapped on land inside a known port or terminal connects to the nearest network node.
         The estimated distance includes that river or estuary approach. Other land positions are rejected.
@@ -352,7 +361,8 @@ function AboutDe() {
         und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir
         mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Jeder Teil des Weges, auch die Strecken des Netzes,
         muss 0,5 km Abstand zum Land halten, außer in gelisteten Kanälen, Flüssen, Hafenzufahrten und engen Meerengen, wo die grobe
-        Küstenlinie das Wasser verdeckt. Scheitert eine Strecke, versuchen wir den nächstkürzesten Weg ohne sie; bleibt keiner, wird die Lücke nicht repariert.
+        Küstenlinie das Wasser verdeckt. Die vollen 0,5 km gelten auf jeder Strecke und an jedem Knick; nur auf dem Anschluss an eine
+        echte Position des Schiffs verringern sie sich auf den Abstand zu dieser Position, bei einer Position im Hafen ab 5 km davor. Scheitert eine Strecke, versuchen wir den nächstkürzesten Weg ohne sie; bleibt keiner, wird die Lücke nicht repariert.
         Liegt eine Position laut Karte an Land, verbinden wir sie nur in bekannten Häfen oder Terminals
         mit dem nächsten Netzknoten. Die geschätzte Strecke enthält auch diese Zufahrt.
         Eine Schätzung wird

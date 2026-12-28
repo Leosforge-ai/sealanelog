@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta
+from math import cos, hypot, radians
 
 import duckdb
 import pytest
@@ -12,7 +13,7 @@ from app.db.lake_flusher import EVENTS
 from app.db.writer import apply_repairs, store_repair
 from app.engines.emissions import METHOD_VERSION
 from app.engines.port_calls import PortIndex, PortZone
-from app.engines.sea_gap import crosses, near_land
+from app.engines.sea_gap import crosses, land, near_land
 from app.engines.voyages import _haversine_nm, leg_emissions
 from app.schemas import Port, VesselEmissionsMRV, VesselStatic
 
@@ -250,7 +251,7 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
     assert gap["snaps"] == {}
     # The graph edge past Cape Malea comes within 0.5 km of land: a waypoint 1 to 30 km beside
     # it takes the route clear (2,000 km before).
-    assert gap["filled_km"] == pytest.approx(2005.3, abs=1)
+    assert gap["filled_km"] == pytest.approx(2003.8, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -926,3 +927,71 @@ def test_an_edge_near_an_islet_is_bent_beside_it_not_dropped_for_a_long_way_roun
     for p, q in zip(path, path[1:]):
         km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
         assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
+    # Between the two joins to the fixes, the whole margin, vertices included.
+    for p, q in zip(path[1:-1], path[2:-1]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert _off_land_everywhere(p, q, km, margin_km=0.48, step_km=0.1)
+
+
+def test_a_link_across_the_antimeridian_is_no_corridor_of_an_allowed_area():
+    # The graph's seam links (180 to -180 E) passed every box's longitude test, so Suez, the
+    # Dardanelles, Sabine-Neches and the Mississippi each exempted a band round the globe: a
+    # 24-hour gap from 32.21E 30N to 32.5E 29.7N was drawn 33 km inland across Egypt.
+    import searoute
+
+    from app.engines.passages import areas
+
+    for area in areas():
+        assert all(abs(p[0] - q[0]) <= 180 for p, q in area.segments), area.id
+    canal = [(u, v) for u, v, data in searoute.setup_M("networkx").edges(data=True)
+             if data.get("passage") == "suez"]  # fmt: skip
+
+    def off_canal_km(x, y):
+        kx = 111.2 * cos(radians(y))
+        best = 1e9
+        for (ax, ay), (bx, by) in canal:
+            dx, dy, px, py = (bx - ax) * kx, (by - ay) * 111.2, (x - ax) * kx, (y - ay) * 111.2
+            t = max(0.0, min(1.0, (px * dx + py * dy) / (dx * dx + dy * dy or 1.0)))
+            best = min(best, hypot(px - t * dx, py - t * dy))
+        return best
+
+    fixes = [(START, 30.0, 32.21, 12, 0), (START + timedelta(hours=24), 29.7, 32.5, 12, 0)]
+    for gap in leg_emissions(fixes, SHIP, MRV).repairs:
+        path = gap["path"]
+        for p, q in zip(path, path[1:]):
+            for i in range(1, 200):
+                x, y = p[0] + (q[0] - p[0]) * i / 200, p[1] + (q[1] - p[1]) * i / 200
+                if land().contains(x, y):
+                    assert off_canal_km(x, y) <= 2.0, (x, y)
+
+
+def _off_land_everywhere(p, q, km, margin_km=0.5, step_km=0.05):
+    """Land on or within ``margin_km`` of a straight edge, its two ends included, checked on a
+    grid independent of the code under test (no narrowing towards either end)."""
+    from math import ceil, pi, sin
+
+    kx = 111.2 * cos(radians((p[1] + q[1]) / 2))
+    steps = max(1, ceil(km / step_km))
+    rings = max(1, ceil(margin_km / step_km))
+    for i in range(steps + 1):
+        x, y = p[0] + (q[0] - p[0]) * i / steps, p[1] + (q[1] - p[1]) * i / steps
+        for r in range(rings + 1):
+            radius = margin_km * r / rings
+            turns = max(1, ceil(2 * pi * radius / step_km))
+            for k in range(turns):
+                a = 2 * pi * k / turns
+                if land().contains(x + radius * cos(a) / kx, y + radius * sin(a) / 111.2):
+                    return False
+    return True
+
+
+def test_interior_edges_keep_the_full_margin_also_at_their_vertices():
+    # The margin narrowed towards every vertex, so both graph edges at 120.153E 22.964N (off
+    # Tainan) were accepted 210 m from GSHHG land; the text promises 0.5 km.
+    from app.engines.sea_gap import _edge, edge_verdict
+
+    node = (120.153351, 22.964479)
+    for other in ((120, 23.009311), (120.140991, 22.702108)):
+        km = _haversine_nm(node[1], node[0], other[1], other[0]) * 1.852
+        assert not _off_land_everywhere(node, other, km)
+        assert edge_verdict(*_edge(node, other))[0]

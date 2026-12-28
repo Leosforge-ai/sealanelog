@@ -3,7 +3,7 @@
 from datetime import UTC
 from functools import cache
 from itertools import pairwise
-from math import ceil, copysign, cos, hypot, isfinite, radians
+from math import ceil, copysign, cos, hypot, isfinite, pi, radians, sin
 from threading import RLock
 
 import networkx
@@ -62,8 +62,12 @@ def port_index(db):
     return PortIndex(active_ports(ports), terminal_zones())
 
 
-def _samples(a, b, km, margin_km, step_km):
-    """Points of a straight join, centre line first, then the margin on both sides."""
+def _samples(a, b, km, margin_km, step_km, taper="both"):
+    """Points of a straight join, centre line first, then the margin on both sides.
+
+    ``taper`` says where the margin narrows to the distance from an end: ``"both"``, ``"start"``
+    (only at ``a``, a ship's real position) or ``"none"``. An end without narrowing gets the
+    whole margin round it, a disc of samples, so a vertex keeps it in every direction."""
     steps = max(1, ceil(km / step_km))
     scale = cos(radians((a[1] + b[1]) / 2)) or 1e-9
     dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
@@ -75,14 +79,25 @@ def _samples(a, b, km, margin_km, step_km):
     yield from centre
     lanes = max(1, ceil(margin_km / step_km))
     for i, (x, y) in enumerate(centre, start=1):
-        margin = min(margin_km, min(i, steps - i) * km / steps)
+        near = {"both": min(i, steps - i), "start": i, "none": steps}[taper]
+        margin = min(margin_km, near * km / steps)
         for k in range(1, lanes + 1):
             offset = margin * k / lanes
             yield x + nx * offset, y + ny * offset
             yield x - nx * offset, y - ny * offset
+    ends = {"both": (), "start": (b,), "none": (a, b)}[taper]
+    for x, y in ends:
+        yield x, y
+        for k in range(1, lanes + 1):
+            radius = margin_km * k / lanes
+            turns = max(8, ceil(2 * pi * radius / step_km))
+            for j in range(turns):
+                angle = 2 * pi * j / turns
+                yield (x + radius * cos(angle) / 111.2 / scale,
+                       y + radius * sin(angle) / 111.2)  # fmt: skip
 
 
-def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
+def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="both"):
     """Whether a straight join passes over land or within ``margin_km`` of it.
 
     Sampled on a grid ``step_km`` (100 m) apart along the line and across it out to the margin
@@ -90,14 +105,14 @@ def near_land(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
     line is tested first, over its whole length. Near either end the margin narrows to the
     distance from that end, so a fix may lie close to the shore while the join beyond it still
     keeps clear."""
-    return any(land().contains(x, y) for x, y in _samples(a, b, km, margin_km, step_km))
+    return any(land().contains(x, y) for x, y in _samples(a, b, km, margin_km, step_km, taper))
 
 
-def _scan(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
+def _scan(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="none"):
     """The first sample of a join on land outside the allowed areas (or None), and the ids of
     the areas whose land it crosses before it."""
     through = set()
-    for x, y in _samples(a, b, km, margin_km, step_km):
+    for x, y in _samples(a, b, km, margin_km, step_km, taper):
         if land().contains(x, y):
             area = passages.area_at(x, y)
             if area is None:
@@ -106,10 +121,11 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
     return None, frozenset(through)
 
 
-def land_check(a, b, km, margin_km=MARGIN_KM, step_km=0.1):
+def land_check(a, b, km, margin_km=MARGIN_KM, step_km=0.1, taper="none"):
     """``near_land`` outside the allowed passage areas: whether land outside them blocks the
-    join, and the ids of the areas whose land it crosses (where size limits apply)."""
-    point, through = _scan(a, b, km, margin_km, step_km)
+    join, and the ids of the areas whose land it crosses (where size limits apply). The whole
+    margin applies along the join and round both ends unless ``taper`` says otherwise."""
+    point, through = _scan(a, b, km, margin_km, step_km, taper)
     return point is not None, through
 
 
@@ -330,9 +346,9 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
                 return rejected("endpoint_on_land")
             snaps[side] = match[0].port_id
 
-    def passable(p, q, km, verdict=None):
+    def passable(p, q, km, verdict=None, taper="none"):
         # Land outside the allowed areas blocks a join; so does an area too small for the ship.
-        blocked, through = verdict or land_check(p, q, km)
+        blocked, through = verdict or land_check(p, q, km, taper=taper)
         if blocked:
             return False, "route_crosses_land", through
         small = [area for area in passages.areas()
@@ -340,12 +356,15 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
         return not small, "ship_too_large_for_passage", through
 
     def clear(p, q):
-        # Joins from a fix to the graph keep a sea margin: they must not clip a cape or islet.
+        # Joins from a fix ``p`` to the graph keep a sea margin: they must not clip a cape or
+        # islet. Only towards the fix, a real position of the ship, the margin narrows to the
+        # distance from it; at the graph end it is whole.
         km = distance(p[1], p[0], q[1], q[0]) * 1.852
-        return abs(p[0] - q[0]) <= 180 and passable(p, q, km)[0]
+        return abs(p[0] - q[0]) <= 180 and passable(p, q, km, taper="start")[0]
 
     def clear_from_port(p, q):
-        # A snapped fix lies on the coarse shoreline of its port: land counts only beyond it.
+        # A snapped fix lies on the coarse shoreline of its port: land counts only beyond 5 km
+        # from it, the margin narrowing towards that point as towards a fix.
         km = distance(p[1], p[0], q[1], q[0]) * 1.852
         if km <= PORT_KM:
             return True
@@ -383,7 +402,7 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
             side = "start" if i == 0 else "end" if i == len(nodes) else None
             if not isfinite(span):
                 return rejected("unsafe_path")
-            if side and side not in snaps and not clear(p, q):
+            if side and side not in snaps and not (clear(p, q) if side == "start" else clear(q, p)):
                 return rejected("unsafe_path")
             # A port approach may cross the coarse shoreline only near the port itself, and
             # longer than this the graph does not reach the port (Barranquilla to Santa Marta).

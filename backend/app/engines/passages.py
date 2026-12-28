@@ -3,9 +3,10 @@ route may cross the coarse GSHHG shoreline. Coordinates here are GeoJSON ``[lon,
 
 The list lives in ``passages.json`` (versioned, each area with its reason, evidence and source).
 An area is a box and a corridor: the land test ignores a point only inside the box and within
-``width_km`` of one of the area's lines. The lines are the sea-lane graph edges passing through
-the box (``"graph": true``) and the area's own ``lines``; ``"route": true`` adds those lines to
-the graph as navigable edges (the graph lacks the Kiel Canal). Size ``limits`` close an area to
+``width_km`` of one of the area's lines, so only the part of an edge inside the box is exempt.
+The lines are the sea-lane graph edges passing through the box (``"graph": true``), never a link
+across the antimeridian, and the area's own ``lines``; ``"route": true`` adds those lines to the
+graph as navigable edges (the graph lacks the Kiel Canal). Size ``limits`` close an area to
 ships known to be longer, wider or deeper than it allows; an unknown dimension does not close it.
 
 Audit of stored routes on a copy: ``uv run python -m app.engines.passages --database copy.duckdb``.
@@ -59,6 +60,9 @@ def _through(edge, box, step_km=1.0):
     """Whether a straight graph edge passes through a box (sampled about every kilometre)."""
     (ax, ay), (bx, by) = edge
     x0, y0, x1, y1 = box
+    if abs(ax - bx) > 180:
+        # A link across the antimeridian is no straight line through the box.
+        return False
     if max(ax, bx) < x0 or min(ax, bx) > x1 or max(ay, by) < y0 or min(ay, by) > y1:
         return False
     steps = max(1, ceil(hypot((bx - ax) * KM_PER_DEG, (by - ay) * KM_PER_DEG) / step_km))
@@ -79,7 +83,8 @@ def areas() -> tuple[Area, ...]:
     for raw in document()["areas"]:
         box = tuple(raw["box"])
         lines = [tuple(tuple(p) for p in line) for line in raw.get("lines", [])]
-        segments = [(p, q) for line in lines for p, q in zip(line, line[1:], strict=False)]
+        segments = [(p, q) for line in lines for p, q in zip(line, line[1:], strict=False)
+                    if abs(p[0] - q[0]) <= 180]  # fmt: skip
         if raw.get("graph"):
             segments += [edge for edge in edges if _through(edge, box)]
         route = tuple(lines) if raw.get("route") else ()
@@ -97,24 +102,48 @@ def version() -> int:
 
 
 def audit(db, distance) -> dict:
-    """Stored repaired routes with land, within the 0.5 km margin, outside the allowed areas."""
-    from app.engines.sea_gap import land_check
+    """Stored repaired routes with land, or within the 0.5 km margin, outside the allowed areas,
+    checked as the repair checks them: the whole margin along every edge and round every vertex,
+    narrowing only on a join from one of the ship's fixes (towards the fix) and, for a fix
+    snapped to a port, beyond 5 km from it. Links across the antimeridian are counted apart."""
+    from app.engines.sea_gap import PORT_KM, land_check
 
-    rows = db.execute("SELECT voyage_id, segments FROM voyage_repairs WHERE repaired").fetchall()
-    found, used = [], {}
-    for key, segments in rows:
+    rows = db.execute("""SELECT r.voyage_id, r.segments, e.method_version FROM voyage_repairs r
+                         LEFT JOIN voyage_emissions e USING (voyage_id)
+                         WHERE r.repaired""").fetchall()  # fmt: skip
+    found, seam, used, by_version = [], [], {}, {}
+    for key, segments, method in rows:
         for gap in json.loads(segments):
             if "path" not in gap:
                 continue
-            path = gap["path"]
-            for p, q in zip(path, path[1:], strict=False):
-                blocked, through = land_check(p, q, distance(p[1], p[0], q[1], q[0]) * 1.852)
+            path, last = gap["path"], len(gap["path"]) - 2
+            for i, (p, q) in enumerate(zip(path, path[1:], strict=False)):
+                if abs(p[0] - q[0]) > 180:
+                    seam.append({"voyage_id": key, "start": gap["start"], "edge": [p, q]})
+                    break
+                taper = "none"
+                if i in (0, last):
+                    # From the fix towards the graph; from 5 km out for a fix in a port.
+                    taper = "start"
+                    if i == last and i != 0:
+                        p, q = q, p
+                    km = distance(p[1], p[0], q[1], q[0]) * 1.852
+                    if ("start" if i == 0 else "end") in gap.get("snaps", {}):
+                        if km <= PORT_KM:
+                            continue
+                        t = PORT_KM / km
+                        p = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+                blocked, through = land_check(p, q, distance(p[1], p[0], q[1], q[0]) * 1.852,
+                                              taper=taper)  # fmt: skip
                 for area in through:
                     used.setdefault(area, set()).add((key, gap["start"]))
                 if blocked:
-                    found.append({"voyage_id": key, "start": gap["start"], "edge": [p, q]})
+                    found.append({"voyage_id": key, "start": gap["start"], "edge": [p, q],
+                                  "method_version": method})  # fmt: skip
+                    by_version[method] = by_version.get(method, 0) + 1
                     break
-    return {"routes_with_land_outside_areas": len(found), "examples": found[:20],
+    return {"routes_with_land_outside_areas": len(found), "by_method_version": by_version,
+            "routes_with_antimeridian_links": len(seam), "examples": found[:20],
             "routes_through_area": {k: len(v) for k, v in sorted(used.items())}}
 
 

@@ -170,7 +170,7 @@
      ]
     ]
    ],
-   "line_source": "Centre line from the AIS positions of ships under way (3 to 12 kn) in the canal, 14 to 28 December 2026, joined to the graph nodes on the Elbe and in Kiel Bay.",
+   "line_source": "Centre line derived from 123,449 AIS positions of 724 ships under way (3 to 12 kn) in the canal, 14 to 28 December 2026, all received from Open Waters (openwaters.io, personal tier), cell medians smoothed and simplified to 32 points, joined to the sea-lane graph nodes on the Elbe and in Kiel Bay. Open Waters terms: the APIs are free for non-commercial use within their published limits (https://openwaters.io/terms/); volunteer receptions are CC0 and the volunteer aggregate is ODbL (https://openwaters.io/license/). The line is a derived database: Contains data from Open Waters, ODbL 1.0; published here under ODbL 1.0; non-commercial use only, like the personal-tier positions it comes from.",
    "limits": {
     "length_m": 235,
     "beam_m": 32.5,
@@ -181,7 +181,8 @@
     "method_4_routes_over_land_inside": 27,
     "method_5_routes_through": 55,
     "named_by_owner": true
-   }
+   },
+   "line_licence": "ODbL 1.0 (derived from Open Waters AIS); attribution: Contains data from Open Waters"
   },
   {
    "id": "corinth_canal",
@@ -223,7 +224,8 @@
    "limits": {
     "length_m": 75,
     "draught_m": 3.0,
-    "source": "No published limit for the strait. Caernarfon Harbour Trust pilotage regulations 2023 (pilot for over 50 m or 3.5 m draught in the Swellies) and Caernarfon port capacity (75 m length, 3.0 m draught, https://ports.org.uk/port.asp?id=262); Britannia Bridge 27.4 m air draught (not in AIS)."
+    "source": "Estimated: no published size limit for the Menai Strait was found. Length 75 m and draught 3.0 m are Caernarfon's accepted vessel size as listed by the UK Ports Directory (https://ports.org.uk/port.asp?id=262; another directory lists 72 m and 3.0 m); Caernarfon Harbour Trust pilotage regulations 2023 require a pilot in the Swellies above 50 m length or 3.5 m draught (https://www.caernarfonharbour.org.uk/wp-content/uploads/Pilotage-Regulations-2023.pdf); Britannia Bridge 27.4 m air draught at MHWS (not in AIS).",
+    "estimated": true
    },
    "evidence": {
     "method_4_routes_over_land_inside": 2,

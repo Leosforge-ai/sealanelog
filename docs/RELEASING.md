@@ -8,7 +8,7 @@ A change is judged by its effect on these, and only these:
 
 1. **The API**: every `/api/...` path, its parameters and response fields, and the `/ws/live` messages.
 2. **The Gold data model**: the Gold tables and columns, their meaning and units, and the snapshot layout in the lake (`gold/snapshot=YYYY-MM-DD/<table>.parquet`).
-3. **The contract** with the Carbon-Agents repository (`CONTRACT_CARBON_AGENTS.md`). It is frozen; any change to it is a major change.
+3. **The cross-repository contract** (`CONTRACT_CARBON_AGENTS.md`). It is frozen; any change to it is a major change.
 4. **Data promises**: what is collected, retention periods and removal rules, as stated in the privacy notice and on the About page.
 5. **Configuration**: the names and meaning of environment variables.
 
