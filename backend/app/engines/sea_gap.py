@@ -14,6 +14,7 @@ from roaring_landmask import LandmaskProvider, RoaringLandmask
 
 from app.db.connection import read_rows
 from app.engines import passages
+from app.engines.once import once
 from app.engines.port_calls import PortIndex
 from app.geo import Point
 from app.schemas import Port
@@ -36,7 +37,18 @@ DETOUR_KM = (1, 2, 3, 5, 8, 12, 20, 30)
 _graph_lock = RLock()
 
 
-@cache
+def preload() -> None:
+    """Load the land mask, the coastline, the passage areas and the sea-lane graph now (about
+    1.5 GB, ten seconds), so that no repair inside the writer pays for the first load."""
+    from app.engines import coastline
+
+    land()
+    coastline.load()
+    passages.areas()
+    graph()
+
+
+@once
 def land():
     return RoaringLandmask.new_with_provider(LandmaskProvider.Gshhg)
 
@@ -106,36 +118,42 @@ def _first_unexempt(xs, ys, exempt, through):
     return None if k is None else (float(xs[k]), float(ys[k]))
 
 
-def _scan_coastline(a, b, km, margin_km, taper, exempt):
+def _scan_coastline(a, b, km, margin_km, taper, exempt, centre_first=False):
     """``_scan`` against the exact GSHHG boundary (see ``coastline``): every boundary point within
     the margin lies within half the sample spacing of a sample tested out to the margin plus that
     half spacing. Land with no boundary that close covers the join, which its centre line finds
-    (sampled every 100 m)."""
+    (sampled every 100 m). ``centre_first`` tests the cheap centre line first (same answer,
+    another first point), for callers that need only whether the join is blocked."""
     from app.engines import coastline
 
     slack = coastline.SAMPLE_KM / 2
     through: set = set()
-    xs, ys = coastline.samples(a, b, margin_km + slack)
-    if len(xs):
-        gap, margin = _nearness(a, b, xs, ys, margin_km, taper)
-        hit = np.flatnonzero(gap <= margin + slack)
-        if len(hit):
-            hit = hit[np.argsort(gap[hit])]
-            point = _first_unexempt(xs[hit], ys[hit], exempt, through)
-            if point:
-                return point, frozenset(through)
-    steps = max(1, ceil(km / 0.1))
-    f = np.arange(steps + 1) / steps
-    cx, cy = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
-    inland = land().contains_many(np.ascontiguousarray(cx), np.ascontiguousarray(cy))
-    if inland.any():
-        point = _first_unexempt(cx[inland], cy[inland], exempt, through)
-        if point:
+
+    def boundary():
+        xs, ys = coastline.samples(a, b, margin_km + slack)
+        if len(xs):
+            gap, margin = _nearness(a, b, xs, ys, margin_km, taper)
+            hit = np.flatnonzero(gap <= margin + slack)
+            if len(hit):
+                hit = hit[np.argsort(gap[hit])]
+                return _first_unexempt(xs[hit], ys[hit], exempt, through)
+        return None
+
+    def centre():
+        steps = max(1, ceil(km / 0.1))
+        f = np.arange(steps + 1) / steps
+        cx, cy = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+        inland = land().contains_many(np.ascontiguousarray(cx), np.ascontiguousarray(cy))
+        return _first_unexempt(cx[inland], cy[inland], exempt, through) if inland.any() else None
+
+    for check in (centre, boundary) if centre_first else (boundary, centre):
+        if point := check():
             return point, frozenset(through)
     return None, frozenset(through)
 
 
-def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=True):
+def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=True,
+          centre_first=False):
     """The first point of land within the margin of a straight join that no allowed area exempts
     (or None), and the ids of the areas whose land lies within it.
 
@@ -149,7 +167,7 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
     if not hasattr(lm, "shapes"):
         # A land mask without geometry (a test double).
         return _scan_raster(a, b, km, margin_km, step_km, taper, exempt)
-    point, through = _scan_coastline(a, b, km, margin_km, taper, exempt)
+    point, through = _scan_coastline(a, b, km, margin_km, taper, exempt, centre_first)
     if point is None and through:
         point, more = _scan_raster(a, b, km, margin_km, step_km, taper, exempt)
         through = through | more
@@ -225,6 +243,8 @@ def _scan_raster(a, b, km, margin_km, step_km, taper, exempt):
     many = getattr(lm, "contains_many", None)
     # Nearest cells first: land close to the join is found soonest.
     for cx0, cy0 in zip(cx[close][order], cy[close][order], strict=True):
+        if exempt and passages.covers(cx0 - half, cy0 - half, cx0 + half, cy0 + half):
+            continue  # all land in this cell lies inside an allowed corridor
         lat_step = step_km / 111.2
         lon_step = step_km / (111.2 * (cos(radians(cy0)) or 1e-9))
         ys = cy0 - half + np.arange(ceil(cell / lat_step) + 1) * lat_step
@@ -261,11 +281,11 @@ def land_check(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none"):
     """``near_land`` outside the allowed passage areas: whether land outside them blocks the
     join, and the ids of the areas whose land it crosses (where size limits apply). The whole
     margin applies along the join and round both ends unless ``taper`` says otherwise."""
-    point, through = _scan(a, b, km, margin_km, step_km, taper)
+    point, through = _scan(a, b, km, margin_km, step_km, taper, centre_first=True)
     return point is not None, through
 
 
-@cache
+@once
 def graph():
     """searoute's graph with the lines of the passage areas that are routes (the Kiel Canal)."""
     marnet = searoute.setup_M("networkx")

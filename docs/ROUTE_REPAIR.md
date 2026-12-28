@@ -33,7 +33,7 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    thinner than any raster. (A 100 m grid missed GSHHG land 491 m from an edge off Donegal, a
    10 m grid a tip 499.0 m from a join off Port Said.) Only a join from one of the ship's real fixes narrows the
    margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
-   trusted interior network edges; on the 28 December copy 514 stored routes crossed land or the
+   trusted interior network edges; on the 28 December copy 650 stored routes crossed land or the
    margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
    Malea, islets off north Sumatra). A whole graph edge is checked once per process. An edge over
    land is replaced by a detour: a waypoint beside it, where it first meets land, 1 to 30 km off

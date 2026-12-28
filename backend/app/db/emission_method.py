@@ -467,7 +467,7 @@ def _points(db, leg, silver, hot, gaps, lake, earliest_hot):
     return (chosen, True) if chosen is not None else ([], False)
 
 
-def _repair_stored(serialized, start, end, lake=None, only=None):
+def _repair_stored(serialized, start, end, lake=None, only=None, stop=None):
     """Repair stored legs under the current method, once.
 
     A leg repaired by an older method already carries that repair in its distance and CO2. It is
@@ -476,7 +476,8 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
     for a stamped leg Silver does not hold, from the hot buffer and lake. A leg whose read
     failed or was partial is left as it is and returned for a retry. A leg that fails the
     limits of ``reconciles`` is left as it is and reported. Every leg stored gets the current
-    version, also when nothing changed."""
+    version, also when nothing changed. When ``stop`` is set (shutdown) the run ends after the
+    leg at hand, writes the legs finished so far and returns ``interrupted``."""
     from functools import cache
 
     ports = cache(lambda: serialized(port_index))
@@ -489,8 +490,10 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
         and (v["voyage_id"] in stamped
              or (start and start <= v["departure_ts"] and v["arrival_ts"] <= end))
     ]
-    count, outcomes, retry, refused = 0, defaultdict(int), [], {}
+    count, outcomes, retry, refused, interrupted = 0, defaultdict(int), [], {}, False
     for first in range(0, len(legs), 500):
+        if interrupted:
+            break
         batch = legs[first : first + 500]
 
         def read(db, batch=batch):
@@ -525,6 +528,9 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
         positions, vessels, mrvs, stored, rows = serialized(read)
         changes = []
         for v in batch:
+            if stop is not None and stop.is_set():
+                interrupted = True
+                break
             key = v["voyage_id"]
             points, complete = positions[key]
             gaps = stored.get(key, [])
@@ -581,15 +587,18 @@ def _repair_stored(serialized, start, end, lake=None, only=None):
             count += sum(bool(change[1].repairs) for change in changes)
             for change in changes:
                 outcomes[change[4]] += 1
-    return count, dict(outcomes), retry, refused
+    return count, dict(outcomes), retry, refused, interrupted
 
 
 def apply_emission_method(
-    serialized: Serialized, now: datetime | None = None, lake: str | None = None
+    serialized: Serialized, now: datetime | None = None, lake: str | None = None, stop=None
 ) -> dict | None:
     """Rescale every leg stored under an older method version; None when nothing was due.
 
     Resumable: a leg is done once its ``voyage_emissions`` row carries the current version.
+    ``stop`` (a ``threading.Event``, set at shutdown) ends the run after the leg at hand: the
+    legs finished so far are written and counted, the run stays open and the next job goes on
+    where it stopped (the same pass: all pending legs, or only those waiting for a retry).
     """
     now = now or _now()
 
@@ -620,9 +629,29 @@ def apply_emission_method(
         raise ValueError("No reference legs yet for the method migration")
 
     # A run that left legs for a retry handles only those next time.
-    repaired, outcomes, retry, refused = _repair_stored(
-        serialized, start, end, lake, set(retries) if retries else None
+    repaired, outcomes, retry, refused, interrupted = _repair_stored(
+        serialized, start, end, lake, set(retries) if retries else None, stop
     )
+    if interrupted:
+        def pause(db):
+            # Counted so far, nothing else changes: the same pass resumes, without an attempt.
+            merged = defaultdict(int, earlier.get("outcomes", {}))
+            for key, n in outcomes.items():
+                merged[key] += n
+            summary = {**earlier, "method_version": METHOD_VERSION,
+                       "repaired": earlier.get("repaired", 0) + repaired,
+                       "outcomes": dict(merged),
+                       "positions": earlier.get("positions", 0) + with_positions,
+                       "class_ratio": earlier.get("class_ratio", 0) + by_class,
+                       "retry": retries, "refused": {**earlier.get("refused", {}), **refused},
+                       "interrupted": True}  # fmt: skip
+            db.execute("UPDATE emission_method_runs SET summary = ? WHERE version = ?",
+                       [json.dumps(summary, default=str), METHOD_VERSION])  # fmt: skip
+            return summary
+
+        logger.info("Emission method %s run stopped for shutdown after %s legs",
+                    METHOD_VERSION, sum(outcomes.values()))  # fmt: skip
+        return serialized(pause)
     counts = {key: retries.get(key, 0) + 1 for key in retry}
     abandoned = sorted(key for key, n in counts.items() if n >= MAX_ATTEMPTS)
     pending = {key: n for key, n in counts.items() if n < MAX_ATTEMPTS}
@@ -645,7 +674,7 @@ def apply_emission_method(
             "retry": pending,
             "abandoned": sorted(set(earlier.get("abandoned", [])) | set(abandoned)),
             "refused": {**earlier.get("refused", {}), **refused},
-            "attempts": earlier.get("attempts", 0) + 1,
+            "attempts": earlier.get("attempts", 0) + 1, "interrupted": False,
             "invalid": invalid_repairs(db), "totals": _totals(db),
         }
         if summary["invalid"]:

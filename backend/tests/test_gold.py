@@ -4,6 +4,7 @@ Every test uses its own in-memory or temporary DuckDB and lake folder, and never
 """
 
 import asyncio
+import threading
 from datetime import UTC, date, datetime, timedelta
 
 import duckdb
@@ -1301,3 +1302,53 @@ def test_a_retention_snapshot_is_deferred_too_while_legs_wait(writer, tmp_path, 
     monkeypatch.setattr(gold, "snapshot_wanted", lambda *_: True)
     make_silver_gold_job(writer, settings)()
     assert not table_exists(writer.db, "gold_snapshot") or count(writer.db, "gold_snapshot") == 0
+
+
+# --- operational safeguards of a long emission method run -------------------------------------
+
+
+def test_the_silver_prune_has_its_own_schedule_also_when_the_job_is_on(tmp_path):
+    # The prune ran only after the Silver/Gold job when the job was on: a 43-minute method run
+    # (or any long step) kept positions past 90 days. It now runs every 15 minutes on its own.
+    from app.db.gold import PRUNE_INTERVAL_MIN, prune_margin
+    from app.main import periodic_jobs
+
+    settings = settings_for(tmp_path, silver_gold_enabled=True)
+    lake = type("Lake", (), {"flush": lambda: None, "snapshot": lambda: None,
+                             "compact_niced": lambda: None})  # fmt: skip
+    jobs = periodic_jobs(None, settings, lake, threading.Event())
+    prunes = [interval for operation, interval in jobs if operation.__name__ == "silver_prune_job"]
+    assert prunes == [PRUNE_INTERVAL_MIN] and PRUNE_INTERVAL_MIN <= 15
+    # One interval plus as long again for the writer: deleted before day 90, not 6 h early.
+    assert prune_margin(settings) == timedelta(minutes=2 * PRUNE_INTERVAL_MIN)
+
+
+def test_positions_are_pruned_while_a_method_run_is_in_progress(tmp_path, monkeypatch):
+    from app.db import gold
+
+    settings = settings_for(tmp_path, silver_gold_enabled=True)
+    writer = BatchWriter.open(settings)
+    try:
+        ensure_gold_views(writer.db)
+        ensure_schema(writer.db)
+        now = datetime.now(UTC).replace(tzinfo=None)
+        silver(writer.db, MMSI, now - timedelta(days=90, minutes=-10))  # 90 days in 10 min
+        silver(writer.db, MMSI, now - timedelta(days=30))
+        running, release = threading.Event(), threading.Event()
+
+        def long_run(serialized, **_):
+            running.set()
+            assert release.wait(30)
+            return None
+
+        monkeypatch.setattr(gold, "apply_emission_method", long_run)
+        job = threading.Thread(target=gold.make_silver_gold_job(writer, settings))
+        job.start()
+        assert running.wait(30)
+        # The method run is under way; the prune on its own schedule deletes on time.
+        gold.make_silver_prune_job(writer, settings)()
+        assert count(writer.db, "silver_ais_positions") == 1
+        release.set()
+        job.join(30)
+    finally:
+        writer.db.close()

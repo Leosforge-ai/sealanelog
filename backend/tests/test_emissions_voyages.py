@@ -762,3 +762,25 @@ def test_hot_duplicate_source_fails_closed_without_mrv(settings, source):
         assert fallback["vessel"]["name"] is None
         assert fallback["provenance"]["sources"] == ["EU_THETIS_MRV_2025"]
         assert fallback["provenance"]["commercial_safe"] is False
+
+
+def test_the_route_repair_stores_load_before_the_writer_runs(tmp_path, monkeypatch):
+    # The first finished leg loaded the land mask, coastline and graph inside the writer (9.7 s
+    # with every write waiting). They are loaded at startup, before the writer starts.
+    from app.db.writer import BatchWriter
+    from app.engines import sea_gap
+
+    order = []
+    monkeypatch.setattr(sea_gap, "preload", lambda: order.append("preload"))
+    run = BatchWriter.run
+
+    async def writer_run(self, stop):
+        order.append("writer")
+        return await run(self, stop)
+
+    monkeypatch.setattr(BatchWriter, "run", writer_run)
+    config = Settings(duckdb_path=tmp_path / "test.duckdb", lake_path=tmp_path / "lake",
+                      r2_account_id="", enable_digitraffic=False, route_repair_preload=True)
+    with TestClient(create_app(config)):
+        pass
+    assert order[:2] == ["preload", "writer"]

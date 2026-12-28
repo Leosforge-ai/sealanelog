@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from contextlib import asynccontextmanager, suppress
 
 import uvicorn
@@ -17,9 +18,10 @@ from app.api.ws_live import router as live_router
 from app.blocklist import sync as sync_blocklist
 from app.config import Settings
 from app.db.connection import read_rows
-from app.db.gold import make_silver_gold_job, make_silver_prune_job
+from app.db.gold import PRUNE_INTERVAL_MIN, make_silver_gold_job, make_silver_prune_job
 from app.db.lake_flusher import LakeFlusher, run_periodic
 from app.db.writer import BatchWriter
+from app.engines import sea_gap
 from app.ingestion import (
     barentswatch,
     digitraffic,
@@ -39,6 +41,21 @@ from app.state.live_store import LiveStore
 utc_timestamp = TypeAdapter(UtcTimestamp)
 
 
+def periodic_jobs(writer, settings: Settings, lake, halt: threading.Event) -> list:
+    """The periodic operations and their intervals in minutes. The Silver prune has its own
+    schedule, also when the Silver/Gold job is on, so a long method run never delays the 90-day
+    delete."""
+    jobs = [(lake.flush, settings.lake_flush_interval_min),
+            (lake.snapshot, settings.snapshot_interval_min)]
+    if settings.lake_compaction_enabled:
+        jobs.append((lake.compact_niced, settings.lake_compaction_interval_min))
+    if settings.silver_gold_enabled:
+        jobs.append((make_silver_gold_job(writer, settings, halt),
+                     settings.silver_gold_interval_min))
+    jobs.append((make_silver_prune_job(writer, settings), PRUNE_INTERVAL_MIN))
+    return jobs
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings)
@@ -55,29 +72,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.store = store
             lake = app.state.lake = LakeFlusher(writer, settings)
             replay = app.state.replay = Replay(settings.replay_file, store)
+            if settings.route_repair_preload:
+                # Before the writer runs: a finished leg's repair never waits for the first load.
+                await asyncio.to_thread(sea_gap.preload)
             stop = asyncio.Event()
+            halt = threading.Event()  # stops a long Silver/Gold step (a method run) at shutdown
             batch_task = asyncio.create_task(writer.run(stop))
-            lake_tasks = [
-                asyncio.create_task(sync_blocklist(store, settings, stop)),
-                asyncio.create_task(
-                    run_periodic(lake.flush, stop, settings.lake_flush_interval_min)
-                ),
-                asyncio.create_task(
-                    run_periodic(lake.snapshot, stop, settings.snapshot_interval_min)
-                ),
-            ]
-            if settings.lake_compaction_enabled:
-                lake_tasks.append(asyncio.create_task(run_periodic(
-                    lake.compact_niced, stop, settings.lake_compaction_interval_min
-                )))
-            if settings.silver_gold_enabled:
-                lake_tasks.append(asyncio.create_task(run_periodic(
-                    make_silver_gold_job(writer, settings), stop, settings.silver_gold_interval_min
-                )))
-            else:  # Silver left from an earlier run still goes after 90 days
-                lake_tasks.append(asyncio.create_task(run_periodic(
-                    make_silver_prune_job(writer, settings), stop, settings.silver_gold_interval_min
-                )))
+            lake_tasks = [asyncio.create_task(sync_blocklist(store, settings, stop))]
+            lake_tasks += [asyncio.create_task(run_periodic(operation, stop, interval))
+                           for operation, interval in periodic_jobs(writer, settings, lake, halt)]
             feeds = [
                 asyncio.create_task(
                     supervise("openwaters", lambda: openwaters.run(store, settings))
@@ -108,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             await task
                 finally:
                     stop.set()
+                    halt.set()
                     lake.closing.set()
                     finished, _ = await asyncio.wait([batch_task, *lake_tasks])
                     for task in finished:

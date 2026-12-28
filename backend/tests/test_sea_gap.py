@@ -1109,3 +1109,48 @@ def test_land_beyond_the_edge_of_an_allowed_corridor_is_found():
     assert land().contains(*point) and area_at(*point) is None
     blocked, through = land_check(fix, node, _km(fix, node), taper="start")
     assert blocked
+
+
+def test_shutdown_stops_a_method_run_between_legs_and_the_next_job_goes_on(monkeypatch):
+    # Shutdown waited for the whole run (43 minutes on the production copy). A set stop ends it
+    # after the leg at hand; what is done is written and counted, the rest waits for next time.
+    import threading
+
+
+    base = leg_emissions([(*fix, 18, 0) for fix in SICILIA_FIXES], SHIP, None, 2)
+    db = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    stop = threading.Event()
+    stop.set()
+    paused = apply_emission_method(lambda operation: operation(db), START + timedelta(days=9),
+                                   stop=stop)  # fmt: skip
+    assert paused["interrupted"] and paused["repaired"] == 0
+    assert _state(db)[3] == 2  # untouched, still on the old method
+    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = ?",
+                      [METHOD_VERSION]).fetchone()[0] is None  # fmt: skip
+    done = _run(db)
+    assert done["repaired"] == 1 and not done["interrupted"] and done["attempts"] == 1
+    assert _state(db)[3] == METHOD_VERSION
+    assert _run(db) is None
+
+
+def test_preload_loads_each_store_once_also_when_asked_concurrently(monkeypatch):
+    # Concurrent first uses each loaded the coastline (and the land mask): twice the memory.
+    import threading
+
+    from app.engines import coastline, once
+
+    calls = []
+
+    @once.once
+    def slow():
+        calls.append(1)
+        threading.Event().wait(0.2)
+        return object()
+
+    threads = [threading.Thread(target=slow) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(calls) == 1
+    assert coastline.load() is coastline.load()

@@ -15,9 +15,10 @@ Audit of stored routes on a copy: ``uv run python -m app.engines.passages --data
 import argparse
 import json
 from dataclasses import dataclass
-from functools import cache
 from math import ceil, cos, hypot, radians
 from pathlib import Path
+
+from app.engines.once import once
 
 FILE = Path(__file__).with_name("passages.json")
 KM_PER_DEG = 111.2
@@ -117,7 +118,7 @@ def document() -> dict:
     return json.loads(FILE.read_text())
 
 
-@cache
+@once
 def areas() -> tuple[Area, ...]:
     import searoute
 
@@ -138,6 +139,29 @@ def areas() -> tuple[Area, ...]:
 
 def area_at(lon: float, lat: float) -> Area | None:
     return next((area for area in areas() if area.contains(lon, lat)), None)
+
+
+def covers(x0: float, y0: float, x1: float, y1: float) -> bool:
+    """Whether one allowed area holds the whole rectangle: inside its box and with all four
+    corners within its width of one of its segments (a segment's corridor is convex, so the
+    rectangle lies inside it). Land there needs no closer look."""
+    import numpy as np
+
+    xs, ys = np.array([x0, x1, x0, x1]), np.array([y0, y0, y1, y1])
+    for area in areas():
+        bx0, by0, bx1, by1 = area.box
+        if not (bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1) or not area.segments:
+            continue
+        ax, ay, bx, by = _segment_arrays(area)
+        kx = (KM_PER_DEG * np.cos(np.radians(ys)))[:, None]
+        dx, dy = (bx - ax)[None, :] * kx, ((by - ay) * KM_PER_DEG)[None, :]
+        px, py = (xs[:, None] - ax[None, :]) * kx, (ys[:, None] - ay[None, :]) * KM_PER_DEG
+        length2 = dx * dx + dy * dy
+        t = np.clip((px * dx + py * dy) / np.where(length2 > 0, length2, 1.0), 0.0, 1.0)
+        inside = np.hypot(px - t * dx, py - t * dy) <= area.width_km * 0.999
+        if inside.all(axis=0).any():
+            return True
+    return False
 
 
 def areas_at(lon, lat) -> list[Area | None]:
