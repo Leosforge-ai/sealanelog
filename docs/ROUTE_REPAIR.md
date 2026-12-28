@@ -22,12 +22,13 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    the shortest path on the available maritime graph, including connectors to the actual fixes.
    Every part of the route, the network's own edges included, must keep 0.5 km from GSHHG land
    outside the allowed passage areas (below), along the whole edge and round both its ends, so
-   the full 0.5 km holds at every vertex too. roaring-landmask never answers land outside the
-   cells of its 15 arc second raster mask, so every mask cell within reach is found (a grid finer
-   than the cells over the margin widened by a cell diagonal), and the cells with land are scanned
-   on a 10 m grid; land counts out to the margin plus half that grid's diagonal (7 m), so no
-   feature wider than 10 m can lie within 0.5 km of an edge unseen. (A 100 m grid missed GSHHG land
-   491 m from an edge off Donegal.) Only a join from one of the ship's real fixes narrows the
+   the full 0.5 km holds at every vertex too. The test uses the GSHHG polygons themselves (the
+   ones roaring-landmask answers from): their boundary near the join, sampled every 5 m, is
+   tested out to the margin plus 2.5 m, so every boundary point within 0.5 km lies within 2.5 m of
+   a tested sample; land with no boundary that close covers the join and is found on its centre
+   line (every 100 m). No land closer than 0.5 km outside the allowed areas can pass, also a cape
+   tip thinner than any raster. (A 100 m grid missed GSHHG land 491 m from an edge off Donegal, a
+   10 m grid a tip 499.0 m from a join off Port Said.) Only a join from one of the ship's real fixes narrows the
    margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
    trusted interior network edges; on the 28 December copy 514 stored routes crossed land or the
    margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
@@ -286,5 +287,6 @@ reconstruct it, would need the EUPL terms to be followed. GSHHG is used only as 
 
 Loading the GSHHG mask raises the backend's resident memory by about 1.1 GB (measured on
 roaring-landmask 0.12, peak 1.3 GB). It is loaded on the first finished leg with a segment of
-2 km or more and stays loaded. The land check of each graph edge, its detour and the edges found
+2 km or more and stays loaded. The GSHHG coastline for the margin test (9.3 million segments,
+about 0.3 GB, 4 s to load) is loaded with it. The land check of each graph edge, its detour and the edges found
 over land are kept for the life of the process (a few thousand edges, a few megabytes).

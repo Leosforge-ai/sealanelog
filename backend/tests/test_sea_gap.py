@@ -1053,3 +1053,20 @@ def test_the_kiel_canal_line_comes_from_openstreetmap_and_credits_it():
     assert "OpenStreetMap" in kiel["line_source"]
     assert kiel["line_attribution"].startswith("© OpenStreetMap contributors")
     assert "open waters" not in json.dumps(document()).lower()
+
+
+def test_a_cape_tip_thinner_than_any_scan_grid_is_found():
+    # A stored method 5 join from a fix off Port Said passed the 10 m scan: unexempt GSHHG coast
+    # comes within 499.0 m of it at a tip of land too thin for the grid. The boundary itself is
+    # tested now, so no land closer than the margin is missed.
+    from app.engines import coastline
+    from app.engines.passages import areas_at
+    from app.engines.sea_gap import _km, _nearness, land_check
+
+    fix, node = [32.356885, 31.224718333333332], [32.06111211494253, 31.714162551724137]
+    xs, ys = coastline.samples(fix, node, 0.6)
+    gap, margin = _nearness(fix, node, xs, ys, 0.5, "start")
+    close = gap <= margin
+    outside = [area is None for area in areas_at(xs[close], ys[close])]
+    assert any(outside) and 0.498 < min(g for g, o in zip(gap[close], outside) if o) < 0.5
+    assert land_check(fix, node, _km(fix, node), taper="start")[0]

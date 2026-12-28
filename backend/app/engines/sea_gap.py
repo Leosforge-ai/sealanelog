@@ -78,6 +78,65 @@ def _raster(lm):
     return _RASTER[1], _RASTER[2]
 
 
+def _nearness(a, b, x, y, margin_km, taper):
+    """Distance of points from a straight join and the margin there, at the local scale of each
+    point (km): the whole margin, or narrowing to the distance from ``a`` (``"start"``) or from
+    either end (``"both"``)."""
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    kx = 111.2 * np.cos(np.radians(y))
+    ex, ey = (bx - ax) * kx, (by - ay) * 111.2
+    px, py = (x - ax) * kx, (y - ay) * 111.2
+    length2 = ex * ex + ey * ey
+    raw = (px * ex + py * ey) / np.where(length2 > 0, length2, 1.0)
+    t = np.clip(raw, 0.0, 1.0)
+    span = np.sqrt(length2)
+    along = t * span
+    if taper == "none":
+        margin = np.full_like(x, margin_km)
+    elif taper == "start":
+        margin = np.where(raw > 1, margin_km, np.minimum(margin_km, along))
+    else:
+        margin = np.minimum(margin_km, np.minimum(along, span - along))
+    return np.hypot(px - t * ex, py - t * ey), margin
+
+
+def _first_unexempt(xs, ys, exempt, through):
+    """The first point not inside an allowed area (or None); areas of those before it added."""
+    found = passages.areas_at(xs, ys) if exempt else [None] * len(xs)
+    k = next((i for i, area in enumerate(found) if area is None), None)
+    through.update(area.id for area in found[:k] if area is not None)
+    return None if k is None else (float(xs[k]), float(ys[k]))
+
+
+def _scan_coastline(a, b, km, margin_km, taper, exempt):
+    """``_scan`` against the exact GSHHG boundary (see ``coastline``): every boundary point within
+    the margin lies within half the sample spacing of a sample tested out to the margin plus that
+    half spacing. Land with no boundary that close covers the join, which its centre line finds
+    (sampled every 100 m)."""
+    from app.engines import coastline
+
+    slack = coastline.SAMPLE_KM / 2
+    through: set = set()
+    xs, ys = coastline.samples(a, b, margin_km + slack)
+    if len(xs):
+        gap, margin = _nearness(a, b, xs, ys, margin_km, taper)
+        hit = np.flatnonzero(gap <= margin + slack)
+        if len(hit):
+            hit = hit[np.argsort(gap[hit])]
+            point = _first_unexempt(xs[hit], ys[hit], exempt, through)
+            if point:
+                return point, frozenset(through)
+    steps = max(1, ceil(km / 0.1))
+    f = np.arange(steps + 1) / steps
+    cx, cy = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+    inland = land().contains_many(np.ascontiguousarray(cx), np.ascontiguousarray(cy))
+    if inland.any():
+        point = _first_unexempt(cx[inland], cy[inland], exempt, through)
+        if point:
+            return point, frozenset(through)
+    return None, frozenset(through)
+
+
 def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=True):
     """The first point of land within the margin of a straight join that no allowed area exempts
     (or None), and the ids of the areas whose land lies within it.
@@ -91,6 +150,9 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
     plus half the grid diagonal, so a feature wider than the grid cannot be missed. ``km`` is
     kept for the callers; distances are measured on the local scale of each point."""
     lm = land()
+    if hasattr(lm, "shapes"):
+        return _scan_coastline(a, b, km, margin_km, taper, exempt)
+    # A land mask without geometry (a test double): its raster-free fine scan.
     mask, cell = _raster(lm)
     slack = step_km * 0.7072
     ax, ay, bx, by = a[0], a[1], b[0], b[1]
