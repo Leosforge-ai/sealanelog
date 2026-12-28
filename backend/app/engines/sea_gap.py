@@ -28,13 +28,11 @@ MARGIN_KM = 0.5
 # An estimate keeps at least this far from the real track next to it (km).
 OVERLAP_KM = 0.3
 # Shortest-path runs per gap, each without the graph edges the runs before found over land.
-MAX_ROUTES = 30
+MAX_ROUTES = 60
 # searoute's default: the Northwest Passage stays closed.
 CLOSED = frozenset({"northwest"})
 # Offsets tried, nearest first, for a waypoint beside a graph edge over land (km).
 DETOUR_KM = (1, 2, 3, 5, 8, 12, 20, 30)
-# Graph edges found over land in this process; each is replaced by its detour, if one clears.
-OVER_LAND: set = set()
 _graph_lock = RLock()
 
 
@@ -313,30 +311,30 @@ def detour(u, v, depth=2):
     return None
 
 
-def close_over_land(u, v):
-    """Hide a graph edge over land for good and add its detour, if one clears, to the graph."""
-    with _graph_lock:
-        if (u, v) in OVER_LAND:
-            return
-        OVER_LAND.add((u, v))
-        waypoints = detour(u, v)
-        if waypoints:
+def add_detour(u, v):
+    """Add the detour of a graph edge over land, if one clears, to the graph. Its legs carry the
+    edge they replace and may be used only by a search that has closed that edge, so a repair
+    never depends on the gaps repaired before it in the same process."""
+    waypoints = detour(u, v)
+    if waypoints:
+        with _graph_lock:
             _, extended = graph()
             line = [u, *waypoints, v]
             for p, q in pairwise(line):
-                extended.add_edge(p, q, weight=round(_km(p, q), 1), detour=True)
+                if not extended.has_edge(p, q):
+                    extended.add_edge(p, q, weight=round(_km(p, q), 1), detour_of=(u, v))
 
 
-def shortest(a, b, closed=frozenset(), over_land=True):
-    """Shortest graph path between the nodes nearest to two fixes, without ``closed`` edges
-    and (``over_land``) the edges found over land."""
+def shortest(a, b, closed=frozenset()):
+    """Shortest graph path between the nodes nearest to two fixes, without ``closed`` edges;
+    the detour of an edge counts only while that edge is closed."""
     tree, extended = graph()
     source, target = tree.query(a), tree.query(b)
-    hidden = OVER_LAND if over_land else ()
 
     def weight(u, v, data):
-        key = _edge(u, v)
-        if data.get("passage") in CLOSED or key in closed or key in hidden:
+        parent = data.get("detour_of")
+        if data.get("passage") in CLOSED or _edge(u, v) in closed or (
+                parent is not None and parent not in closed):  # fmt: skip
             return None
         return data["weight"]
 
@@ -502,8 +500,8 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
             # searoute resolves each fix to its nearest graph node before pathfinding.
             weight, nodes = shortest(a, b, frozenset(closed))
         except (ValueError, NetworkXException):
-            # Without the edges over land (also those found on earlier gaps) no path is left.
-            return rejected(_reason(why) if why or _connected(a, b) else "no_path")
+            # Without the edges found over land (or closed to the ship) no path is left.
+            return rejected(_reason(why) if why else "no_path")
         if not nodes or len(nodes) < 2 or not isfinite(weight) or weight <= 0:
             return rejected("no_path")
         graph_nodes = [list(node) for node in nodes]
@@ -546,11 +544,11 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
                 if not ok:
                     bad = True
                     key = _edge(tuple(u), tuple(v))
+                    failed.add(key)
                     if reason == "route_crosses_land" and edge_verdict(*key)[0]:
-                        # Over land for every ship: replaced by a detour beside it, if one clears.
-                        close_over_land(*key)
-                    else:
-                        failed.add(key)
+                        # Over land for every ship: its detour beside it, if one clears, may
+                        # replace it in this search.
+                        add_detour(*key)
                     why.add(reason)
             length += span
         if not bad:
@@ -574,14 +572,6 @@ def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship
     if through:
         result["passages"] = sorted(through)
     return result
-
-
-def _connected(a, b):
-    try:
-        shortest(a, b, over_land=False)
-    except (ValueError, NetworkXException):
-        return False
-    return True
 
 
 def _reason(why):

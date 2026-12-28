@@ -150,7 +150,7 @@ def test_a_route_with_no_way_round_the_land_is_not_repaired(monkeypatch):
 
     # Every graph edge over land: nothing is left to route through.
     monkeypatch.setattr(sea_gap, "edge_verdict", lambda u, v: (True, frozenset()))
-    monkeypatch.setattr(sea_gap, "OVER_LAND", set())
+    monkeypatch.setattr(sea_gap, "add_detour", lambda u, v: None)
     fixes = [(START, 41.07957, 2.807113, 17.6, 0),
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     result = leg_emissions(fixes, SHIP, MRV)
@@ -1070,3 +1070,28 @@ def test_a_cape_tip_thinner_than_any_scan_grid_is_found():
     outside = [area is None for area in areas_at(xs[close], ys[close])]
     assert any(outside) and 0.498 < min(g for g, o in zip(gap[close], outside) if o) < 0.5
     assert land_check(fix, node, _km(fix, node), taper="start")[0]
+
+
+def test_a_repair_does_not_depend_on_the_gaps_repaired_before_it(monkeypatch):
+    # The graph node off Rostock has two edges, both over land. Hidden for the whole process once
+    # one gap had found them, they cut the node off, and a later gap ending there (Berendrecht to
+    # Rostock through the Kiel Canal, 20 December) was refused as route_crosses_land although
+    # the same gap alone is repaired: its join to the graph passes the node by.
+    from app.engines import sea_gap
+
+    kiel = [(START, 51.95183, 3.04401, 17.9, 0), (START + timedelta(hours=60), 54.23555, 11.95345,
+                                                   17.9, 0)]  # fmt: skip
+    alone = leg_emissions(kiel, SHIP, MRV).repairs
+    # Another gap's search may run over both edges at the node and find them over land.
+    node = (12.093887, 54.185745)
+    for other in ((12.2, 54.5), (11.661987, 54.434908)):
+        assert sea_gap.edge_verdict(*sea_gap._edge(node, other))[0]
+    fixes = [(START, 54.1, 12.4, 15, 0), (START + timedelta(hours=8), 54.5, 11.0, 15, 0)]
+    leg_emissions(fixes, SHIP, MRV)
+    for other in ((12.2, 54.5), (11.661987, 54.434908)):
+        # As the old search hid them for good after finding them.
+        if hasattr(sea_gap, "close_over_land"):
+            sea_gap.close_over_land(*sea_gap._edge(node, other))
+    after = leg_emissions(kiel, SHIP, MRV).repairs
+    assert alone and after and after[0]["path"] == alone[0]["path"]
+    assert after[0]["passages"] == ["kiel_canal"]

@@ -35,8 +35,10 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    Malea, islets off north Sumatra). A whole graph edge is checked once per process. An edge over
    land is replaced by a detour: a waypoint beside it, where it first meets land, 1 to 30 km off
    on the side away from the land first, nearest first, whose two legs keep the margin (one leg
-   may be bent once more); the edge itself is hidden. The shortest path is then searched again,
-   up to 30 times per gap. When no path is left the gap is `route_crosses_land`; the speed,
+   may be bent once more); the edge is closed for that gap and its detour may replace it. Each gap
+   is searched on its own: what earlier gaps found closes nothing for it, so a result never
+   depends on the order of the legs. The shortest path is then searched again,
+   up to 60 times per gap. When no path is left the gap is `route_crosses_land`; the speed,
    detour, overlap and run-back checks below still apply to the route found. Dropping an edge
    without a detour sent routes far round (Singapore to Colombo 666 km longer for an islet off
    Weh); the detour keeps them within a few kilometres of the graph.
