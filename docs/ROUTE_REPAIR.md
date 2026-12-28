@@ -179,7 +179,8 @@ legs left on the previous method. A repaired gap whose graph edges crossed an al
 it in `passages`.
 
 On the 28 December 2026 production copy taken at 15:08 (66,669 legs, read-only, no lake) the
-version 5 run took 43 min and moved 11,231 legs to version 5: 2,128 legs changed distance and
+version 5 run took 12.4 min (43 min before the land test was made faster without changing a
+result) and moved 11,231 legs to version 5: 2,128 legs changed distance and
 2,028 CO2, totals 8,785,876.3 to 8,789,919.0 km (+4,042.6) and 976,620.03 to 977,407.48 t
 (+787.44). Repaired routes 4,658 to 5,349: 1,561 changed path (1,390 bent round land, +2,801.1 km;
 171 now through an area such as the Kiel Canal, -6,761.2 km), 817 newly repaired (415 were
@@ -288,10 +289,22 @@ computed polyline per gap (graph vertices plus the two fixes), not a copy of the
 credited as above. Publishing the network itself, or bulk exports of repaired paths that
 reconstruct it, would need the EUPL terms to be followed. GSHHG is used only as a land test.
 
-## Memory
+## Memory, startup, shutdown
 
-Loading the GSHHG mask raises the backend's resident memory by about 1.1 GB (measured on
-roaring-landmask 0.12, peak 1.3 GB). It is loaded on the first finished leg with a segment of
-2 km or more and stays loaded. The GSHHG coastline for the margin test (9.3 million segments,
-about 0.3 GB, 4 s to load) is loaded with it. The land check of each graph edge, its detour and the edges found
-over land are kept for the life of the process (a few thousand edges, a few megabytes).
+The backend loads the GSHHG mask (1.1 GB), the GSHHG coastline (one vertex array and the segment
+index, about 0.33 GB kept, 0.68 GB at the peak of a 3 s load), the passage areas and the sea-lane
+graph at startup, before the writer runs (`ROUTE_REPAIR_PRELOAD`, on by default; about 7 s, 1.41
+GB resident after it). Each is loaded once, also when several threads ask first. No repair inside
+the writer pays for a first load; a finished leg's repair then takes 0.03 to 0.5 s (Kiel Canal
+transit 0.46 s, Skagen 0.31 s, Singapore to Colombo 0.37 s, measured with warm edge caches; up
+to 0.72 s with cold ones). The land check of each graph edge and each detour is kept for the life
+of the process (a few thousand edges, a few megabytes).
+
+At shutdown an emission method run stops after the leg at hand (0.2 s after the signal on the
+copy): the legs done are written and counted, the run stays open and the next job goes on with
+the same pass. Interrupted after two minutes and resumed, the copy ended identical to an
+uninterrupted run (every leg's distance and CO2, every stamp, the summary).
+
+The Silver prune runs on its own every 15 minutes, never waiting for the Silver/Gold job, and
+deletes rows 30 minutes before they reach 90 days; a method run holds the writer at most 3.7 s at a
+time (`docs/SILVER_GOLD_RUNBOOK.md`).

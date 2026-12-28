@@ -975,8 +975,8 @@ PRUNE_INTERVAL_MIN = 15
 
 def prune_margin(settings: Settings) -> timedelta:
     """Prune this much early so that no row outlives 90 days: the next prune is one interval away,
-    and it may wait up to as long again for the writer (the longest hold measured during a method
-    run was a few seconds)."""
+    and it may wait up to as long again for the writer (a method run on the production copy held
+    it for at most 3.7 s at a time)."""
     return timedelta(minutes=2 * PRUNE_INTERVAL_MIN)
 
 

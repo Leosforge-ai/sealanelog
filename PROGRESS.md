@@ -739,3 +739,22 @@ Each fix has a test that fails on the commit before it.
    GSHHG boundary 650 method 4 routes within the margin before, 0 version 5 routes after; 5 m
    raster scan 625 before, 0 after (23 and 22 on legs waiting for the lake); 0 seam links; 0 size
    violations. `make test` exit 0.
+
+### Third review of method 5: operational safeguards, 28 December 2026
+
+1. High: the Silver prune ran only after the Silver/Gold job when the job was on, so a long method
+   run kept positions past 90 days. It now runs on its own every 15 minutes (`periodic_jobs`),
+   30 minutes before day 90; the early-snapshot look-ahead is one job interval plus that margin.
+2. High: the land mask, coastline, passage areas and graph load at startup before the writer runs
+   (`ROUTE_REPAIR_PRELOAD`, about 7 s). Per-leg repair with warm stores: 0.03 to 0.46 s (Kiel
+   0.46 s), up to 0.72 s with cold edge caches (Kiel was 9.73 s cold inside the writer).
+3. High: the coastline keeps one vertex array and an int32 segment index: 0.68 GB peak while
+   loading (was 1.86 GB), 0.33 GB kept; every one-time load is serialised (`app/engines/once.py`).
+4. Shutdown stops a method run after the leg at hand; the run resumes in the same pass.
+5. 650 (not 514) in the change-of-method text, EN and DE.
+
+Measured on the 15:08 copy: method run 12.4 min (was 43; same results: +4,042.6 km, +787.44 t,
+0 method 5 land hits by the exact check), writer held at most 3.7 s at a time, a probe waited
+at most 2.0 s; interrupted after 2 min (stopped 0.2 s after the signal) and resumed, the copy
+ended identical to an uninterrupted run. The real API app on a copy (no feeds) peaked at 5.38 GB
+RSS through the whole job; shut down in the middle of the method run in 3.6 s. `make test` exit 0.
