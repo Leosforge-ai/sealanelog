@@ -1,7 +1,8 @@
 """Bring the CO2 of stored legs to the current emission method version, once per version.
 
-Versions 3 and 4 replace missing sections and update distance and CO2 on affected legs; version 4
-recomputes the legs version 3 repaired from their unrepaired values, so no estimate counts twice.
+Versions 3 to 5 replace missing sections and update distance and CO2 on affected legs; versions 4
+and 5 recompute the legs an older version repaired from their unrepaired values, so no estimate
+counts twice.
 Version 2 kept stored distance, times and positions. Only ``estimated_voyage_ttw_t_co2`` and
 ``ttw_kg_co2_per_nm`` change (same names, same units), in ``voyages`` and in ``fact_voyage``.
 The value before the change and the basis of the new one are kept in ``voyage_emissions``.

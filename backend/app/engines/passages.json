@@ -176,6 +176,11 @@
     "beam_m": 32.5,
     "draught_m": 9.5,
     "source": "Wasserstraßen- und Schifffahrtsverwaltung des Bundes, as given in https://en.wikipedia.org/wiki/Kiel_Canal (235 m length, 32.5 m beam, 9.5 m draught; the largest ships with less draught)"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 27,
+    "method_5_routes_through": 55,
+    "named_by_owner": true
    }
   },
   {
@@ -195,6 +200,11 @@
     "beam_m": 22.5,
     "draught_m": 6.5,
     "source": "Corinth Canal S.A., commercial brochure 2026 (largest breadth 22.5 m, maximum draught 6.50 m), https://corinthcanal.com/"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": true
    }
   },
   {
@@ -214,6 +224,11 @@
     "length_m": 75,
     "draught_m": 3.0,
     "source": "No published limit for the strait. Caernarfon Harbour Trust pilotage regulations 2023 (pilot for over 50 m or 3.5 m draught in the Swellies) and Caernarfon port capacity (75 m length, 3.0 m draught, https://ports.org.uk/port.asp?id=262); Britannia Bridge 27.4 m air draught (not in AIS)."
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
    }
   },
   {
@@ -232,6 +247,11 @@
    "limits": {
     "draught_m": 20.1,
     "source": "Suez Canal Authority, maximum draught 66 ft (20.1 m) for ships up to 50 m beam"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 1,
+    "named_by_owner": true
    }
   },
   {
@@ -252,6 +272,11 @@
     "beam_m": 51.25,
     "draught_m": 15.2,
     "source": "Autoridad del Canal de Panamá, Neopanamax locks (366 m length, 51.25 m beam, 15.2 m tropical fresh water draught)"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 82,
+    "named_by_owner": true
    }
   },
   {
@@ -266,7 +291,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Strait between the Black Sea and the Sea of Marmara, 0.7 km wide at its narrowest."
+   "why": "Strait between the Black Sea and the Sea of Marmara, 0.7 km wide at its narrowest.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 37,
+    "method_5_routes_through": 67,
+    "named_by_owner": true
+   }
   },
   {
    "id": "dardanelles",
@@ -280,7 +310,12 @@
    ],
    "width_km": 2.5,
    "graph": true,
-   "why": "Strait between the Aegean and the Sea of Marmara, 1.2 km wide at Çanakkale."
+   "why": "Strait between the Aegean and the Sea of Marmara, 1.2 km wide at Çanakkale.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 42,
+    "method_5_routes_through": 66,
+    "named_by_owner": true
+   }
   },
   {
    "id": "elbe_hamburg",
@@ -294,7 +329,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Tidal river and fairway to the port of Hamburg."
+   "why": "Tidal river and fairway to the port of Hamburg.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 45,
+    "method_5_routes_through": 93,
+    "named_by_owner": true
+   }
   },
   {
    "id": "weser_bremen",
@@ -308,7 +348,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Tidal river and fairway to Bremerhaven and Bremen."
+   "why": "Tidal river and fairway to Bremerhaven and Bremen.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
+   }
   },
   {
    "id": "scheldt_antwerp",
@@ -322,7 +367,12 @@
    ],
    "width_km": 2.5,
    "graph": true,
-   "why": "Estuary and river fairway to Vlissingen, Terneuzen and Antwerp."
+   "why": "Estuary and river fairway to Vlissingen, Terneuzen and Antwerp.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 53,
+    "method_5_routes_through": 175,
+    "named_by_owner": true
+   }
   },
   {
    "id": "rotterdam",
@@ -336,7 +386,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Port channels and rivers of Rotterdam and Dordrecht."
+   "why": "Port channels and rivers of Rotterdam and Dordrecht.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 198,
+    "method_5_routes_through": 262,
+    "named_by_owner": true
+   }
   },
   {
    "id": "thames_london",
@@ -350,7 +405,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Tidal river to the ports of Tilbury and London Gateway."
+   "why": "Tidal river to the ports of Tilbury and London Gateway.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 26,
+    "method_5_routes_through": 45,
+    "named_by_owner": true
+   }
   },
   {
    "id": "seine_rouen",
@@ -364,7 +424,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "River fairway to Rouen."
+   "why": "River fairway to Rouen.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 1,
+    "method_5_routes_through": 7,
+    "named_by_owner": true
+   }
   },
   {
    "id": "gironde_bordeaux",
@@ -378,7 +443,12 @@
    ],
    "width_km": 3.0,
    "graph": true,
-   "why": "Estuary and river fairway to Bordeaux."
+   "why": "Estuary and river fairway to Bordeaux.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
+   }
   },
   {
    "id": "st_lawrence",
@@ -392,7 +462,12 @@
    ],
    "width_km": 3.0,
    "graph": true,
-   "why": "River and seaway fairway to Québec and Montreal."
+   "why": "River and seaway fairway to Québec and Montreal.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 3,
+    "method_5_routes_through": 17,
+    "named_by_owner": true
+   }
   },
   {
    "id": "mersey_liverpool",
@@ -406,7 +481,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Tidal river to the port of Liverpool."
+   "why": "Tidal river to the port of Liverpool.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 4,
+    "method_5_routes_through": 9,
+    "named_by_owner": false
+   }
   },
   {
    "id": "southampton_water",
@@ -420,7 +500,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Estuary channel to Southampton."
+   "why": "Estuary channel to Southampton.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": false
+   }
   },
   {
    "id": "houston_ship_channel",
@@ -434,7 +519,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Dredged channel through Galveston Bay to Houston."
+   "why": "Dredged channel through Galveston Bay to Houston.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 44,
+    "method_5_routes_through": 287,
+    "named_by_owner": false
+   }
   },
   {
    "id": "sabine_neches",
@@ -448,7 +538,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Dredged channel to Port Arthur and Beaumont."
+   "why": "Dredged channel to Port Arthur and Beaumont.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 52,
+    "named_by_owner": false
+   }
   },
   {
    "id": "corpus_christi",
@@ -462,7 +557,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Dredged channel through Aransas Pass to Corpus Christi."
+   "why": "Dredged channel through Aransas Pass to Corpus Christi.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 3,
+    "method_5_routes_through": 6,
+    "named_by_owner": false
+   }
   },
   {
    "id": "mississippi",
@@ -476,7 +576,12 @@
    ],
    "width_km": 2.5,
    "graph": true,
-   "why": "River fairway to New Orleans and Baton Rouge."
+   "why": "River fairway to New Orleans and Baton Rouge.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 57,
+    "named_by_owner": false
+   }
   },
   {
    "id": "new_york",
@@ -490,7 +595,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Port channels of New York and New Jersey."
+   "why": "Port channels of New York and New Jersey.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 53,
+    "method_5_routes_through": 129,
+    "named_by_owner": false
+   }
   },
   {
    "id": "cape_cod_canal",
@@ -504,7 +614,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Ship canal between Buzzards Bay and Cape Cod Bay."
+   "why": "Ship canal between Buzzards Bay and Cape Cod Bay.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 7,
+    "named_by_owner": false
+   }
   },
   {
    "id": "charleston",
@@ -518,7 +633,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Port channel to Charleston."
+   "why": "Port channel to Charleston.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 4,
+    "method_5_routes_through": 8,
+    "named_by_owner": false
+   }
   },
   {
    "id": "baltimore",
@@ -532,7 +652,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "River channel to Baltimore."
+   "why": "River channel to Baltimore.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": false
+   }
   },
   {
    "id": "san_francisco_bay",
@@ -546,7 +671,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Bay channels and the Carquinez Strait to Oakland, Richmond and Benicia."
+   "why": "Bay channels and the Carquinez Strait to Oakland, Richmond and Benicia.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 20,
+    "method_5_routes_through": 35,
+    "named_by_owner": false
+   }
   },
   {
    "id": "cartagena_co",
@@ -560,7 +690,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Dredged entrance channel to Cartagena bay."
+   "why": "Dredged entrance channel to Cartagena bay.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 26,
+    "method_5_routes_through": 32,
+    "named_by_owner": false
+   }
   },
   {
    "id": "paranagua",
@@ -574,7 +709,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Bay channel to Paranaguá."
+   "why": "Bay channel to Paranaguá.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 5,
+    "method_5_routes_through": 11,
+    "named_by_owner": false
+   }
   },
   {
    "id": "tagus_lisbon",
@@ -588,7 +728,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "River mouth and port of Lisbon."
+   "why": "River mouth and port of Lisbon.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 8,
+    "method_5_routes_through": 8,
+    "named_by_owner": false
+   }
   },
   {
    "id": "hong_kong_urmston",
@@ -602,7 +747,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Western approaches to Hong Kong and the Pearl River."
+   "why": "Western approaches to Hong Kong and the Pearl River.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 13,
+    "method_5_routes_through": 25,
+    "named_by_owner": false
+   }
   },
   {
    "id": "johor_strait_east",
@@ -616,7 +766,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait between Singapore and Johor east of the causeway (the causeway at 103.77 E is closed to ships)."
+   "why": "Strait between Singapore and Johor east of the causeway (the causeway at 103.77 E is closed to ships).",
+   "evidence": {
+    "method_4_routes_over_land_inside": 50,
+    "method_5_routes_through": 66,
+    "named_by_owner": false
+   }
   },
   {
    "id": "johor_strait_west",
@@ -630,7 +785,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait between Singapore and Johor west of the causeway."
+   "why": "Strait between Singapore and Johor west of the causeway.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 2,
+    "named_by_owner": false
+   }
   },
   {
    "id": "seto_inland_sea",
@@ -644,7 +804,12 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Inland sea reached only through narrow straits (Akashi, Bisan Seto, Kurushima); the graph approximates its fairways."
+   "why": "Inland sea reached only through narrow straits (Akashi, Bisan Seto, Kurushima); the graph approximates its fairways.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 115,
+    "method_5_routes_through": 146,
+    "named_by_owner": false
+   }
   },
   {
    "id": "kanmon_strait",
@@ -658,7 +823,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait between Honshu and Kyushu, 0.6 km wide at its narrowest."
+   "why": "Strait between Honshu and Kyushu, 0.6 km wide at its narrowest.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 50,
+    "method_5_routes_through": 53,
+    "named_by_owner": false
+   }
   },
   {
    "id": "salamis_elefsina",
@@ -672,7 +842,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait between Salamis and Piraeus to the Bay of Elefsina."
+   "why": "Strait between Salamis and Piraeus to the Bay of Elefsina.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 23,
+    "method_5_routes_through": 39,
+    "named_by_owner": false
+   }
   },
   {
    "id": "rio_antirrio",
@@ -686,7 +861,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait at the entrance of the Gulf of Corinth, 2 km wide."
+   "why": "Strait at the entrance of the Gulf of Corinth, 2 km wide.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 5,
+    "method_5_routes_through": 5,
+    "named_by_owner": false
+   }
   },
   {
    "id": "oresund_helsingor",
@@ -700,7 +880,12 @@
    ],
    "width_km": 1.5,
    "graph": true,
-   "why": "Strait between Denmark and Sweden, 4 km wide at Helsingør."
+   "why": "Strait between Denmark and Sweden, 4 km wide at Helsingør.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 1,
+    "named_by_owner": false
+   }
   },
   {
    "id": "great_belt",
@@ -714,7 +899,13 @@
    ],
    "width_km": 2.0,
    "graph": true,
-   "why": "Strait between Funen and Zealand, route T."
+   "why": "Strait between Funen and Zealand, route T.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 31,
+    "named_by_owner": false
+   }
   }
- ]
+ ],
+ "evidence": "Counted on the 28 December 2026 production copy: method_4_routes_over_land_inside, stored method 4 routes with land or the 0.5 km margin inside the area; method_5_routes_through, method 5 routes whose land samples fall inside it; named_by_owner, listed in the owner's brief."
 }

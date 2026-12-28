@@ -667,3 +667,31 @@ Same pattern as Faretakt PR 11, frontend only (no backend, schema or contract ch
 - Limitations: one URL serves both languages (the script picks one), so there is no hreflang; page bodies are still drawn
   by the script (Google renders them; other crawlers see head tags only). The Dataset names no licence: the derived data
   has none declared yet (owner decision).
+
+## 2026-12-28 · Route repair method 5: estimated routes do not cross land (branch `lharaujo/route-land-check`)
+
+- Owner decision: canals, rivers, port channels and narrow straits are allowed passage areas where
+  land does not block a route; everywhere else every edge of the route passes the land check.
+- Files: `backend/app/engines/passages.py` and `passages.json` (new, version 1: 38 areas, evidence,
+  sources, size limits for Kiel, Corinth, Menai, Suez, Panama; Kiel Canal line from our AIS),
+  `backend/app/engines/sea_gap.py` (`land_check`, per-edge verdict cache, `detour`, reroute loop,
+  reasons `route_crosses_land` and `ship_too_large_for_passage`, `passages` on the stamp),
+  `backend/app/engines/voyages.py` (ship dimensions to the repair), `backend/app/engines/emissions.py`
+  (`METHOD_VERSION = 5`), `backend/app/db/emission_method.py` (docstring), tests
+  (`test_sea_gap.py`, `test_analytics.py`, `test_api_analysis.py`, `test_lake_flusher.py`),
+  `docs/ROUTE_REPAIR.md`, `docs/DATA_SOURCES.md`, `README.md`, `frontend/src/analysis/copy.ts`,
+  `frontend/src/pages/About.tsx` (EN and DE).
+- New tests, failing on main: an interior edge clipping Ibiza's north-east cape is avoided, a Kiel
+  Canal transit is repaired through the canal (and refused for a 236 m ship), the Corinth Canal is
+  refused to a ship wider than 22.5 m or deeper than 6.5 m, a route with no way round land is
+  `route_crosses_land`. Plus a guard that an edge near an islet is bent, not dropped (Singapore to
+  Colombo).
+- Production copy (28 December, 66,001 legs, read-only, no lake): 11,142 legs to version 5, totals
+  +4,404.7 km and +804.96 t, 1,401 routes changed, 831 newly repaired, 98 no longer repaired, 0
+  refused or invalid; 0 version 5 routes with land outside the areas (475 method 4 routes before);
+  125 legs wait for lake positions, as in earlier scratch runs. Details in `docs/ROUTE_REPAIR.md`.
+- SICILIA at Ibiza (26 December): the stored route was already a pair of connectors clearing GSHHG
+  by 0.56 km (an earlier version clipped the cape by 0.1 km) and is unchanged. The OpenStreetMap
+  coastline of the basemap puts the cape 0.40 km from it, so on the map it can look as if it touches.
+- Verification: `make test` exit 0 (backend pytest, ruff, frontend typecheck, build, node tests).
+- No new credentials. Not merged or deployed.
