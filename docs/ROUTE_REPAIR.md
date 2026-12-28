@@ -26,8 +26,11 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    ones roaring-landmask answers from): their boundary near the join, sampled every 5 m, is
    tested out to the margin plus 2.5 m, so every boundary point within 0.5 km lies within 2.5 m of
    a tested sample; land with no boundary that close covers the join and is found on its centre
-   line (every 100 m). No land closer than 0.5 km outside the allowed areas can pass, also a cape
-   tip thinner than any raster. (A 100 m grid missed GSHHG land 491 m from an edge off Donegal, a
+   line (every 100 m). Where a join meets the land of an allowed area, the edge of the area's
+   corridor can cut through land with no coastline near the join, so there the land cells of
+   roaring-landmask's raster mask within reach are also scanned on a 10 m grid (out to the margin
+   plus 7 m). No coastline closer than 0.5 km outside the allowed areas can pass, also a cape tip
+   thinner than any raster. (A 100 m grid missed GSHHG land 491 m from an edge off Donegal, a
    10 m grid a tip 499.0 m from a join off Port Said.) Only a join from one of the ship's real fixes narrows the
    margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
    trusted interior network edges; on the 28 December copy 514 stored routes crossed land or the
@@ -175,21 +178,21 @@ after eight attempts, gating of the voyage export, analysis and Gold snapshot, a
 legs left on the previous method. A repaired gap whose graph edges crossed an allowed area lists
 it in `passages`.
 
-On the 28 December 2026 production copy taken at 14:16 (66,384 legs, read-only, no lake) the
-version 5 run took 6 min 50 s and moved 11,188 legs to version 5: 2,011 legs changed distance and
-1,923 CO2, totals 8,751,093.5 to 8,755,174.4 km (+4,080.8) and 972,106.23 to 972,879.57 t
-(+773.34). Repaired routes 4,646 to 5,334: 1,418 changed path (1,255 bent round land, +2,906.6 km;
-163 now through an area such as the Kiel Canal, -6,190.7 km), 821 newly repaired (418 were
-`endpoint_on_land`, 333 `unsafe_path`, 53 `overlaps_track`; +9,896.5 km), 124 newly not repaired
-(45 `route_crosses_land`, 44 `overlaps_track`, 15 `invalid_detour`, 13 `unsafe_path`, 6
-`inconsistent_history`, 1 `speed`; -2,125.8 km) and 9 stamps gone (-405.8 km). 0 refused, 0
-invalid, 0 abandoned. Counted by `app.engines.passages` with the whole 0.5 km margin along every
-edge and round every vertex: 514 stored method 4 routes had land or the margin outside the areas
-before; no version 5 route has; 17 routes on legs still on version 4 do, all among the 175 legs
-waiting for positions only the lake holds (production reads the lake). No route has a link across
-the antimeridian. An independent check of 1,500 of the 4,702 version 5 interior edges (discs of
-0.1 to 0.49 km round points 100 m apart) found none within the margin. No route uses a
-size-limited area its ship is too large for.
+On the 28 December 2026 production copy taken at 15:08 (66,669 legs, read-only, no lake) the
+version 5 run took 43 min and moved 11,231 legs to version 5: 2,128 legs changed distance and
+2,028 CO2, totals 8,785,876.3 to 8,789,919.0 km (+4,042.6) and 976,620.03 to 977,407.48 t
+(+787.44). Repaired routes 4,658 to 5,349: 1,561 changed path (1,390 bent round land, +2,801.1 km;
+171 now through an area such as the Kiel Canal, -6,761.2 km), 817 newly repaired (415 were
+`endpoint_on_land`, 328 `unsafe_path`, 53 `overlaps_track`; +10,042.6 km), 117 newly not repaired
+(44 `overlaps_track`, 31 `unsafe_path`, 18 `route_crosses_land`, 17 `invalid_detour`, 6
+`inconsistent_history`, 1 `speed`; -1,634.2 km) and 9 stamps gone (-405.8 km). 0 refused, 0
+invalid, 0 abandoned. Two checks independent of the method's code: against the exact GSHHG
+boundary (5 m samples), 650 stored method 4 routes had coastline within 0.5 km outside the areas
+before and no version 5 route has; a 5 m raster scan of every mask cell, which also sees land
+beyond a corridor edge, agrees (625 before, 0 after). 23 and 22 routes on legs still on version 4
+do, all among the 196 legs waiting for positions only the lake holds (production reads the lake).
+No route has a link across the antimeridian, and none uses a size-limited area its ship is too
+large for.
 
 Version 4 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where
 the rate is distance-based and keeps measured hours for hourly rates. GLEC distance adjustments

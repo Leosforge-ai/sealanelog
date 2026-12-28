@@ -715,3 +715,27 @@ An independent review of c1f9d1e found these; the first two have tests that fail
    repaired, 124 newly not repaired, 9 stamps gone; 514 method 4 routes with land or the margin
    outside the areas before, 0 version 5 routes after (17 on legs waiting for the lake), 0 seam
    links. `make test` exit 0.
+
+### Second review of method 5, 28 December 2026
+
+Each fix has a test that fails on the commit before it.
+
+1. High: the margin was sampled (100 m, then 10 m) and missed land 491 m from an edge off Donegal
+   and a cape tip 499.0 m from a join off Port Said. The test now uses the GSHHG boundary itself
+   (`app/engines/coastline.py`, from roaring-landmask's own polygons, 0.3 GB): boundary samples
+   every 5 m out to the margin plus 2.5 m, and the join's centre line; where a join meets an
+   allowed area, a 10 m raster scan finds land beyond the corridor edge too (a Rotterdam join
+   crossed land 15 m off its line outside the corridor). `numpy` added.
+2. High: the Kiel Canal line now comes from the OpenStreetMap canal ways (© OpenStreetMap
+   contributors, ODbL; OSM data as of 2026-12-28T14:00:50Z), the Kiel Fjord leg from GSHHG water;
+   the Open Waters derivation and its licence text are gone.
+3. The analysis text calls the Menai limits estimated (EN and DE).
+4. Found on the rerun: edges over land were hidden for the whole process, so a gap repaired after
+   others could lose its graph node (Berendrecht to Rostock through the Kiel Canal was refused as
+   `route_crosses_land`, repaired alone). Each gap is now searched on its own; a detour counts only
+   while the gap has closed its edge. `route_crosses_land` fell from 229 to 29 gaps.
+5. Fresh copy (15:08, 66,669 legs, no lake), run 43 min: +4,042.6 km, +787.44 t; 1,561 routes
+   changed, 817 newly repaired, 117 newly not repaired, 9 stamps gone. Independent checks: exact
+   GSHHG boundary 650 method 4 routes within the margin before, 0 version 5 routes after; 5 m
+   raster scan 625 before, 0 after (23 and 22 on legs waiting for the lake); 0 seam links; 0 size
+   violations. `make test` exit 0.
