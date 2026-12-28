@@ -97,22 +97,22 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
     reach = margin_km + slack
 
     def nearness(x, y):
-        # Distance from the join, the margin there, at the local scale of the point (km).
-        kx = 111.2 * cos(radians(y))
+        # Distance from the join and the margin there, at the local scale of each point (km).
+        kx = 111.2 * np.cos(np.radians(y))
         ex, ey = (bx - ax) * kx, (by - ay) * 111.2
         px, py = (x - ax) * kx, (y - ay) * 111.2
         length2 = ex * ex + ey * ey
-        raw = (px * ex + py * ey) / length2 if length2 else 0.0
-        t = max(0.0, min(1.0, raw))
-        length = length2**0.5
-        along = t * length
-        if taper == "none" or (taper == "start" and raw > 1):
-            margin = margin_km
+        raw = (px * ex + py * ey) / np.where(length2 > 0, length2, 1.0)
+        t = np.clip(raw, 0.0, 1.0)
+        span = np.sqrt(length2)
+        along = t * span
+        if taper == "none":
+            margin = np.full_like(x, margin_km)
         elif taper == "start":
-            margin = min(margin_km, along)
+            margin = np.where(raw > 1, margin_km, np.minimum(margin_km, along))
         else:
-            margin = min(margin_km, along, length - along)
-        return hypot(px - t * ex, py - t * ey), margin
+            margin = np.minimum(margin_km, np.minimum(along, span - along))
+        return np.hypot(px - t * ex, py - t * ey), margin
 
     # The mask cells within reach: a grid finer than the smallest cell over the band widened by
     # a cell diagonal finds each of them.
@@ -138,41 +138,28 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
     rows = 1 << 20
     keys = np.unique(np.round((xs + 180) / cell).astype(np.int64) * rows
                      + np.round((ys + 90) / cell).astype(np.int64))  # fmt: skip
-    cells = [(int(key) // rows, int(key) % rows) for key in keys]
+    cx = (keys // rows).astype(float) * cell - 180
+    cy = (keys % rows).astype(float) * cell - 90
+    if mask is not None:
+        # No land in a cell the mask leaves out.
+        land_cells = mask.contains_many(np.ascontiguousarray(cx), np.ascontiguousarray(cy))
+        cx, cy = cx[land_cells], cy[land_cells]
+    gap, _ = nearness(cx, cy)
+    close = gap - diagonal / 2 <= reach
+    order = np.argsort(gap[close])
     through = set()
     half = cell / 2
     many = getattr(lm, "contains_many", None)
-    candidates = []
-    for ci, cj in cells:
-        cx, cy = ci * cell - 180, cj * cell - 90
-        if mask is not None and not mask.contains(cx, cy):
-            continue  # no land in this cell
-        gap, _ = nearness(cx, cy)
-        if gap - diagonal / 2 <= reach:
-            candidates.append((gap, cx, cy))
     # Nearest cells first: land close to the join is found soonest.
-    for _, cx, cy in sorted(candidates):
+    for cx0, cy0 in zip(cx[close][order], cy[close][order], strict=True):
         lat_step = step_km / 111.2
-        lon_step = step_km / (111.2 * (cos(radians(cy)) or 1e-9))
-        ys = cy - half + np.arange(ceil(cell / lat_step) + 1) * lat_step
-        xs = cx - half + np.arange(ceil(cell / lon_step) + 1) * lon_step
+        lon_step = step_km / (111.2 * (cos(radians(cy0)) or 1e-9))
+        ys = cy0 - half + np.arange(ceil(cell / lat_step) + 1) * lat_step
+        xs = cx0 - half + np.arange(ceil(cell / lon_step) + 1) * lon_step
         gx, gy = np.meshgrid(xs, ys)
         gx, gy = gx.ravel(), gy.ravel()
-        kx = 111.2 * np.cos(np.radians(gy))
-        ex, ey = (bx - ax) * kx, (by - ay) * 111.2
-        px, py = (gx - ax) * kx, (gy - ay) * 111.2
-        length2 = ex * ex + ey * ey
-        raw = (px * ex + py * ey) / np.where(length2 > 0, length2, 1.0)
-        t = np.clip(raw, 0.0, 1.0)
-        span = np.sqrt(length2)
-        along = t * span
-        if taper == "none":
-            margin = np.full_like(gx, margin_km)
-        elif taper == "start":
-            margin = np.where(raw > 1, margin_km, np.minimum(margin_km, along))
-        else:
-            margin = np.minimum(margin_km, np.minimum(along, span - along))
-        near = np.hypot(px - t * ex, py - t * ey) <= margin + slack
+        gap, margin = nearness(gx, gy)
+        near = gap <= margin + slack
         if not near.any():
             continue
         gx, gy = gx[near], gy[near]
@@ -182,8 +169,8 @@ def _scan(a, b, km, margin_km=MARGIN_KM, step_km=FINE_KM, taper="none", exempt=T
             on_land = np.array([lm.contains(x, y) for x, y in zip(gx, gy, strict=True)])
         gx, gy = gx[on_land], gy[on_land]
         found = passages.areas_at(gx, gy) if exempt else [None] * len(gx)
-        if None in found:
-            k = found.index(None)
+        k = next((i for i, area in enumerate(found) if area is None), None)
+        if k is not None:
             through.update(area.id for area in found[:k])
             return (float(gx[k]), float(gy[k])), frozenset(through)
         through.update({area.id for area in found})

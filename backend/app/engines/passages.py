@@ -52,20 +52,28 @@ class Area:
         import numpy as np
 
         x0, y0, x1, y1 = self.box
-        inside = (lon >= x0) & (lon <= x1) & (lat >= y0) & (lat <= y1)
         found = np.zeros(len(lon), bool)
-        if not inside.any():
+        if not len(lon) or lon.max() < x0 or lon.min() > x1 or lat.max() < y0 or lat.min() > y1:
+            return found
+        inside = (lon >= x0) & (lon <= x1) & (lat >= y0) & (lat <= y1)
+        if not inside.any() or not self.segments:
             return found
         x, y = lon[inside], lat[inside]
-        kx = KM_PER_DEG * np.cos(np.radians(y))
-        hit = np.zeros(len(x), bool)
-        for (ax, ay), (bx, by) in self.segments:
-            dx, dy = (bx - ax) * kx, (by - ay) * KM_PER_DEG
-            px, py = (x - ax) * kx, (y - ay) * KM_PER_DEG
-            length2 = dx * dx + dy * dy
-            t = np.clip((px * dx + py * dy) / np.where(length2 > 0, length2, 1.0), 0.0, 1.0)
-            hit |= np.hypot(px - t * dx, py - t * dy) <= self.width_km
-        found[inside] = hit
+        ax, ay, bx, by = _segment_arrays(self)
+        # Only segments whose box, widened by the width, meets the points' box.
+        pad_y = self.width_km / KM_PER_DEG
+        pad_x = pad_y / max(0.01, np.cos(np.radians(max(abs(y.min()), abs(y.max())))))
+        near = ((np.minimum(ax, bx) - pad_x <= x.max()) & (np.maximum(ax, bx) + pad_x >= x.min())
+                & (np.minimum(ay, by) - pad_y <= y.max()) & (np.maximum(ay, by) + pad_y >= y.min()))
+        if not near.any():
+            return found
+        ax, ay, bx, by = ax[near], ay[near], bx[near], by[near]
+        kx = (KM_PER_DEG * np.cos(np.radians(y)))[:, None]
+        dx, dy = (bx - ax)[None, :] * kx, ((by - ay) * KM_PER_DEG)[None, :]
+        px, py = (x[:, None] - ax[None, :]) * kx, (y[:, None] - ay[None, :]) * KM_PER_DEG
+        length2 = dx * dx + dy * dy
+        t = np.clip((px * dx + py * dy) / np.where(length2 > 0, length2, 1.0), 0.0, 1.0)
+        found[inside] = (np.hypot(px - t * dx, py - t * dy) <= self.width_km).any(axis=1)
         return found
 
     def too_small_for(self, ship) -> str | None:
@@ -75,6 +83,20 @@ class Area:
             if limit and value and value > limit:
                 return f"{key}>{limit:g}"
         return None
+
+
+_SEGMENTS: dict = {}
+
+
+def _segment_arrays(area: "Area"):
+    """An area's corridor segments as numpy columns, kept per area (areas live for the process)."""
+    import numpy as np
+
+    key = area.id
+    if key not in _SEGMENTS or _SEGMENTS[key][0] is not area:
+        points = np.array(area.segments, dtype=float).reshape(-1, 4)
+        _SEGMENTS[key] = (area, (points[:, 0], points[:, 1], points[:, 2], points[:, 3]))
+    return _SEGMENTS[key][1]
 
 
 def _through(edge, box, step_km=1.0):
