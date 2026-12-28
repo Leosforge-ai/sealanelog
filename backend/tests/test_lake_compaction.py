@@ -3,6 +3,7 @@
 import asyncio
 import os
 import threading
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -390,7 +391,7 @@ def test_the_periodic_job_runs_on_its_own_niced_thread(local, monkeypatch):
 
 def test_duckdb_threads_and_memory_limit_come_from_settings(tmp_path, monkeypatch):
     defaults = Settings(_env_file=None, duckdb_path=tmp_path / "a.duckdb")
-    assert (defaults.duckdb_threads, defaults.duckdb_memory_limit) == (4, "3GB")
+    assert (defaults.duckdb_threads, defaults.duckdb_memory_limit) == (4, "2GB")
     settings = Settings(
         _env_file=None, duckdb_path=tmp_path / "b.duckdb", duckdb_threads=3,
         duckdb_memory_limit="2GiB", lake_compaction_threads=1,
@@ -427,6 +428,66 @@ def test_duckdb_threads_and_memory_limit_come_from_settings(tmp_path, monkeypatc
     for configured in (None, settings):
         with pytest.raises(ValueError):
             next(replay.positions(csv, configured))
-    assert opened[0]["threads"] == 4 and opened[0]["memory_limit"] == "3GB"
+    assert opened[0]["threads"] == 4 and opened[0]["memory_limit"] == "2GB"
     assert opened[1]["threads"] == 3 and opened[1]["memory_limit"] == "2GiB"
     assert connection.duckdb_config()["threads"] == 4
+
+
+def test_duckdb_spills_to_a_capped_temp_directory(tmp_path):
+    settings = Settings(
+        _env_file=None, duckdb_path=tmp_path / "a.duckdb", duckdb_temp_directory=tmp_path / "spill",
+    )
+    assert (settings.duckdb_max_temp_directory_size, settings.lake_compaction_memory_limit) == (
+        "5GB", "1GB",
+    )
+    writer = BatchWriter.open(settings)
+    try:
+        assert writer.db.execute(
+            "SELECT current_setting('temp_directory'), current_setting('max_temp_directory_size')"
+        ).fetchone() == (str(tmp_path / "spill" / "hot"), "4.6 GiB")
+    finally:
+        writer.db.close()
+    lake = connect_compaction(settings)
+    try:
+        assert lake.execute(
+            "SELECT current_setting('temp_directory'), current_setting('max_temp_directory_size')"
+        ).fetchone() == (str(tmp_path / "spill" / "compaction"), "1.8 GiB")
+    finally:
+        lake.close()
+    # Unset: next to the hot buffer.
+    default = Settings(_env_file=None, duckdb_path=tmp_path / "b.duckdb")
+    assert default.temp_directory == tmp_path / "duckdb_tmp"
+
+
+def test_compaction_and_silver_gold_never_run_together(tmp_path, monkeypatch):
+    from app.db import gold
+
+    settings = Settings(_env_file=None, duckdb_path=tmp_path / "t.duckdb")
+    writer = BatchWriter.open(settings)
+    running, overlaps = [], []
+
+    def work(name):
+        overlaps.append(bool(running))
+        running.append(name)
+        time.sleep(0.2)
+        running.remove(name)
+
+    def stay_rules(_writer):
+        work("silver_gold")
+        raise RuntimeError("stop after the first step")
+
+    monkeypatch.setattr(gold, "apply_stay_rules", stay_rules)
+    monkeypatch.setattr(gold, "DriftPipeline", lambda _w: (_ for _ in ()).throw(ValueError("x")))
+    lake = LakeFlusher(writer, settings)
+    monkeypatch.setattr(lake, "_compact", lambda now: work("compaction") or 0)
+    job = gold.make_silver_gold_job(writer, settings)
+    try:
+        threads = [threading.Thread(target=job), threading.Thread(target=lake.compact)]
+        for thread in threads:
+            thread.start()
+            time.sleep(0.05)
+        for thread in threads:
+            thread.join()
+    finally:
+        writer.db.close()
+    assert overlaps == [False, False]

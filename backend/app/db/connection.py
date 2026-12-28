@@ -9,7 +9,12 @@ from app.config import Settings
 def duckdb_config(settings: Settings | None = None) -> dict:
     """Threads and memory limit from settings, or their defaults for tools that have none."""
     fields = Settings.model_fields
+    spill = {} if settings is None else {
+        "temp_directory": str(settings.temp_directory / "hot"),
+        "max_temp_directory_size": settings.duckdb_max_temp_directory_size,
+    }
     return {
+        **spill,
         "threads": settings.duckdb_threads if settings else fields["duckdb_threads"].default,
         "memory_limit": (
             settings.duckdb_memory_limit if settings else fields["duckdb_memory_limit"].default
@@ -20,6 +25,7 @@ def duckdb_config(settings: Settings | None = None) -> dict:
 
 def connect(settings: Settings) -> duckdb.DuckDBPyConnection:
     settings.database.parent.mkdir(parents=True, exist_ok=True)
+    (settings.temp_directory / "hot").mkdir(parents=True, exist_ok=True)
     db = duckdb.connect(str(settings.database), config=duckdb_config(settings))
     try:
         _attach_lake(db, settings)
@@ -33,13 +39,15 @@ def connect_compaction(settings: Settings) -> duckdb.DuckDBPyConnection:
     """An in-memory DuckDB for lake compaction, apart from the hot buffer's memory and threads.
 
     It holds no database file, so it never competes with the single writer; it only copies
-    Parquet between lake objects. Spills go next to the hot buffer.
+    Parquet between lake objects. Spills go to the configured temp directory, capped.
     """
-    spill = settings.database.parent / "compaction.tmp"
+    spill = settings.temp_directory / "compaction"
+    spill.mkdir(parents=True, exist_ok=True)
     db = duckdb.connect(config={
         "threads": settings.lake_compaction_threads,
         "memory_limit": settings.lake_compaction_memory_limit,
         "temp_directory": str(spill),
+        "max_temp_directory_size": settings.lake_compaction_max_temp_directory_size,
         "preserve_insertion_order": False,
         "TimeZone": "UTC",
     })  # fmt: skip

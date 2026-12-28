@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 
 ## Unreleased
 
+### Changed
+- Memory: DuckDB limit 2GB (was 3GB) and compaction 1GB (was 1536MB). Both now spill to `DUCKDB_TEMP_DIRECTORY` (default `data/duckdb_tmp`), capped at 5GB and 2GB. Compaction and the Silver/Gold job (and its prune) share one lock and never run together.
+
 ### Added
 - A light theme. The site follows the system setting (light or dark); a switch in the layer settings (System, Light, Dark) and a button in the header of the static pages overrides it, and the choice is kept in the browser's local storage as `sln_theme` (no cookie). Light uses the brand kit's light colours: a light map (Navy becomes pale-blue sea and light land with a dark shoreline), ship-class colours re-tuned for it in all four colour modes (hull shapes unchanged), light charts and heat map, light logo files. The dark theme is unchanged. The privacy notice lists the new key.
 - English and German shipping analysis and heat map pages. Fixed periods, class breakdowns, source credits, coverage, accessible tables, and ship-hours, positions and estimated CO₂ per grid cell. Publication requires five distinct ships per cell. Analysis responses cache at the edge for one hour.

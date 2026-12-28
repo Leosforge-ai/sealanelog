@@ -37,6 +37,9 @@ RETIRE_GRACE = timedelta(hours=1)
 RAW_FILES = "read_parquet(?, hive_partitioning = false, union_by_name = true)"
 # Compaction, retention and the blocklist purge rewrite or delete lake files one at a time.
 REFILE = threading.Lock()
+# Compaction and the Silver/Gold job never run together: both are heavy on memory. Reentrant, so
+# the Silver/Gold job may call the Silver prune job, which takes it too.
+HEAVY_JOBS = threading.RLock()
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
 MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"
 VOYAGE_EXPRESSIONS = {
@@ -488,6 +491,10 @@ class LakeFlusher:
         daily file is written and matches the hourly files (count, row hashes, first and last
         ts), and the switch is one transaction. Hourly files go only after ``RETIRE_GRACE``.
         """
+        with HEAVY_JOBS:
+            return self._compact(now)
+
+    def _compact(self, now: datetime | None) -> int:
         now = as_utc(now or datetime.now(UTC)).replace(tzinfo=None)
         done = 0
         with REFILE:

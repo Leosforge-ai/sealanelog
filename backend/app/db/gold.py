@@ -32,7 +32,7 @@ from app.db import bronze, suppression
 from app.db.analytics import attribute_stays, run_analysis
 from app.db.drift_pipeline import DriftPipeline, ensure_schema
 from app.db.emission_method import apply_emission_method
-from app.db.lake_flusher import _copy
+from app.db.lake_flusher import HEAVY_JOBS, _copy
 from app.db.legs import classify_pending
 from app.db.writer import BatchWriter, prune_silver, silver_needs_snapshot, table_exists
 from app.engines.drift import STAY_RULES
@@ -865,6 +865,10 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
     prune Silver."""
 
     def silver_gold_job() -> None:
+        with HEAVY_JOBS:
+            _silver_gold_run()
+
+    def _silver_gold_run() -> None:
         try:
             # A failed correction is retried next run; the regular cleaning still runs, so
             # Bronze never leaves the hot buffer unprocessed.
@@ -961,12 +965,13 @@ def make_silver_prune_job(writer: BatchWriter, settings: Settings):
     """Delete Silver positions past the retention cap; runs on its own when the job is off."""
 
     def silver_prune_job() -> None:
-        try:
-            pruned = writer.serialized(lambda db: prune_silver(
-                db, settings.silver_retention_days, margin=prune_margin(settings)
-            ))
-            logger.info("Silver rows pruned: %s", pruned)
-        except Exception:
-            logger.exception("Silver retention prune failed")
+        with HEAVY_JOBS:
+            try:
+                pruned = writer.serialized(lambda db: prune_silver(
+                    db, settings.silver_retention_days, margin=prune_margin(settings)
+                ))
+                logger.info("Silver rows pruned: %s", pruned)
+            except Exception:
+                logger.exception("Silver retention prune failed")
 
     return silver_prune_job
