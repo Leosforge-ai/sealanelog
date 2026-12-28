@@ -25,7 +25,7 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    across it out to the margin, and on discs of the margin's radius round both ends, so the full
    0.5 km holds at every vertex too. Only a join from one of the ship's real fixes narrows the
    margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
-   trusted interior network edges; on the 28 December copy 475 stored routes crossed land or the
+   trusted interior network edges; on the 28 December copy 514 stored routes crossed land or the
    margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
    Malea, islets off north Sumatra). A whole graph edge is checked once per process. An edge over
    land is replaced by a detour: a waypoint beside it, where it first meets land, 1 to 30 km off
@@ -168,18 +168,21 @@ after eight attempts, gating of the voyage export, analysis and Gold snapshot, a
 legs left on the previous method. A repaired gap whose graph edges crossed an allowed area lists
 it in `passages`.
 
-On the 28 December 2026 production copy (66,001 legs, read-only, no lake) the version 5 run took
-6 min 43 s and moved 11,142 legs to version 5: 1,987 legs changed distance and 1,906 CO2, totals
-8,690,964.4 to 8,695,369.1 km (+4,404.7) and 965,936.32 to 966,741.27 t (+804.96). Repaired
-routes 4,607 to 5,331: 1,401 changed path (1,242 bent round land, +2,895 km; 159 now through an
-area such as the Kiel Canal, -6,749 km), 831 newly repaired (113 through an area, +6,926 km; 289
-were `unsafe_path`, 363 `endpoint_on_land`), 98 no longer repaired (17 `route_crosses_land`, 44
-`overlaps_track`, 16 `invalid_detour`, 14 `unsafe_path`, 6 `inconsistent_history`, 1 `speed`) and
-9 stamps gone. 0 refused, 0 invalid, 0 abandoned. No version 5 route has land or the 0.5 km
-margin outside the allowed areas; 13 routes on 57 repaired legs still on version 4 do: all 57
-wait for positions only the lake holds (125 legs in all), and production reads the lake. No route
-uses a size-limited area its ship is too large for (largest through Kiel 205 m, 32 m beam, 9.4 m
-draught; through Corinth 22 m beam, 6.5 m draught).
+On the 28 December 2026 production copy taken at 14:16 (66,384 legs, read-only, no lake) the
+version 5 run took 6 min 50 s and moved 11,188 legs to version 5: 2,011 legs changed distance and
+1,923 CO2, totals 8,751,093.5 to 8,755,174.4 km (+4,080.8) and 972,106.23 to 972,879.57 t
+(+773.34). Repaired routes 4,646 to 5,334: 1,418 changed path (1,255 bent round land, +2,906.6 km;
+163 now through an area such as the Kiel Canal, -6,190.7 km), 821 newly repaired (418 were
+`endpoint_on_land`, 333 `unsafe_path`, 53 `overlaps_track`; +9,896.5 km), 124 newly not repaired
+(45 `route_crosses_land`, 44 `overlaps_track`, 15 `invalid_detour`, 13 `unsafe_path`, 6
+`inconsistent_history`, 1 `speed`; -2,125.8 km) and 9 stamps gone (-405.8 km). 0 refused, 0
+invalid, 0 abandoned. Counted by `app.engines.passages` with the whole 0.5 km margin along every
+edge and round every vertex: 514 stored method 4 routes had land or the margin outside the areas
+before; no version 5 route has; 17 routes on legs still on version 4 do, all among the 175 legs
+waiting for positions only the lake holds (production reads the lake). No route has a link across
+the antimeridian. An independent check of 1,500 of the 4,702 version 5 interior edges (discs of
+0.1 to 0.49 km round points 100 m apart) found none within the margin. No route uses a
+size-limited area its ship is too large for.
 
 Version 4 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where
 the rate is distance-based and keeps measured hours for hourly rates. GLEC distance adjustments

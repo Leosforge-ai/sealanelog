@@ -695,3 +695,24 @@ Same pattern as Faretakt PR 11, frontend only (no backend, schema or contract ch
   coastline of the basemap puts the cape 0.40 km from it, so on the map it can look as if it touches.
 - Verification: `make test` exit 0 (backend pytest, ruff, frontend typecheck, build, node tests).
 - No new credentials. Not merged or deployed.
+
+### Review fixes for method 5, 28 December 2026
+
+An independent review of c1f9d1e found these; the first two have tests that fail on c1f9d1e.
+
+1. High: the graph's links across the antimeridian passed every box's longitude test, so Suez,
+   the Dardanelles, Sabine-Neches and the Mississippi exempted a band round the globe (a gap from
+   32.21E 30N to 32.5E 29.7N drawn 33 km inland). Seam links are never lines of an area; only the
+   part of an edge inside an area's box and corridor is exempt.
+2. High: the margin narrowed towards every vertex (two edges off Tainan accepted 210 m from land).
+   The whole 0.5 km now holds along every edge and on a disc round every vertex; it narrows only on
+   the join from one of the ship's own fixes, and for a port fix from 5 km out. The text says so.
+3. Provenance: the Kiel Canal line comes from 123,449 Open Waters positions (personal tier);
+   credited "Contains data from Open Waters", ODbL 1.0, non-commercial (passages.json, DATA_SOURCES,
+   README, About). Menai limits marked as estimates with their sources.
+4. A public mention of the downstream repository removed from DATA_SOURCES, RELEASING and CHANGELOG
+   (the contract file keeps its name).
+5. Fresh copy (14:16, 66,384 legs): +4,080.8 km, +773.34 t; 1,418 routes changed, 821 newly
+   repaired, 124 newly not repaired, 9 stamps gone; 514 method 4 routes with land or the margin
+   outside the areas before, 0 version 5 routes after (17 on legs waiting for the lake), 0 seam
+   links. `make test` exit 0.
