@@ -981,16 +981,19 @@ def prune_margin(settings: Settings) -> timedelta:
 
 
 def make_silver_prune_job(writer: BatchWriter, settings: Settings):
-    """Delete Silver positions past the retention cap; runs on its own when the job is off."""
+    """Delete Silver positions past the retention cap, every ``PRUNE_INTERVAL_MIN`` on its own.
+
+    It does not take ``HEAVY_JOBS``: that lock keeps the Silver/Gold job and the lake compaction
+    apart for the whole of a job, which can take most of an hour during an emission method run,
+    and the 90-day delete may not wait that long. The prune is one DELETE under the writer lock."""
 
     def silver_prune_job() -> None:
-        with HEAVY_JOBS:
-            try:
-                pruned = writer.serialized(lambda db: prune_silver(
-                    db, settings.silver_retention_days, margin=prune_margin(settings)
-                ))
-                logger.info("Silver rows pruned: %s", pruned)
-            except Exception:
-                logger.exception("Silver retention prune failed")
+        try:
+            pruned = writer.serialized(lambda db: prune_silver(
+                db, settings.silver_retention_days, margin=prune_margin(settings)
+            ))
+            logger.info("Silver rows pruned: %s", pruned)
+        except Exception:
+            logger.exception("Silver retention prune failed")
 
     return silver_prune_job

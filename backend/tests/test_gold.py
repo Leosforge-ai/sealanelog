@@ -1345,10 +1345,16 @@ def test_positions_are_pruned_while_a_method_run_is_in_progress(tmp_path, monkey
         job = threading.Thread(target=gold.make_silver_gold_job(writer, settings))
         job.start()
         assert running.wait(30)
-        # The method run is under way; the prune on its own schedule deletes on time.
-        gold.make_silver_prune_job(writer, settings)()
-        assert count(writer.db, "silver_ais_positions") == 1
+        # The method run is under way (the job holds HEAVY_JOBS against compaction); the prune
+        # on its own schedule must not wait for it.
+        prune = threading.Thread(target=gold.make_silver_prune_job(writer, settings))
+        prune.start()
+        prune.join(10)
+        finished = not prune.is_alive()
         release.set()
         job.join(30)
+        prune.join(30)
+        assert finished, "the prune waited for the Silver/Gold job"
+        assert count(writer.db, "silver_ais_positions") == 1
     finally:
         writer.db.close()
