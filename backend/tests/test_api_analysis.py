@@ -11,6 +11,7 @@ import pytest
 
 from app.config import Settings
 from app.db import analytics
+from app.engines.emissions import METHOD_VERSION
 from app.main import create_app
 from tests.test_analytics import BLOCKED, NOW, SHIPS, TUG, scenario
 
@@ -72,7 +73,7 @@ async def test_every_endpoint_answers_without_vessel_identities(settings):
                     assert str(mmsi - 221000000) not in text  # IMO
                 body = json.loads(text)
                 assert body["built_at"] == NOW.isoformat(timespec="seconds") + "Z"
-                assert body["method_version"] == 4
+                assert body["method_version"] == METHOD_VERSION
                 assert body["min_ships_per_cell"] == 5
                 assert body["legs_on_previous_method"] == 0
 

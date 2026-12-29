@@ -37,8 +37,8 @@ RETIRE_GRACE = timedelta(hours=1)
 RAW_FILES = "read_parquet(?, hive_partitioning = false, union_by_name = true)"
 # Compaction, retention and the blocklist purge rewrite or delete lake files one at a time.
 REFILE = threading.Lock()
-# Compaction and the Silver/Gold job never run together: both are heavy on memory. Reentrant, so
-# the Silver/Gold job may call the Silver prune job, which takes it too.
+# Compaction and the Silver/Gold job never run together: both are heavy on memory. Reentrant. The
+# Silver prune does not take it: the 90-day delete may not wait for a long job.
 HEAVY_JOBS = threading.RLock()
 POSITION_FIELDS = ", ".join(POSITION_COLUMNS)
 MRV_QUERY = f"SELECT {', '.join(MRV_PARQUET_COLUMNS)} FROM vessel_emissions_mrv"

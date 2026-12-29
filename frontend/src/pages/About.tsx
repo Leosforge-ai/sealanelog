@@ -97,9 +97,21 @@ export const sources = [
   },
   {
     name: 'GSHHG / roaring-landmask',
-    use: 'Land checks on direct joins and connections to the sea-lane network.',
+    use: 'Land checks on direct joins and on every part of an estimated sea route outside listed canals, rivers and straits.',
     licence: 'GSHHG by Wessel and Smith (J. Geophys. Res. 101, 8741-8743, 1996), GNU LGPL 3.0, read through roaring-landmask (MIT).',
     href: 'https://www.soest.hawaii.edu/pwessel/gshhg/',
+  },
+  {
+    name: 'Canal and strait size limits',
+    use: 'Closing the Kiel and Corinth canals, the Menai Strait, Suez and Panama to estimated routes of ships too large for them.',
+    licence: 'Size limits of the Kiel Canal (WSV: 235 m length, 32.5 m beam, 9.5 m draught), Corinth Canal (Corinth Canal S.A. 2026: 22.5 m beam, 6.5 m draught), Menai Strait (estimated, no published limit: Caernarfon’s accepted size, 75 m and 3.0 m), Suez Canal (Suez Canal Authority: 20.1 m draught) and Panama Canal (Autoridad del Canal de Panamá, Neopanamax locks: 366 m, 51.25 m, 15.2 m).',
+    href: 'https://corinthcanal.com/',
+  },
+  {
+    name: 'Kiel Canal line',
+    use: 'Route of the Kiel Canal, which the sea-lane network lacks, from the OpenStreetMap canal ways (OSM data as of 2026-12-28).',
+    licence: '© OpenStreetMap contributors, ODbL 1.0.',
+    href: 'https://www.openstreetmap.org/copyright',
   },
 ]
 
@@ -121,7 +133,9 @@ const usedForDe: Record<string, string> = {
   'OpenSeaMap': 'Seezeichen-Ebene (Tonnen, Baken, Feuer).',
   'EOX Sentinel-2 cloudless': 'Satelliten-Basiskarte.',
   'searoute-py / Eurostat SeaRoute / ORNL': 'Seewegenetz, mit dem der Seeweg einer abgeschlossenen Fahrt geschätzt wird, wo AIS-Positionen fehlen. Nur der geschätzte Weg wird gezeichnet und gemessen; das Netz selbst wird nicht veröffentlicht.',
-  'GSHHG / roaring-landmask': 'Landprüfung der direkten Strecke und der Anschlüsse an das Seewegenetz.',
+  'GSHHG / roaring-landmask': 'Landprüfung der direkten Strecke und jedes Teils eines geschätzten Seewegs außerhalb gelisteter Kanäle, Flüsse und Meerengen.',
+  'Kiel Canal line': 'Verlauf des Nord-Ostsee-Kanals, der im Seewegenetz fehlt, aus den OpenStreetMap-Wegen des Kanals (OSM-Daten vom 2026-12-28).',
+  'Canal and strait size limits': 'Sperrt Nord-Ostsee-Kanal, Kanal von Korinth, Menai Strait, Suez- und Panamakanal für geschätzte Wege von Schiffen, die zu groß dafür sind.',
 }
 function AboutEn() {
   return (
@@ -197,17 +211,24 @@ function AboutEn() {
       </p>
       <h3>Missing positions on completed legs</h3>
       <p>
-        Method 4 checks movements of at least 2 km between positions at least one hour apart.
+        Method 5 checks movements of at least 2 km between positions at least one hour apart.
         Clear direct paths remain unchanged. When the line crosses land, we try the shortest route in
         the <a href="https://github.com/genthalili/searoute-py">searoute-py</a> network
         (ORNL and <a href="https://github.com/eurostat/searoute">Eurostat</a>).
         We sample the coast using <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a>
-        {' '}and GSHHG. We check the connections to the network and trust the network’s own edges.
+        {' '}and GSHHG. Every part of the route, the network’s own edges included, must stay 0.5 km clear of land,
+        except inside a listed canal, river, port channel or narrow strait, where the coarse coastline hides the water.
+        The full 0.5 km holds along every edge and round every turn; it narrows only on the join to one of the ship’s
+        own positions, to the distance from that position, and for a position in a port from 5 km out.
+        When an edge fails we try the next shortest route without it; when none is left, the gap is not repaired.
         A position mapped on land inside a known port or terminal connects to the nearest network node.
         The estimated distance includes that river or estuary approach. Other land positions are rejected.
         An estimate is rejected when the ship could not have sailed it in the time between
         the two positions at up to 1.25 times the fastest speed it reported on the leg (at least 15 knots). The
-        network has no Kiel Canal, so a canal transit is not redrawn around Skagen; a rejected gap keeps the straight-line distance.
+        network lacks the Kiel Canal, so we add it along its OpenStreetMap centre line (© OpenStreetMap contributors).
+        The Kiel and Corinth canals are closed to ships whose reported length, beam or draught is larger than their
+        published limits, the Menai Strait to ships larger than our estimate (no limit is published).
+        A rejected gap keeps the straight-line distance.
         We cannot confirm the ship’s actual course, draught clearance or canal access.
       </p>
       <p>
@@ -335,18 +356,23 @@ function AboutDe() {
       </p>
       <h3>Fehlende Positionen auf abgeschlossenen Fahrten</h3>
       <p>
-        Methode 4 prüft Bewegungen ab 2 km, wenn zwischen den Positionen mindestens eine Stunde liegt.
+        Methode 5 prüft Bewegungen ab 2 km, wenn zwischen den Positionen mindestens eine Stunde liegt.
         Direkte Wege über Wasser bleiben unverändert. Führt die Linie über Land, prüfen wir den kürzesten Weg im Netz
         von <a href="https://github.com/genthalili/searoute-py">searoute-py</a> (ORNL
         und <a href="https://github.com/eurostat/searoute">Eurostat</a>). Die Küste prüfen wir
-        mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Wir prüfen die Anschlüsse und übernehmen die Strecken innerhalb des Netzes.
+        mit <a href="https://github.com/gauteh/roaring-landmask">roaring-landmask</a> und GSHHG. Jeder Teil des Weges, auch die Strecken des Netzes,
+        muss 0,5 km Abstand zum Land halten, außer in gelisteten Kanälen, Flüssen, Hafenzufahrten und engen Meerengen, wo die grobe
+        Küstenlinie das Wasser verdeckt. Die vollen 0,5 km gelten auf jeder Strecke und an jedem Knick; nur auf dem Anschluss an eine
+        echte Position des Schiffs verringern sie sich auf den Abstand zu dieser Position, bei einer Position im Hafen ab 5 km davor. Scheitert eine Strecke, versuchen wir den nächstkürzesten Weg ohne sie; bleibt keiner, wird die Lücke nicht repariert.
         Liegt eine Position laut Karte an Land, verbinden wir sie nur in bekannten Häfen oder Terminals
         mit dem nächsten Netzknoten. Die geschätzte Strecke enthält auch diese Zufahrt.
         Eine Schätzung wird
         verworfen, wenn das Schiff sie in der Zeit zwischen den beiden Positionen nicht hätte fahren können, bei höchstens
-        dem 1,25-Fachen der schnellsten auf der Fahrt gemeldeten Geschwindigkeit (mindestens 15 Knoten). Das Netz kennt
-        den Nord-Ostsee-Kanal nicht; eine Kanalpassage wird daher nicht um Skagen umgeleitet und behält die gemessene
-        Strecke. Den tatsächlichen Kurs, den Tiefgang und die Kanalzulassung des Schiffs kennen wir nicht.
+        dem 1,25-Fachen der schnellsten auf der Fahrt gemeldeten Geschwindigkeit (mindestens 15 Knoten). Dem Netz fehlt
+        der Nord-Ostsee-Kanal; wir ergänzen ihn entlang seiner Mittellinie aus OpenStreetMap (© OpenStreetMap-Mitwirkende).
+        Nord-Ostsee-Kanal und Kanal von Korinth sind für Schiffe gesperrt, deren gemeldete Länge, Breite oder Tiefgang über den
+        veröffentlichten Grenzen liegt, die Menai Strait für Schiffe über unserer Schätzung (dort ist keine Grenze veröffentlicht).
+        Eine verworfene Lücke behält die direkte Strecke. Den tatsächlichen Kurs, den Tiefgang und die Kanalzulassung des Schiffs kennen wir nicht.
       </p>
       <p>
         Gestrichelte Linien zeigen geschätzte Wege. Der Reiter Fahrten zeigt, wie viel Strecke geschätzt wurde. Diese

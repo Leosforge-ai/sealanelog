@@ -667,3 +667,94 @@ Same pattern as Faretakt PR 11, frontend only (no backend, schema or contract ch
 - Limitations: one URL serves both languages (the script picks one), so there is no hreflang; page bodies are still drawn
   by the script (Google renders them; other crawlers see head tags only). The Dataset names no licence: the derived data
   has none declared yet (owner decision).
+
+## 2026-12-28 · Route repair method 5: estimated routes do not cross land (branch `lharaujo/route-land-check`)
+
+- Owner decision: canals, rivers, port channels and narrow straits are allowed passage areas where
+  land does not block a route; everywhere else every edge of the route passes the land check.
+- Files: `backend/app/engines/passages.py` and `passages.json` (new, version 1: 38 areas, evidence,
+  sources, size limits for Kiel, Corinth, Menai, Suez, Panama; Kiel Canal line from our AIS),
+  `backend/app/engines/sea_gap.py` (`land_check`, per-edge verdict cache, `detour`, reroute loop,
+  reasons `route_crosses_land` and `ship_too_large_for_passage`, `passages` on the stamp),
+  `backend/app/engines/voyages.py` (ship dimensions to the repair), `backend/app/engines/emissions.py`
+  (`METHOD_VERSION = 5`), `backend/app/db/emission_method.py` (docstring), tests
+  (`test_sea_gap.py`, `test_analytics.py`, `test_api_analysis.py`, `test_lake_flusher.py`),
+  `docs/ROUTE_REPAIR.md`, `docs/DATA_SOURCES.md`, `README.md`, `frontend/src/analysis/copy.ts`,
+  `frontend/src/pages/About.tsx` (EN and DE).
+- New tests, failing on main: an interior edge clipping Ibiza's north-east cape is avoided, a Kiel
+  Canal transit is repaired through the canal (and refused for a 236 m ship), the Corinth Canal is
+  refused to a ship wider than 22.5 m or deeper than 6.5 m, a route with no way round land is
+  `route_crosses_land`. Plus a guard that an edge near an islet is bent, not dropped (Singapore to
+  Colombo).
+- Production copy (28 December, 66,001 legs, read-only, no lake): 11,142 legs to version 5, totals
+  +4,404.7 km and +804.96 t, 1,401 routes changed, 831 newly repaired, 98 no longer repaired, 0
+  refused or invalid; 0 version 5 routes with land outside the areas (475 method 4 routes before);
+  125 legs wait for lake positions, as in earlier scratch runs. Details in `docs/ROUTE_REPAIR.md`.
+- SICILIA at Ibiza (26 December): the stored route was already a pair of connectors clearing GSHHG
+  by 0.56 km (an earlier version clipped the cape by 0.1 km) and is unchanged. The OpenStreetMap
+  coastline of the basemap puts the cape 0.40 km from it, so on the map it can look as if it touches.
+- Verification: `make test` exit 0 (backend pytest, ruff, frontend typecheck, build, node tests).
+- No new credentials. Not merged or deployed.
+
+### Review fixes for method 5, 28 December 2026
+
+An independent review of c1f9d1e found these; the first two have tests that fail on c1f9d1e.
+
+1. High: the graph's links across the antimeridian passed every box's longitude test, so Suez,
+   the Dardanelles, Sabine-Neches and the Mississippi exempted a band round the globe (a gap from
+   32.21E 30N to 32.5E 29.7N drawn 33 km inland). Seam links are never lines of an area; only the
+   part of an edge inside an area's box and corridor is exempt.
+2. High: the margin narrowed towards every vertex (two edges off Tainan accepted 210 m from land).
+   The whole 0.5 km now holds along every edge and on a disc round every vertex; it narrows only on
+   the join from one of the ship's own fixes, and for a port fix from 5 km out. The text says so.
+3. Provenance: Menai limits marked as estimates with their sources. (The Kiel Canal line was
+   first credited to Open Waters; replaced by the OpenStreetMap line in the second review.)
+4. A public mention of the downstream repository removed from DATA_SOURCES, RELEASING and CHANGELOG
+   (the contract file keeps its name).
+5. Fresh copy (14:16, 66,384 legs): +4,080.8 km, +773.34 t; 1,418 routes changed, 821 newly
+   repaired, 124 newly not repaired, 9 stamps gone; 514 method 4 routes with land or the margin
+   outside the areas before, 0 version 5 routes after (17 on legs waiting for the lake), 0 seam
+   links. `make test` exit 0.
+
+### Second review of method 5, 28 December 2026
+
+Each fix has a test that fails on the commit before it.
+
+1. High: the margin was sampled (100 m, then 10 m) and missed land 491 m from an edge off Donegal
+   and a cape tip 499.0 m from a join off Port Said. The test now uses the GSHHG boundary itself
+   (`app/engines/coastline.py`, from roaring-landmask's own polygons, 0.3 GB): boundary samples
+   every 5 m out to the margin plus 2.5 m, and the join's centre line; where a join meets an
+   allowed area, a 10 m raster scan finds land beyond the corridor edge too (a Rotterdam join
+   crossed land 15 m off its line outside the corridor). `numpy` added.
+2. High: the Kiel Canal line now comes from the OpenStreetMap canal ways (© OpenStreetMap
+   contributors, ODbL; OSM data as of 2026-12-28T14:00:50Z), the Kiel Fjord leg from GSHHG water;
+   the Open Waters derivation and its licence text are gone.
+3. The analysis text calls the Menai limits estimated (EN and DE).
+4. Found on the rerun: edges over land were hidden for the whole process, so a gap repaired after
+   others could lose its graph node (Berendrecht to Rostock through the Kiel Canal was refused as
+   `route_crosses_land`, repaired alone). Each gap is now searched on its own; a detour counts only
+   while the gap has closed its edge. `route_crosses_land` fell from 229 to 29 gaps.
+5. Fresh copy (15:08, 66,669 legs, no lake), run 43 min: +4,042.6 km, +787.44 t; 1,561 routes
+   changed, 817 newly repaired, 117 newly not repaired, 9 stamps gone. Independent checks: exact
+   GSHHG boundary 650 method 4 routes within the margin before, 0 version 5 routes after; 5 m
+   raster scan 625 before, 0 after (23 and 22 on legs waiting for the lake); 0 seam links; 0 size
+   violations. `make test` exit 0.
+
+### Third review of method 5: operational safeguards, 28 December 2026
+
+1. High: the Silver prune ran only after the Silver/Gold job when the job was on, so a long method
+   run kept positions past 90 days. It now runs on its own every 15 minutes (`periodic_jobs`),
+   30 minutes before day 90; the early-snapshot look-ahead is one job interval plus that margin.
+2. High: the land mask, coastline, passage areas and graph load at startup before the writer runs
+   (`ROUTE_REPAIR_PRELOAD`, about 7 s). Per-leg repair with warm stores: 0.03 to 0.46 s (Kiel
+   0.46 s), up to 0.72 s with cold edge caches (Kiel was 9.73 s cold inside the writer).
+3. High: the coastline keeps one vertex array and an int32 segment index: 0.68 GB peak while
+   loading (was 1.86 GB), 0.33 GB kept; every one-time load is serialised (`app/engines/once.py`).
+4. Shutdown stops a method run after the leg at hand; the run resumes in the same pass.
+5. 650 (not 514) in the change-of-method text, EN and DE.
+
+Measured on the 15:08 copy: method run 12.4 min (was 43; same results: +4,042.6 km, +787.44 t,
+0 method 5 land hits by the exact check), writer held at most 3.7 s at a time, a probe waited
+at most 2.0 s; interrupted after 2 min (stopped 0.2 s after the signal) and resumed, the copy
+ended identical to an uninterrupted run. The real API app on a copy (no feeds) peaked at 5.38 GB
+RSS through the whole job; shut down in the middle of the method run in 3.6 s. `make test` exit 0.

@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     silver_retention_days: int = Field(default=90, gt=0, le=90)
     gold_snapshot_interval_days: int = Field(default=7, gt=0)
     silver_gold_interval_min: float = Field(default=360, gt=0, allow_inf_nan=False)
+    # Load the land mask, coastline and sea-lane graph of the route repair (about 1.5 GB) at
+    # startup, before the writer runs, so no write ever waits for the first load.
+    route_repair_preload: bool = True
     # Analysis pages: the source variant shown first, and whether the variant with every source
     # (Open Waters personal-tier data included, not cleared for commercial use) is offered.
     analysis_default_variant: Literal["cleared", "all"] = "cleared"

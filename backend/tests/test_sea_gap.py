@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta
+from math import cos, hypot, radians
 
 import duckdb
 import pytest
@@ -10,13 +11,16 @@ from app.db.drift_pipeline import ensure_schema
 from app.db.emission_method import apply_emission_method
 from app.db.lake_flusher import EVENTS
 from app.db.writer import apply_repairs, store_repair
+from app.engines.emissions import METHOD_VERSION
 from app.engines.port_calls import PortIndex, PortZone
-from app.engines.sea_gap import crosses, near_land
+from app.engines.sea_gap import crosses, land, near_land
 from app.engines.voyages import _haversine_nm, leg_emissions
 from app.schemas import Port, VesselEmissionsMRV, VesselStatic
 
 START = datetime(2026, 12, 19, 1, 11, 48)
 SHIP = VesselStatic(mmsi=477764400)
+# Too long for the Kiel Canal (235 m) and too wide for the Corinth Canal (22.5 m).
+LARGE = VesselStatic(mmsi=477764400, length_m=300, beam_m=48, draught_m=14)
 MRV = VesselEmissionsMRV(imo=9579054, reporting_year=2024, ttw_kg_co2_per_nm=100)
 
 
@@ -25,8 +29,9 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
         (START, 54.041613, 8.014983, 12, 0),
         (START + timedelta(hours=73), 58.355787, 20.704868, 12, 0),
     ]
-    old = leg_emissions(fixes, SHIP, MRV, 2)
-    result = leg_emissions(fixes, SHIP, MRV)
+    # A ship too large for the Kiel Canal goes around Skagen.
+    old = leg_emissions(fixes, LARGE, MRV, 2)
+    result = leg_emissions(fixes, LARGE, MRV)
     assert old.nm * 1.852 == pytest.approx(917.8, abs=1)
     # Without the backtrack to the nearest graph nodes (1,514 km before), as searoute measures.
     assert result.nm * 1.852 == pytest.approx(1470, abs=2)
@@ -52,12 +57,12 @@ def test_skagen_gap_changes_distance_emissions_and_stored_stamp():
                         actual_sailed_km,filled_km,estimated_voyage_ttw_t_co2
                         FROM voyages JOIN voyage_repairs USING(voyage_id)
                         JOIN voyage_emissions USING(voyage_id)""").fetchone()
-        assert row[:5] == (True, "sea_route_shortest", 1, True, 4)
+        assert row[:5] == (True, "sea_route_shortest", 1, True, METHOD_VERSION)
         assert row[5] == pytest.approx(row[6])
         exported = db.execute(EVENTS["voyages"]).fetchone()
         assert exported[-1] == pytest.approx(row[6])
         assert exported[-2] is True
-        [listed] = _voyages(db, None, SHIP.mmsi, commercial_safe_only=True)
+        [listed] = _voyages(db, None, LARGE.mmsi, commercial_safe_only=True)
         assert listed["estimated_route_km"] == pytest.approx(row[6])
         assert row[7] == pytest.approx(result.co2_kg / 1000)
 
@@ -78,17 +83,28 @@ def test_time_distance_and_land_detection():
     assert crosses([8, 55], [11, 55], 190)
 
 
-def test_canal_transit_is_not_redrawn_around_skagen():
+def _inside_kiel_canal(path):
+    from app.engines.passages import areas
+
+    kiel = next(area for area in areas() if area.id == "kiel_canal")
+    return sum(kiel.contains(*point) for point in path)
+
+
+def test_kiel_canal_transit_is_allowed():
     # Elbe mouth to Rostock in 20 h at 12 kn fits the Kiel Canal (about 290 km); the sea graph
-    # has no canal and would go around Skagen (about 1,010 km, 27 kn). The gap stays unrepaired.
-    fixes = [
-        (START, 54.0, 8.45, 12, 0),
-        (START + timedelta(hours=20), 54.25, 12.1, 12, 0),
-    ]
-    result = leg_emissions(fixes, SHIP, MRV)
+    # has no canal and went around Skagen (about 1,010 km, 27 kn), so the gap stayed unrepaired.
+    # The canal is an allowed passage area with its own route: its banks do not block it.
+    fixes = [(START, 54.0, 8.45, 12, 0), (START + timedelta(hours=20), 54.25, 12.1, 12, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert gap["passages"] == ["kiel_canal"]
+    assert gap["filled_km"] == pytest.approx(287, abs=3)
+    assert _inside_kiel_canal(gap["path"]) >= 20
+    # 236 m long: too long for the canal, too slow to go around Skagen in 20 h.
+    long = VesselStatic(mmsi=SHIP.mmsi, length_m=236)
+    result = leg_emissions(fixes, long, MRV)
     assert not result.repairs
-    assert result.nm == leg_emissions(fixes, SHIP, MRV, 2).nm
-    assert result.rejected[0]["method"] == "not_repaired"
+    assert result.rejected[0]["reason"] == "ship_too_large_for_passage"
+    assert result.nm == leg_emissions(fixes, long, MRV, 2).nm
     with duckdb.connect(":memory:") as db:
         migrate(db)
         store_repair(db, "a>b", result, result.nm)
@@ -97,7 +113,49 @@ def test_canal_transit_is_not_redrawn_around_skagen():
         )
     # A ship that reported 25 kn on the leg could have sailed around Skagen in that time.
     fast = [(START, 54.0, 8.45, 25, 0), (START + timedelta(hours=20), 54.25, 12.1, 25, 0)]
-    assert leg_emissions(fast, SHIP, MRV).repairs[0]["method"] == "sea_route_shortest"
+    [around] = leg_emissions(fast, long, MRV).repairs
+    assert "kiel_canal" not in around.get("passages", []) and around["filled_km"] > 900
+
+
+def test_corinth_canal_is_refused_to_a_ship_too_wide_for_it():
+    # Gulf of Corinth to the Saronic Gulf: 43.5 km through the canal (largest breadth 22.5 m).
+    fixes = [(START, 38.0, 22.85, 12, 0), (START + timedelta(hours=5), 37.85, 23.30, 12, 0)]
+    for ship in (SHIP, VesselStatic(mmsi=SHIP.mmsi, length_m=120, beam_m=18, draught_m=6)):
+        [gap] = leg_emissions(fixes, ship, MRV).repairs
+        assert gap["passages"] == ["corinth_canal"]
+        assert gap["filled_km"] == pytest.approx(43.5, abs=0.5)
+    for wide in (LARGE, VesselStatic(mmsi=SHIP.mmsi, beam_m=23), VesselStatic(mmsi=SHIP.mmsi,
+                                                                              draught_m=7)):
+        result = leg_emissions(fixes, wide, MRV)
+        assert not result.repairs
+        assert result.rejected[0]["reason"] == "ship_too_large_for_passage"
+
+
+def test_an_interior_edge_that_clips_ibiza_is_avoided():
+    # North-east of Ibiza to south of it. The shortest graph path used the edge from 2.079E
+    # 39.145N to 1.407E 38.794N, trusted as an interior edge although it passes Ibiza's
+    # north-east cape within 0.5 km. Every edge is now checked; the route goes round the island.
+    fixes = [(START, 39.25, 2.0, 15, 0), (START + timedelta(hours=6), 38.70, 1.35, 15, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    path = gap["path"]
+    assert [2.078846, 39.144631] not in path or [1.4071, 38.794] not in path
+    for p, q in zip(path, path[1:]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
+    assert "passages" not in gap
+
+
+def test_a_route_with_no_way_round_the_land_is_not_repaired(monkeypatch):
+    from app.engines import sea_gap
+
+    # Every graph edge over land: nothing is left to route through.
+    monkeypatch.setattr(sea_gap, "edge_verdict", lambda u, v: (True, frozenset()))
+    monkeypatch.setattr(sea_gap, "add_detour", lambda u, v: None)
+    fixes = [(START, 41.07957, 2.807113, 17.6, 0),
+             (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
+    result = leg_emissions(fixes, SHIP, MRV)
+    assert not result.repairs
+    assert result.rejected[0]["reason"] == "route_crosses_land"
 
 
 def test_stored_leg_is_repaired_once_by_the_method_run():
@@ -131,7 +189,7 @@ def test_stored_leg_is_repaired_once_by_the_method_run():
         ).fetchone()
         assert gap_fill == "sea_route_shortest"
         assert nm == pytest.approx(direct + 10 + (filled_km / 1.852 - direct))
-        assert t > 100 and previous == 100 and version == 4
+        assert t > 100 and previous == 100 and version == METHOD_VERSION
         assert apply_emission_method(lambda operation: operation(db)) is None
 
 
@@ -181,7 +239,8 @@ def test_known_hamburg_approach_is_included_only_in_port(terminal):
     assert gap["snaps"] == {"start": "UN:DEHAM"}
     assert gap["path"][0] == [9.97, 53.545]
     assert gap["path"][1] != gap["path"][0]
-    assert gap["filled_km"] == pytest.approx(149.368, abs=0.1)
+    # The fix joins the graph further down the river: the Elbe is an allowed passage area.
+    assert gap["filled_km"] == pytest.approx(149.131, abs=0.1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -190,7 +249,9 @@ def test_nikos_travlos_uses_network_through_narrow_channels():
              (START + timedelta(hours=64.4), 37.084672, 23.721952, 17.6, 0)]
     [gap] = leg_emissions(fixes, SHIP, MRV).repairs
     assert gap["snaps"] == {}
-    assert gap["filled_km"] == pytest.approx(2000.0, abs=1)
+    # The graph edge past Cape Malea comes within 0.5 km of land: a waypoint 1 to 30 km beside
+    # it takes the route clear (2,000 km before).
+    assert gap["filled_km"] == pytest.approx(2003.8, abs=1)
     assert gap["filled_km"] > gap["direct_km"]
 
 
@@ -349,7 +410,8 @@ def test_method_4_recomputes_a_method_3_leg_once_without_counting_twice():
     # The voyage export reports the new estimate.
     assert db_export_km(upgraded) == pytest.approx(after[5])
     # Interrupted after the leg was written: resuming changes nothing; a finished run is a no-op.
-    upgraded.execute("UPDATE emission_method_runs SET finished_at = NULL WHERE version = 4")
+    upgraded.execute("UPDATE emission_method_runs SET finished_at = NULL WHERE version = ?",
+                     [METHOD_VERSION])
     resumed = run(upgraded)
     # The summary adds up the attempts: the leg counted once, nothing repaired again.
     assert (resumed["repaired"], resumed["attempts"]) == (1, 2)
@@ -365,7 +427,7 @@ def test_method_4_drops_an_old_estimate_it_does_not_confirm():
     db, base = _upgrade_from_method_3(fixes, detour)
     apply_emission_method(lambda operation: operation(db), START + timedelta(days=9))
     nm, km, tonnes, version, repaired, *_ = _state(db)
-    assert repaired is None and version == 4
+    assert repaired is None and version == METHOD_VERSION
     assert nm == pytest.approx(base.nm + 10)
     assert tonnes == pytest.approx(100.0)
 
@@ -412,7 +474,7 @@ def test_a_gap_that_gained_a_real_position_is_taken_back_from_its_stamp(basis):
         assert list(summary["outcomes"]) == ["repaired_approximate"]
         assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
         assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
-    assert version == 4 and tonnes > 0
+    assert version == METHOD_VERSION and tonnes > 0
 
 
 def test_a_leg_without_positions_is_rolled_back_to_its_unrepaired_values():
@@ -424,7 +486,7 @@ def test_a_leg_without_positions_is_rolled_back_to_its_unrepaired_values():
                      [SICILIA_FIXES[0][0], SICILIA_FIXES[1][0]])  # fmt: skip
     summary = _run(upgraded)
     nm, km, tonnes, version, repaired, *_ = _state(upgraded)
-    assert repaired is None and version == 4
+    assert repaired is None and version == METHOD_VERSION
     assert nm == pytest.approx(base.nm + 10) and tonnes == pytest.approx(100.0)
     assert summary["outcomes"] == {"rolled_back_exact": 1}
 
@@ -437,7 +499,7 @@ def test_a_leg_whose_values_do_not_change_still_moves_to_the_new_version():
     db = _leg_db(fixes, 3, base.nm, 50.0, [gap], "assembled")
     _run(db)
     nm, km, tonnes, version, repaired, *_ = _state(db)
-    assert (nm, tonnes, version, repaired) == (pytest.approx(base.nm), 50.0, 4, False)
+    assert (nm, tonnes, version, repaired) == (pytest.approx(base.nm), 50.0, METHOD_VERSION, False)
 
 
 def test_a_snapped_join_that_crosses_land_beyond_the_port_is_rejected(monkeypatch):
@@ -508,7 +570,8 @@ def test_a_stamped_leg_beyond_silver_is_recomputed_from_its_own_positions():
     summary = _run(upgraded)
     assert summary["outcomes"] == {"repaired_approximate": 1}
     nm, km, tonnes, version, repaired, filled, _ = _state(upgraded)
-    assert (version, repaired) == (4, True) and filled == pytest.approx(new.repairs[0]["filled_km"])
+    assert (version, repaired) == (METHOD_VERSION, True)
+    assert filled == pytest.approx(new.repairs[0]["filled_km"])
     assert nm == pytest.approx(nm0 + (new.nm - raw.nm))
     assert tonnes == pytest.approx(t0 * new.co2_kg / raw.co2_kg)
 
@@ -530,7 +593,7 @@ def test_a_rejected_only_stamp_beyond_silver_moves_to_the_new_version():
     db = _leg_db(fixes, 3, base.nm, 50.0, [gap], "assembled")
     db.execute("DELETE FROM silver_ais_positions")
     _run(db)
-    assert _state(db)[3:5] == (4, False)
+    assert _state(db)[3:5] == (METHOD_VERSION, False)
 
 
 # --- second review of method 4 ----------------------------------------------------------------
@@ -582,8 +645,8 @@ def test_an_unreadable_archive_leaves_the_leg_for_a_retry(monkeypatch):
     monkeypatch.setattr(emission_method, "track_read", unreadable)
     first = _run(upgraded, LAKE)
     assert first["retry"] == {"a>b": 1} and _state(upgraded) == before
-    assert upgraded.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
-                            ).fetchone()[0] is None  # fmt: skip
+    assert upgraded.execute("SELECT finished_at FROM emission_method_runs WHERE version = ?",
+                            [METHOD_VERSION]).fetchone()[0] is None  # fmt: skip
     monkeypatch.setattr(emission_method, "track_read", lambda *_: ([], True, False))
     assert _run(upgraded, LAKE)["retry"] == {"a>b": 2}
     monkeypatch.undo()
@@ -592,7 +655,7 @@ def test_an_unreadable_archive_leaves_the_leg_for_a_retry(monkeypatch):
         " VALUES (?, ?, ?, ?, 18, 0, 'digitraffic')", [(SHIP.mmsi, *f) for f in SICILIA_FIXES])
     done = _run(upgraded, LAKE)
     assert done["retry"] == {} and done["outcomes"] == {"repaired_approximate": 1}
-    assert _state(upgraded)[3] == 4 and _run(upgraded, LAKE) is None
+    assert _state(upgraded)[3] == METHOD_VERSION and _run(upgraded, LAKE) is None
 
 
 def test_hot_positions_count_when_silver_spans_the_leg_through_other_ships():
@@ -649,7 +712,7 @@ def test_an_estimate_longer_than_the_leg_is_disclosed_not_stored():
     db = _leg_db(SICILIA_FIXES, 2, 20.0, 100.0)
     summary = _run(db)
     nm, km, tonnes, version, repaired, filled, segments = _state(db)
-    assert (nm, tonnes, version, repaired, filled) == (20.0, 100.0, 4, False, 0)
+    assert (nm, tonnes, version, repaired, filled) == (20.0, 100.0, METHOD_VERSION, False, 0)
     assert json.loads(segments)[0]["reason"] == "inconsistent_history"
     assert summary["invalid"] == [] and summary["refused"] == {}
 
@@ -812,8 +875,8 @@ def test_a_run_with_any_mix_of_failures_always_finishes(monkeypatch):
     monkeypatch.setattr(emission_method, "track_read", failing)
     for attempt in range(1, emission_method.MAX_ATTEMPTS + 1):
         summary = _run(db, LAKE)
-        finished = db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
-                              ).fetchone()[0]  # fmt: skip
+        finished = db.execute("SELECT finished_at FROM emission_method_runs WHERE version = ?",
+                              [METHOD_VERSION]).fetchone()[0]  # fmt: skip
         assert (finished is not None) == (attempt == emission_method.MAX_ATTEMPTS)
     assert summary["abandoned"] == ["a>b", "c>d", "e>f"] and summary["retry"] == {}
     assert summary["attempts"] == emission_method.MAX_ATTEMPTS
@@ -834,8 +897,8 @@ def test_a_leg_waiting_for_a_missing_lake_ends_abandoned():
     for _ in range(emission_method.MAX_ATTEMPTS):
         summary = _run(db)
     assert summary["abandoned"] == ["a>b"]
-    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = 4"
-                      ).fetchone()[0] is not None  # fmt: skip
+    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = ?",
+                      [METHOD_VERSION]).fetchone()[0] is not None  # fmt: skip
 
 
 def test_a_real_hot_position_counts_on_an_unstamped_leg_too():
@@ -850,3 +913,244 @@ def test_a_real_hot_position_counts_on_an_unstamped_leg_too():
     _run(leg)
     _run(clean)
     assert _state(leg)[:5] == pytest.approx(_state(clean)[:5], rel=1e-9)
+
+
+def test_an_edge_near_an_islet_is_bent_beside_it_not_dropped_for_a_long_way_round():
+    # Singapore Strait to Colombo, 20 to 24 December. Dropping the graph edge north of Sumatra
+    # that passes an islet within 0.5 km sent the route 666 km round; a waypoint beside the
+    # edge keeps it clear at about the same length.
+    fixes = [(datetime(2026, 12, 20, 15, 11, 26), 1.92555, 102.28629, 17.5, 0),
+             (datetime(2026, 12, 24, 18, 27, 11), 6.94618, 79.82902, 17.5, 0)]
+    [gap] = leg_emissions(fixes, SHIP, MRV).repairs
+    assert gap["filled_km"] == pytest.approx(2763.3, abs=3)
+    path = gap["path"]
+    for p, q in zip(path, path[1:]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert not near_land(p, q, km, margin_km=0.45, step_km=0.05)
+    # Between the two joins to the fixes, the whole margin, vertices included.
+    for p, q in zip(path[1:-1], path[2:-1]):
+        km = _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
+        assert _off_land_everywhere(p, q, km, margin_km=0.48, step_km=0.1)
+
+
+def test_a_link_across_the_antimeridian_is_no_corridor_of_an_allowed_area():
+    # The graph's seam links (180 to -180 E) passed every box's longitude test, so Suez, the
+    # Dardanelles, Sabine-Neches and the Mississippi each exempted a band round the globe: a
+    # 24-hour gap from 32.21E 30N to 32.5E 29.7N was drawn 33 km inland across Egypt.
+    import searoute
+
+    from app.engines.passages import areas
+
+    for area in areas():
+        assert all(abs(p[0] - q[0]) <= 180 for p, q in area.segments), area.id
+    canal = [(u, v) for u, v, data in searoute.setup_M("networkx").edges(data=True)
+             if data.get("passage") == "suez"]  # fmt: skip
+
+    def off_canal_km(x, y):
+        kx = 111.2 * cos(radians(y))
+        best = 1e9
+        for (ax, ay), (bx, by) in canal:
+            dx, dy, px, py = (bx - ax) * kx, (by - ay) * 111.2, (x - ax) * kx, (y - ay) * 111.2
+            t = max(0.0, min(1.0, (px * dx + py * dy) / (dx * dx + dy * dy or 1.0)))
+            best = min(best, hypot(px - t * dx, py - t * dy))
+        return best
+
+    fixes = [(START, 30.0, 32.21, 12, 0), (START + timedelta(hours=24), 29.7, 32.5, 12, 0)]
+    for gap in leg_emissions(fixes, SHIP, MRV).repairs:
+        path = gap["path"]
+        for p, q in zip(path, path[1:]):
+            for i in range(1, 200):
+                x, y = p[0] + (q[0] - p[0]) * i / 200, p[1] + (q[1] - p[1]) * i / 200
+                if land().contains(x, y):
+                    assert off_canal_km(x, y) <= 2.0, (x, y)
+
+
+def _off_land_everywhere(p, q, km, margin_km=0.5, step_km=0.05):
+    """Land on or within ``margin_km`` of a straight edge, its two ends included, checked on a
+    grid independent of the code under test (no narrowing towards either end)."""
+    from math import ceil, pi, sin
+
+    kx = 111.2 * cos(radians((p[1] + q[1]) / 2))
+    steps = max(1, ceil(km / step_km))
+    rings = max(1, ceil(margin_km / step_km))
+    for i in range(steps + 1):
+        x, y = p[0] + (q[0] - p[0]) * i / steps, p[1] + (q[1] - p[1]) * i / steps
+        for r in range(rings + 1):
+            radius = margin_km * r / rings
+            turns = max(1, ceil(2 * pi * radius / step_km))
+            for k in range(turns):
+                a = 2 * pi * k / turns
+                if land().contains(x + radius * cos(a) / kx, y + radius * sin(a) / 111.2):
+                    return False
+    return True
+
+
+def test_interior_edges_keep_the_full_margin_also_at_their_vertices():
+    # The margin narrowed towards every vertex, so both graph edges at 120.153E 22.964N (off
+    # Tainan) were accepted 210 m from GSHHG land; the text promises 0.5 km.
+    from app.engines.sea_gap import _edge, edge_verdict
+
+    node = (120.153351, 22.964479)
+    for other in ((120, 23.009311), (120.140991, 22.702108)):
+        km = _haversine_nm(node[1], node[0], other[1], other[0]) * 1.852
+        assert not _off_land_everywhere(node, other, km)
+        assert edge_verdict(*_edge(node, other))[0]
+
+
+def test_land_491_m_from_an_edge_between_samples_is_found():
+    # Stored method 5 edge off Donegal: a 5 m scan finds GSHHG land at 8.289244W 55.156686N,
+    # 491 m from it, between the 100 m samples, so the edge was accepted inside the margin.
+    from app.engines.sea_gap import _km, edge_verdict
+
+    a, b = (-8.306471, 55.154068), (-8.179763, 55.216103)
+    point = (-8.289243891, 55.156685583)
+    assert land().contains(*point)
+    kx = 111.2 * cos(radians(point[1]))
+    ex, ey = (b[0] - a[0]) * kx, (b[1] - a[1]) * 111.2
+    px, py = (point[0] - a[0]) * kx, (point[1] - a[1]) * 111.2
+    t = (px * ex + py * ey) / (ex * ex + ey * ey)
+    assert 0 < t < 1 and hypot(px - t * ex, py - t * ey) < 0.5
+    assert edge_verdict(a, b)[0]
+    assert sea_gap_land_check(a, b, _km(a, b))
+
+
+def sea_gap_land_check(a, b, km):
+    from app.engines.sea_gap import land_check
+
+    return land_check(list(a), list(b), km)[0]
+
+
+class _Speck:
+    """A fake land mask: one islet 20 m across, with the raster attributes of none."""
+
+    def __init__(self, lon, lat):
+        self.lon, self.lat = lon, lat
+
+    def contains(self, lon, lat):
+        return _haversine_nm(lat, lon, self.lat, self.lon) * 1.852 < 0.01
+
+
+@pytest.mark.parametrize("along_km, side_km", [
+    (0.037, 0.493), (3.351, -0.497), (7.77, 0.4999), (10.3, 0.2), (-0.31, 0.38), (5.005, 0.0)])
+def test_an_islet_20_m_across_anywhere_within_the_margin_blocks_an_edge(monkeypatch, along_km,
+                                                                       side_km):
+    # The scan is a 10 m grid out to the margin plus half its diagonal: no feature wider than the
+    # grid can hide within 0.5 km of an edge or round its ends.
+    from app.engines import sea_gap
+
+    deg = 1 / 111.2
+    monkeypatch.setattr(sea_gap, "land", lambda: _Speck(along_km * deg, side_km * deg))
+    assert sea_gap.land_check([0.0, 0.0], [10 * deg, 0.0], 10)[0]
+    # Beyond the margin it is no obstacle.
+    monkeypatch.setattr(sea_gap, "land", lambda: _Speck(along_km * deg, 0.53 * deg))
+    assert not sea_gap.land_check([0.0, 0.0], [10 * deg, 0.0], 10)[0]
+
+
+def test_the_kiel_canal_line_comes_from_openstreetmap_and_credits_it():
+    from app.engines.passages import document
+
+    [kiel] = [area for area in document()["areas"] if area["id"] == "kiel_canal"]
+    assert "OpenStreetMap" in kiel["line_source"]
+    assert kiel["line_attribution"].startswith("© OpenStreetMap contributors")
+    assert "open waters" not in json.dumps(document()).lower()
+
+
+def test_a_cape_tip_thinner_than_any_scan_grid_is_found():
+    # A stored method 5 join from a fix off Port Said passed the 10 m scan: unexempt GSHHG coast
+    # comes within 499.0 m of it at a tip of land too thin for the grid. The boundary itself is
+    # tested now, so no land closer than the margin is missed.
+    from app.engines import coastline
+    from app.engines.passages import areas_at
+    from app.engines.sea_gap import _km, _nearness, land_check
+
+    fix, node = [32.356885, 31.224718333333332], [32.06111211494253, 31.714162551724137]
+    xs, ys = coastline.samples(fix, node, 0.6)
+    gap, margin = _nearness(fix, node, xs, ys, 0.5, "start")
+    close = gap <= margin
+    outside = [area is None for area in areas_at(xs[close], ys[close])]
+    assert any(outside) and 0.498 < min(g for g, o in zip(gap[close], outside) if o) < 0.5
+    assert land_check(fix, node, _km(fix, node), taper="start")[0]
+
+
+def test_a_repair_does_not_depend_on_the_gaps_repaired_before_it(monkeypatch):
+    # The graph node off Rostock has two edges, both over land. Hidden for the whole process once
+    # one gap had found them, they cut the node off, and a later gap ending there (Berendrecht to
+    # Rostock through the Kiel Canal, 20 December) was refused as route_crosses_land although
+    # the same gap alone is repaired: its join to the graph passes the node by.
+    from app.engines import sea_gap
+
+    kiel = [(START, 51.95183, 3.04401, 17.9, 0), (START + timedelta(hours=60), 54.23555, 11.95345,
+                                                   17.9, 0)]  # fmt: skip
+    alone = leg_emissions(kiel, SHIP, MRV).repairs
+    # Another gap's search may run over both edges at the node and find them over land.
+    node = (12.093887, 54.185745)
+    for other in ((12.2, 54.5), (11.661987, 54.434908)):
+        assert sea_gap.edge_verdict(*sea_gap._edge(node, other))[0]
+    fixes = [(START, 54.1, 12.4, 15, 0), (START + timedelta(hours=8), 54.5, 11.0, 15, 0)]
+    leg_emissions(fixes, SHIP, MRV)
+    for other in ((12.2, 54.5), (11.661987, 54.434908)):
+        # As the old search hid them for good after finding them.
+        if hasattr(sea_gap, "close_over_land"):
+            sea_gap.close_over_land(*sea_gap._edge(node, other))
+    after = leg_emissions(kiel, SHIP, MRV).repairs
+    assert alone and after and after[0]["path"] == alone[0]["path"]
+    assert after[0]["passages"] == ["kiel_canal"]
+
+
+def test_land_beyond_the_edge_of_an_allowed_corridor_is_found():
+    # A join from a fix on the Nieuwe Maas at Rotterdam crosses land 15 m from its line just
+    # outside the Rotterdam corridor. The coastline near it lies inside the corridor, so the
+    # boundary test exempted it all; where a join meets an allowed area the grid scan runs too.
+    from app.engines.passages import area_at
+    from app.engines.sea_gap import _km, land_check
+
+    fix, node = [4.373383333333334, 51.89785], [4.254277404761905, 51.92369778571428]
+    point = (4.301852796597818, 51.91351918465227)
+    assert land().contains(*point) and area_at(*point) is None
+    blocked, through = land_check(fix, node, _km(fix, node), taper="start")
+    assert blocked
+
+
+def test_shutdown_stops_a_method_run_between_legs_and_the_next_job_goes_on(monkeypatch):
+    # Shutdown waited for the whole run (43 minutes on the production copy). A set stop ends it
+    # after the leg at hand; what is done is written and counted, the rest waits for next time.
+    import threading
+
+
+    base = leg_emissions([(*fix, 18, 0) for fix in SICILIA_FIXES], SHIP, None, 2)
+    db = _leg_db(SICILIA_FIXES, 2, base.nm + 10, 100.0)
+    stop = threading.Event()
+    stop.set()
+    paused = apply_emission_method(lambda operation: operation(db), START + timedelta(days=9),
+                                   stop=stop)  # fmt: skip
+    assert paused["interrupted"] and paused["repaired"] == 0
+    assert _state(db)[3] == 2  # untouched, still on the old method
+    assert db.execute("SELECT finished_at FROM emission_method_runs WHERE version = ?",
+                      [METHOD_VERSION]).fetchone()[0] is None  # fmt: skip
+    done = _run(db)
+    assert done["repaired"] == 1 and not done["interrupted"] and done["attempts"] == 1
+    assert _state(db)[3] == METHOD_VERSION
+    assert _run(db) is None
+
+
+def test_preload_loads_each_store_once_also_when_asked_concurrently(monkeypatch):
+    # Concurrent first uses each loaded the coastline (and the land mask): twice the memory.
+    import threading
+
+    from app.engines import coastline, once
+
+    calls = []
+
+    @once.once
+    def slow():
+        calls.append(1)
+        threading.Event().wait(0.2)
+        return object()
+
+    threads = [threading.Thread(target=slow) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(calls) == 1
+    assert coastline.load() is coastline.load()

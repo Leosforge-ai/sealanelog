@@ -1,0 +1,1045 @@
+{
+ "version": 1,
+ "updated": "2026-12-28",
+ "about": "Allowed passage areas for estimated routes (SeaLaneLog route repair, TTW method 5). A land sample inside an area's box and within width_km of one of its lines is not counted. Derived from the land crossings of stored repaired routes on the 28 December 2026 production copy, plus canals and rivers named by the owner. See docs/ROUTE_REPAIR.md.",
+ "graph_lines": "Sea-lane graph edges through the box (searoute-py 1.7.1)",
+ "areas": [
+  {
+   "id": "kiel_canal",
+   "name": "Kiel Canal (Nord-Ostsee-Kanal), Brunsbüttel to Kiel-Holtenau",
+   "kind": "canal",
+   "box": [
+    9.0,
+    53.85,
+    10.35,
+    54.47
+   ],
+   "width_km": 1.0,
+   "graph": false,
+   "why": "Ship canal between the Elbe and Kiel Bay, about 98 km. The graph lacks it, so its line is added as a route.",
+   "route": true,
+   "lines": [
+    [
+     [
+      9.041942,
+      53.874321
+     ],
+     [
+      9.1179215,
+      53.8794627
+     ]
+    ],
+    [
+     [
+      9.227347,
+      53.877053
+     ],
+     [
+      9.1179215,
+      53.8794627
+     ]
+    ],
+    [
+     [
+      9.1179215,
+      53.8794627
+     ],
+     [
+      9.1229009,
+      53.8811093
+     ],
+     [
+      9.1338599,
+      53.887995
+     ],
+     [
+      9.1520403,
+      53.8969598
+     ],
+     [
+      9.1951833,
+      53.9211014
+     ],
+     [
+      9.2712819,
+      53.9767214
+     ],
+     [
+      9.2851206,
+      53.9883826
+     ],
+     [
+      9.2928166,
+      54.0002815
+     ],
+     [
+      9.3072524,
+      54.0537151
+     ],
+     [
+      9.3143404,
+      54.0710123
+     ],
+     [
+      9.3291279,
+      54.0989629
+     ],
+     [
+      9.3296425,
+      54.1056134
+     ],
+     [
+      9.3278176,
+      54.1171641
+     ],
+     [
+      9.3288363,
+      54.123794
+     ],
+     [
+      9.333519,
+      54.1323575
+     ],
+     [
+      9.3422445,
+      54.1402738
+     ],
+     [
+      9.3496115,
+      54.1444778
+     ],
+     [
+      9.3844973,
+      54.1568308
+     ],
+     [
+      9.4214004,
+      54.1658182
+     ],
+     [
+      9.4535023,
+      54.1758987
+     ],
+     [
+      9.5198567,
+      54.1898795
+     ],
+     [
+      9.5450946,
+      54.1959618
+     ],
+     [
+      9.5628606,
+      54.203483
+     ],
+     [
+      9.5841038,
+      54.2138757
+     ],
+     [
+      9.5947395,
+      54.2203187
+     ],
+     [
+      9.6013054,
+      54.2266354
+     ],
+     [
+      9.6062298,
+      54.232943
+     ],
+     [
+      9.6316817,
+      54.2748833
+     ],
+     [
+      9.6396138,
+      54.282382
+     ],
+     [
+      9.6516559,
+      54.2881072
+     ],
+     [
+      9.6943619,
+      54.2958045
+     ],
+     [
+      9.7039767,
+      54.2997024
+     ],
+     [
+      9.7096997,
+      54.3046343
+     ],
+     [
+      9.7118197,
+      54.3086581
+     ],
+     [
+      9.7144776,
+      54.3203185
+     ],
+     [
+      9.7199581,
+      54.3262515
+     ],
+     [
+      9.7824592,
+      54.3582144
+     ],
+     [
+      9.7930936,
+      54.3614432
+     ],
+     [
+      9.804781,
+      54.3632507
+     ],
+     [
+      9.8543635,
+      54.3633501
+     ],
+     [
+      9.866972,
+      54.3608896
+     ],
+     [
+      9.9240062,
+      54.343118
+     ],
+     [
+      9.9329217,
+      54.3414545
+     ],
+     [
+      9.9422407,
+      54.3408198
+     ],
+     [
+      9.9681995,
+      54.3425882
+     ],
+     [
+      9.9840555,
+      54.3449424
+     ],
+     [
+      9.9949385,
+      54.3488747
+     ],
+     [
+      10.0097818,
+      54.3564361
+     ],
+     [
+      10.0213309,
+      54.3598462
+     ],
+     [
+      10.0326545,
+      54.3607336
+     ],
+     [
+      10.0523703,
+      54.3594601
+     ],
+     [
+      10.0607982,
+      54.3601543
+     ],
+     [
+      10.077103,
+      54.3684548
+     ],
+     [
+      10.0881259,
+      54.3711841
+     ],
+     [
+      10.0977292,
+      54.3719843
+     ],
+     [
+      10.1039298,
+      54.3715682
+     ],
+     [
+      10.1575041,
+      54.3639956
+     ],
+     [
+      10.1720953,
+      54.3658084
+     ],
+     [
+      10.1718,
+      54.377492
+     ],
+     [
+      10.2114,
+      54.401156
+     ],
+     [
+      10.2114,
+      54.406376
+     ],
+     [
+      10.2342,
+      54.418904
+     ],
+     [
+      10.2414,
+      54.420644
+     ],
+     [
+      10.2546,
+      54.421688
+     ],
+     [
+      10.310669,
+      54.454073
+     ]
+    ]
+   ],
+   "line_source": "Canal: centre line of the OpenStreetMap ways waterway=canal name=Nord-Ostsee-Kanal (Overpass API, OSM data as of 2026-12-28T14:00:50Z), from the Elbe lock exit at Brunsbüttel (9.1179E 53.8795N) through the Kiel-Holtenau locks to 10.1721E 54.3658N, 100.7 km, simplified to 58 points within 50 m. © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Kiel Fjord to the graph node in Kiel Bay: a shortest path over GSHHG water on a 60 m grid, kept away from the shore where it can, simplified to 8 points within 80 m. Joined to the sea-lane graph nodes on the Elbe by straight lines.",
+   "limits": {
+    "length_m": 235,
+    "beam_m": 32.5,
+    "draught_m": 9.5,
+    "source": "Wasserstraßen- und Schifffahrtsverwaltung des Bundes, as given in https://en.wikipedia.org/wiki/Kiel_Canal (235 m length, 32.5 m beam, 9.5 m draught; the largest ships with less draught)"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 27,
+    "method_5_routes_through": 55,
+    "named_by_owner": true
+   },
+   "line_attribution": "© OpenStreetMap contributors (ODbL 1.0); GSHHG (Wessel and Smith 1996, LGPL 3.0)"
+  },
+  {
+   "id": "corinth_canal",
+   "name": "Corinth Canal",
+   "kind": "canal",
+   "box": [
+    22.94,
+    37.9,
+    23.03,
+    37.965
+   ],
+   "width_km": 1.0,
+   "graph": true,
+   "why": "Ship canal across the Isthmus of Corinth, 6.3 km, 24.6 m wide at sea level; GSHHG counts it as land.",
+   "limits": {
+    "beam_m": 22.5,
+    "draught_m": 6.5,
+    "source": "Corinth Canal S.A., commercial brochure 2026 (largest breadth 22.5 m, maximum draught 6.50 m), https://corinthcanal.com/"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "menai_strait",
+   "name": "Menai Strait",
+   "kind": "strait",
+   "box": [
+    -4.36,
+    53.1,
+    -4.1,
+    53.25
+   ],
+   "width_km": 1.0,
+   "graph": true,
+   "why": "Tidal strait between Anglesey and mainland Wales, with the Swellies and two bridges.",
+   "limits": {
+    "length_m": 75,
+    "draught_m": 3.0,
+    "source": "Estimated: no published size limit for the Menai Strait was found. Length 75 m and draught 3.0 m are Caernarfon's accepted vessel size as listed by the UK Ports Directory (https://ports.org.uk/port.asp?id=262; another directory lists 72 m and 3.0 m); Caernarfon Harbour Trust pilotage regulations 2023 require a pilot in the Swellies above 50 m length or 3.5 m draught (https://www.caernarfonharbour.org.uk/wp-content/uploads/Pilotage-Regulations-2023.pdf); Britannia Bridge 27.4 m air draught at MHWS (not in AIS).",
+    "estimated": true
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "suez_canal",
+   "name": "Suez Canal",
+   "kind": "canal",
+   "box": [
+    32.2,
+    29.85,
+    32.7,
+    31.35
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Ship canal between the Red Sea and the Mediterranean.",
+   "limits": {
+    "draught_m": 20.1,
+    "source": "Suez Canal Authority, maximum draught 66 ft (20.1 m) for ships up to 50 m beam"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 1,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "panama_canal",
+   "name": "Panama Canal",
+   "kind": "canal",
+   "box": [
+    -80.0,
+    8.85,
+    -79.45,
+    9.42
+   ],
+   "width_km": 2.5,
+   "graph": true,
+   "why": "Ship canal with locks between the Pacific and the Caribbean.",
+   "limits": {
+    "length_m": 366,
+    "beam_m": 51.25,
+    "draught_m": 15.2,
+    "source": "Autoridad del Canal de Panamá, Neopanamax locks (366 m length, 51.25 m beam, 15.2 m tropical fresh water draught)"
+   },
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 82,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "bosporus",
+   "name": "Bosporus",
+   "kind": "strait",
+   "box": [
+    28.95,
+    40.95,
+    29.2,
+    41.25
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Strait between the Black Sea and the Sea of Marmara, 0.7 km wide at its narrowest.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 37,
+    "method_5_routes_through": 67,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "dardanelles",
+   "name": "Dardanelles",
+   "kind": "strait",
+   "box": [
+    26.15,
+    40.0,
+    26.75,
+    40.47
+   ],
+   "width_km": 2.5,
+   "graph": true,
+   "why": "Strait between the Aegean and the Sea of Marmara, 1.2 km wide at Çanakkale.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 42,
+    "method_5_routes_through": 66,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "elbe_hamburg",
+   "name": "Elbe, Cuxhaven to Hamburg",
+   "kind": "river",
+   "box": [
+    8.6,
+    53.45,
+    10.05,
+    53.95
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Tidal river and fairway to the port of Hamburg.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 45,
+    "method_5_routes_through": 93,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "weser_bremen",
+   "name": "Weser, Bremerhaven to Bremen",
+   "kind": "river",
+   "box": [
+    8.0,
+    53.05,
+    8.9,
+    53.75
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Tidal river and fairway to Bremerhaven and Bremen.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "scheldt_antwerp",
+   "name": "Western Scheldt to Antwerp",
+   "kind": "river",
+   "box": [
+    3.35,
+    51.2,
+    4.45,
+    51.6
+   ],
+   "width_km": 2.5,
+   "graph": true,
+   "why": "Estuary and river fairway to Vlissingen, Terneuzen and Antwerp.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 53,
+    "method_5_routes_through": 175,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "rotterdam",
+   "name": "Nieuwe Waterweg, Calandkanaal and Oude Maas, Rotterdam",
+   "kind": "port_channel",
+   "box": [
+    3.95,
+    51.7,
+    4.7,
+    52.0
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Port channels and rivers of Rotterdam and Dordrecht.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 198,
+    "method_5_routes_through": 262,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "thames_london",
+   "name": "Thames to Tilbury and London",
+   "kind": "river",
+   "box": [
+    0.0,
+    51.4,
+    0.95,
+    51.56
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Tidal river to the ports of Tilbury and London Gateway.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 26,
+    "method_5_routes_through": 45,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "seine_rouen",
+   "name": "Seine, Le Havre to Rouen",
+   "kind": "river",
+   "box": [
+    0.05,
+    49.25,
+    1.15,
+    49.5
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "River fairway to Rouen.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 1,
+    "method_5_routes_through": 7,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "gironde_bordeaux",
+   "name": "Gironde and Garonne to Bordeaux",
+   "kind": "river",
+   "box": [
+    -1.3,
+    44.8,
+    -0.5,
+    45.65
+   ],
+   "width_km": 3.0,
+   "graph": true,
+   "why": "Estuary and river fairway to Bordeaux.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 0,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "st_lawrence",
+   "name": "St Lawrence, Tadoussac to Montreal",
+   "kind": "river",
+   "box": [
+    -74.0,
+    45.4,
+    -69.5,
+    47.5
+   ],
+   "width_km": 3.0,
+   "graph": true,
+   "why": "River and seaway fairway to Québec and Montreal.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 3,
+    "method_5_routes_through": 17,
+    "named_by_owner": true
+   }
+  },
+  {
+   "id": "mersey_liverpool",
+   "name": "Mersey to Liverpool",
+   "kind": "river",
+   "box": [
+    -3.15,
+    53.32,
+    -2.9,
+    53.5
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Tidal river to the port of Liverpool.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 4,
+    "method_5_routes_through": 9,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "southampton_water",
+   "name": "Southampton Water",
+   "kind": "port_channel",
+   "box": [
+    -1.45,
+    50.78,
+    -1.25,
+    50.92
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Estuary channel to Southampton.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "houston_ship_channel",
+   "name": "Galveston Bay and Houston Ship Channel",
+   "kind": "port_channel",
+   "box": [
+    -95.3,
+    29.3,
+    -94.65,
+    29.8
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Dredged channel through Galveston Bay to Houston.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 44,
+    "method_5_routes_through": 287,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "sabine_neches",
+   "name": "Sabine Pass and Sabine-Neches Waterway",
+   "kind": "port_channel",
+   "box": [
+    -94.05,
+    29.6,
+    -93.75,
+    30.1
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Dredged channel to Port Arthur and Beaumont.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 52,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "corpus_christi",
+   "name": "Corpus Christi Ship Channel",
+   "kind": "port_channel",
+   "box": [
+    -97.45,
+    27.7,
+    -96.95,
+    27.9
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Dredged channel through Aransas Pass to Corpus Christi.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 3,
+    "method_5_routes_through": 6,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "mississippi",
+   "name": "Mississippi, Head of Passes to Baton Rouge",
+   "kind": "river",
+   "box": [
+    -91.3,
+    28.85,
+    -89.0,
+    30.6
+   ],
+   "width_km": 2.5,
+   "graph": true,
+   "why": "River fairway to New Orleans and Baton Rouge.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 57,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "new_york",
+   "name": "New York Harbor, Kill van Kull, Arthur Kill, Hudson and East River",
+   "kind": "port_channel",
+   "box": [
+    -74.3,
+    40.45,
+    -73.85,
+    40.95
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Port channels of New York and New Jersey.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 53,
+    "method_5_routes_through": 129,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "cape_cod_canal",
+   "name": "Cape Cod Canal",
+   "kind": "canal",
+   "box": [
+    -70.72,
+    41.67,
+    -70.45,
+    41.8
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Ship canal between Buzzards Bay and Cape Cod Bay.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 7,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "charleston",
+   "name": "Charleston Harbor and Cooper River",
+   "kind": "port_channel",
+   "box": [
+    -80.0,
+    32.7,
+    -79.8,
+    32.95
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Port channel to Charleston.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 4,
+    "method_5_routes_through": 8,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "baltimore",
+   "name": "Patapsco River to Baltimore",
+   "kind": "river",
+   "box": [
+    -76.65,
+    39.15,
+    -76.35,
+    39.3
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "River channel to Baltimore.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 2,
+    "method_5_routes_through": 3,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "san_francisco_bay",
+   "name": "San Francisco Bay and Carquinez Strait",
+   "kind": "strait",
+   "box": [
+    -122.55,
+    37.75,
+    -122.1,
+    38.1
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Bay channels and the Carquinez Strait to Oakland, Richmond and Benicia.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 20,
+    "method_5_routes_through": 35,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "cartagena_co",
+   "name": "Bocachica channel to Cartagena (Colombia)",
+   "kind": "port_channel",
+   "box": [
+    -75.65,
+    10.25,
+    -75.48,
+    10.45
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Dredged entrance channel to Cartagena bay.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 26,
+    "method_5_routes_through": 32,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "paranagua",
+   "name": "Paranaguá Bay",
+   "kind": "port_channel",
+   "box": [
+    -48.6,
+    -25.75,
+    -48.1,
+    -25.45
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Bay channel to Paranaguá.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 5,
+    "method_5_routes_through": 11,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "tagus_lisbon",
+   "name": "Tagus to Lisbon",
+   "kind": "river",
+   "box": [
+    -9.35,
+    38.62,
+    -9.05,
+    38.75
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "River mouth and port of Lisbon.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 8,
+    "method_5_routes_through": 8,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "hong_kong_urmston",
+   "name": "Urmston Road and Ma Wan, Hong Kong",
+   "kind": "port_channel",
+   "box": [
+    113.85,
+    22.34,
+    113.93,
+    22.46
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Western approaches to Hong Kong and the Pearl River.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 13,
+    "method_5_routes_through": 25,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "johor_strait_east",
+   "name": "Eastern Johor Strait to Pasir Gudang",
+   "kind": "strait",
+   "box": [
+    103.8,
+    1.38,
+    104.05,
+    1.52
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait between Singapore and Johor east of the causeway (the causeway at 103.77 E is closed to ships).",
+   "evidence": {
+    "method_4_routes_over_land_inside": 50,
+    "method_5_routes_through": 66,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "johor_strait_west",
+   "name": "Western Johor Strait to Tanjung Pelepas",
+   "kind": "strait",
+   "box": [
+    103.6,
+    1.33,
+    103.745,
+    1.48
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait between Singapore and Johor west of the causeway.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 2,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "seto_inland_sea",
+   "name": "Seto Inland Sea",
+   "kind": "strait",
+   "box": [
+    132.1,
+    33.6,
+    135.2,
+    34.8
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Inland sea reached only through narrow straits (Akashi, Bisan Seto, Kurushima); the graph approximates its fairways.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 115,
+    "method_5_routes_through": 146,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "kanmon_strait",
+   "name": "Kanmon Strait",
+   "kind": "strait",
+   "box": [
+    130.8,
+    33.85,
+    131.05,
+    34.0
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait between Honshu and Kyushu, 0.6 km wide at its narrowest.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 50,
+    "method_5_routes_through": 53,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "salamis_elefsina",
+   "name": "Salamis strait (Perama) to Elefsina",
+   "kind": "strait",
+   "box": [
+    23.5,
+    37.9,
+    23.63,
+    38.03
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait between Salamis and Piraeus to the Bay of Elefsina.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 23,
+    "method_5_routes_through": 39,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "rio_antirrio",
+   "name": "Rio-Antirrio strait",
+   "kind": "strait",
+   "box": [
+    21.7,
+    38.28,
+    21.85,
+    38.36
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait at the entrance of the Gulf of Corinth, 2 km wide.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 5,
+    "method_5_routes_through": 5,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "oresund_helsingor",
+   "name": "Øresund, Helsingør narrows",
+   "kind": "strait",
+   "box": [
+    12.55,
+    55.98,
+    12.75,
+    56.12
+   ],
+   "width_km": 1.5,
+   "graph": true,
+   "why": "Strait between Denmark and Sweden, 4 km wide at Helsingør.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 0,
+    "method_5_routes_through": 1,
+    "named_by_owner": false
+   }
+  },
+  {
+   "id": "great_belt",
+   "name": "Great Belt (Storebælt)",
+   "kind": "strait",
+   "box": [
+    10.8,
+    55.25,
+    11.2,
+    55.9
+   ],
+   "width_km": 2.0,
+   "graph": true,
+   "why": "Strait between Funen and Zealand, route T.",
+   "evidence": {
+    "method_4_routes_over_land_inside": 10,
+    "method_5_routes_through": 31,
+    "named_by_owner": false
+   }
+  }
+ ],
+ "evidence": "Counted on the 28 December 2026 production copy: method_4_routes_over_land_inside, stored method 4 routes with land or the 0.5 km margin inside the area; method_5_routes_through, method 5 routes whose land samples fall inside it; named_by_owner, listed in the owner's brief."
+}

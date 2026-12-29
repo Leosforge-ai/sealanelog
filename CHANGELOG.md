@@ -54,7 +54,7 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 - `GET /api/vessels/{mmsi}/legs` and the side table `voyage_port_areas` (filled by the Silver/Gold job from the hot buffer and the lake).
 
 ### Unchanged
-- The stored voyages, `fact_voyage`, the voyage Parquet export and the Carbon-Agents contract. The labels are derived when the legs are read.
+- The stored voyages, `fact_voyage`, the voyage Parquet export and the cross-repository contract. The labels are derived when the legs are read.
 
 ### Measured on the 16 December copy
 - 13,088 legs: 6,313 voyages, 6,119 round trips, 656 shifts (554 decided by positions, 102 by the fallback); 972 legs carry the bigger port's label. TTW CO₂ summed over all legs equals the stored total (58,246.5 t).

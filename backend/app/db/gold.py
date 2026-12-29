@@ -860,9 +860,11 @@ def _count(db: duckdb.DuckDBPyConnection, table: str) -> int:
 # --- the periodic job ---------------------------------------------------------------------------
 
 
-def make_silver_gold_job(writer: BatchWriter, settings: Settings):
+def make_silver_gold_job(writer: BatchWriter, settings: Settings, halt=None):
     """Clean new Bronze, record vessel changes and stubs, publish events, aggregate, snapshot,
-    prune Silver."""
+    prune Silver. ``halt`` (a ``threading.Event``) stops an emission method run between legs at
+    shutdown; the run resumes next time. Pruning also runs on its own schedule
+    (``make_silver_prune_job``), so it never waits for this job."""
 
     def silver_gold_job() -> None:
         with HEAVY_JOBS:
@@ -900,13 +902,14 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
             logger.info("Legs checked against their port areas: %s", classified)
             try:
                 lake = settings.lake_base_uri
-                rescaled = apply_emission_method(writer.serialized, lake=lake)
+                rescaled = apply_emission_method(writer.serialized, lake=lake, stop=halt)
                 if rescaled:
                     logger.info("Stored legs moved to emission method %s: %s",
                                 METHOD_VERSION, rescaled)
                 # Legs still waiting for their positions keep the run open: publishing now
                 # would mix two method versions.
-                method_done = not (rescaled and rescaled.get("retry"))
+                method_done = not (rescaled and (rescaled.get("retry")
+                                                 or rescaled.get("interrupted")))
             except Exception:
                 method_done = False
                 logger.exception("Emission method %s not applied; retrying next run",
@@ -922,6 +925,8 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
                 # build (if any) stays published.
                 logger.warning("Analysis aggregates not rebuilt until method %s is applied",
                                METHOD_VERSION)
+            if halt is not None and halt.is_set():
+                raise _Halted
             today = datetime.now(UTC).date()
             # A Gold snapshot waits for a complete method run, also when Silver rows near the
             # retention cap: it would record legs under two method versions. The Gold tables
@@ -935,6 +940,8 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
                     lambda db: build_snapshot(db, settings.lake_base_uri, today)
                 )
                 logger.info("Gold snapshot %s written: %s", today, counts)
+        except _Halted:
+            logger.info("Silver/Gold run stopped for shutdown; it resumes next time")
         except Exception:
             logger.exception("Silver/Gold run failed")
         # The 90-day cap holds even when the run above failed.
@@ -943,12 +950,17 @@ def make_silver_gold_job(writer: BatchWriter, settings: Settings):
     return silver_gold_job
 
 
+class _Halted(Exception):
+    """Shutdown asked the job to stop."""
+
+
 def snapshot_wanted(db: duckdb.DuckDBPyConnection, today: date, settings: Settings) -> bool:
-    """A snapshot is due, or Silver rows about to reach the retention cap are not in one yet."""
+    """A snapshot is due, or Silver rows that the prune may delete before the next job are not
+    in one yet."""
     if snapshot_due(db, today, settings.gold_snapshot_interval_days):
         return True
-    if not silver_needs_snapshot(db, settings.silver_retention_days,
-                                 margin=prune_margin(settings)):
+    ahead = timedelta(minutes=settings.silver_gold_interval_min) + prune_margin(settings)
+    if not silver_needs_snapshot(db, settings.silver_retention_days, margin=ahead):
         return False
     # One snapshot per date: if today's exists already, the prune deletes and warns.
     return not db.execute(
@@ -956,22 +968,32 @@ def snapshot_wanted(db: duckdb.DuckDBPyConnection, today: date, settings: Settin
     ).fetchone()
 
 
+# The Silver prune runs on its own every this many minutes, never waiting for the Silver/Gold job
+# (an emission method run can take most of an hour).
+PRUNE_INTERVAL_MIN = 15
+
+
 def prune_margin(settings: Settings) -> timedelta:
-    """Prune this much early: the next run is one interval away, and no row may outlive 90 days."""
-    return timedelta(minutes=settings.silver_gold_interval_min)
+    """Prune this much early so that no row outlives 90 days: the next prune is one interval away,
+    and it may wait up to as long again for the writer (a method run on the production copy held
+    it for at most 3.7 s at a time)."""
+    return timedelta(minutes=2 * PRUNE_INTERVAL_MIN)
 
 
 def make_silver_prune_job(writer: BatchWriter, settings: Settings):
-    """Delete Silver positions past the retention cap; runs on its own when the job is off."""
+    """Delete Silver positions past the retention cap, every ``PRUNE_INTERVAL_MIN`` on its own.
+
+    It does not take ``HEAVY_JOBS``: that lock keeps the Silver/Gold job and the lake compaction
+    apart for the whole of a job, which can take most of an hour during an emission method run,
+    and the 90-day delete may not wait that long. The prune is one DELETE under the writer lock."""
 
     def silver_prune_job() -> None:
-        with HEAVY_JOBS:
-            try:
-                pruned = writer.serialized(lambda db: prune_silver(
-                    db, settings.silver_retention_days, margin=prune_margin(settings)
-                ))
-                logger.info("Silver rows pruned: %s", pruned)
-            except Exception:
-                logger.exception("Silver retention prune failed")
+        try:
+            pruned = writer.serialized(lambda db: prune_silver(
+                db, settings.silver_retention_days, margin=prune_margin(settings)
+            ))
+            logger.info("Silver rows pruned: %s", pruned)
+        except Exception:
+            logger.exception("Silver retention prune failed")
 
     return silver_prune_job

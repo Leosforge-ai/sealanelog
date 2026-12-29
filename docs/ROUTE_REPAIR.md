@@ -1,4 +1,4 @@
-# Completed-leg route repair · TTW method 4
+# Completed-leg route repair · TTW method 5
 
 A repair describes a missing passage between two fixes within a finished port-to-port leg.
 No estimated fix enters AIS storage, live vessel state, replay, observed position counts or coverage.
@@ -20,11 +20,33 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    that GSHHG counts as land or the chord is faster than the ship (a position error, not a gap).
    Only a line over land is a gap to repair. For a land crossing, use
    the shortest path on the available maritime graph, including connectors to the actual fixes.
-   Check the two connections between the fixes and the nearest sea-lane nodes against
-   GSHHG. Trust interior network edges through straits and channels because the coarse
-   shoreline can hide navigable water. A graph error can therefore carry a route over land.
-   If a fix falls on mapped land, allow its connection only inside an active port geofence
-   or terminal zone. Record the matched port in `snaps` and include the whole connection
+   Every part of the route, the network's own edges included, must keep 0.5 km from GSHHG land
+   outside the allowed passage areas (below), along the whole edge and round both its ends, so
+   the full 0.5 km holds at every vertex too. The test uses the GSHHG polygons themselves (the
+   ones roaring-landmask answers from): their boundary near the join, sampled every 5 m, is
+   tested out to the margin plus 2.5 m, so every boundary point within 0.5 km lies within 2.5 m of
+   a tested sample; land with no boundary that close covers the join and is found on its centre
+   line (every 100 m). Where a join meets the land of an allowed area, the edge of the area's
+   corridor can cut through land with no coastline near the join, so there the land cells of
+   roaring-landmask's raster mask within reach are also scanned on a 10 m grid (out to the margin
+   plus 7 m). No coastline closer than 0.5 km outside the allowed areas can pass, also a cape tip
+   thinner than any raster. (A 100 m grid missed GSHHG land 491 m from an edge off Donegal, a
+   10 m grid a tip 499.0 m from a join off Port Said.) Only a join from one of the ship's real fixes narrows the
+   margin towards that fix (to the distance from it), and a port approach from 5 km out. Method 4
+   trusted interior network edges; on the 28 December copy 650 stored routes crossed land or the
+   margin outside today's areas (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape
+   Malea, islets off north Sumatra). A whole graph edge is checked once per process. An edge over
+   land is replaced by a detour: a waypoint beside it, where it first meets land, 1 to 30 km off
+   on the side away from the land first, nearest first, whose two legs keep the margin (one leg
+   may be bent once more); the edge is closed for that gap and its detour may replace it. Each gap
+   is searched on its own: what earlier gaps found closes nothing for it, so a result never
+   depends on the order of the legs. The shortest path is then searched again,
+   up to 60 times per gap. When no path is left the gap is `route_crosses_land`; the speed,
+   detour, overlap and run-back checks below still apply to the route found. Dropping an edge
+   without a detour sent routes far round (Singapore to Colombo 666 km longer for an islet off
+   Weh); the detour keeps them within a few kilometres of the graph.
+   A fix on GSHHG land inside an allowed passage area counts as on water. Any other fix on
+   mapped land is allowed a connection only inside an active port geofence or terminal zone. Record the matched port in `snaps` and include the whole connection
    in the estimated distance. This straight connector approximates the river or estuary
    approach. It cannot reproduce every bend. The approach may cross the coarse shoreline only
    within 5 km of the port fix, and it is rejected when longer than 30 km: the graph does not
@@ -51,11 +73,92 @@ endpoints of a stored repair fall in the displayed window and the leg is among t
    missing paths, detours above five times the chord and implied speeds above 1.25 times
    the fastest SOG reported on the leg (floor 15 kn, cap 60 kn). Keep the original distance
    and mark rejected gaps as unrepaired. A route must increase the measured distance by more than one metre
-   to count as a repair. The network lacks the Kiel Canal, so the speed check can prevent
-   an implausible detour around Skagen.
+   to count as a repair. The network lacks the Kiel Canal; it is added as a route of its
+   allowed area (below), so a canal transit is no longer drawn around Skagen or left unrepaired.
+   A ship too large for a size-limited area (its reported length, beam or draught above the
+   limit) cannot use it; when no other route is left, or the way round is too long or too fast,
+   the gap is `ship_too_large_for_passage`. An unknown dimension does not close an area.
 3. Sum great-circle distances along accepted segments. Vessel draught, traffic rules, locks,
    ice, weather and the actual passage remain unknown. The graph approximates channels and
    straits. Estimates can err in either direction and must never guide navigation.
+
+## Allowed passage areas
+
+`backend/app/engines/passages.json` (version 1) lists canals, rivers, port channels and narrow
+straits where the coarse GSHHG shoreline hides navigable water. Inside them land does not block a
+route. An area is a box and a corridor: a land sample is ignored only inside the box and within the
+area's width of one of its lines. The lines are the searoute-py graph edges through the box, and for
+the Kiel Canal, which the graph lacks, its own line, added to the graph as a route: the centre line
+of the OpenStreetMap ways `waterway=canal`, `name=Nord-Ostsee-Kanal` (Overpass API, OSM data as of
+2026-12-28T14:00:50Z), from the Brunsbüttel lock exit to Kiel-Holtenau, 100.7 km, simplified to 58
+points within 50 m (© OpenStreetMap contributors, ODbL 1.0), then through the Kiel Fjord to the graph
+node in Kiel Bay along a shortest path over GSHHG water (8 points), and joined to the graph
+nodes on the Elbe by straight lines.
+
+The list was derived from where stored method 4 routes crossed land on the 28 December 2026
+production copy: every edge within 0.5 km of land was clustered, and each cluster that is a canal,
+river, port channel or narrow strait became an area; capes, islands and graph shortcuts across land
+did not (Cape Spartel, Chuí, the Ionian islands, Marmara Island, Cape Malea, the Gaspar Strait islets,
+the Johor causeway, which closes the Johor Strait to ships, the Llŷn peninsula west of the Menai
+Strait). The areas named in the brief are included even without a crossing in the data (Suez, Weser,
+Gironde). Evidence: stored method 4 routes with land inside the area / method 5 routes through it, on
+that copy.
+
+| Id | Area | Kind | Why it is navigable | Evidence | Size limits |
+| --- | --- | --- | --- | --- | --- |
+| `kiel_canal` | Kiel Canal (Nord-Ostsee-Kanal), Brunsbüttel to Kiel-Holtenau | canal | Ship canal between the Elbe and Kiel Bay, about 98 km. The graph lacks it, so its line is added as a route. | 27 / 55 · named | length 235 m, beam 32.5 m, draught 9.5 m |
+| `corinth_canal` | Corinth Canal | canal | Ship canal across the Isthmus of Corinth, 6.3 km, 24.6 m wide at sea level; GSHHG counts it as land. | 2 / 3 · named | beam 22.5 m, draught 6.5 m |
+| `menai_strait` | Menai Strait | strait | Tidal strait between Anglesey and mainland Wales, with the Swellies and two bridges. | 2 / 0 · named | length 75 m, draught 3 m |
+| `suez_canal` | Suez Canal | canal | Ship canal between the Red Sea and the Mediterranean. | 0 / 1 · named | draught 20.1 m |
+| `panama_canal` | Panama Canal | canal | Ship canal with locks between the Pacific and the Caribbean. | 10 / 82 · named | length 366 m, beam 51.25 m, draught 15.2 m |
+| `bosporus` | Bosporus | strait | Strait between the Black Sea and the Sea of Marmara, 0.7 km wide at its narrowest. | 37 / 67 · named | – |
+| `dardanelles` | Dardanelles | strait | Strait between the Aegean and the Sea of Marmara, 1.2 km wide at Çanakkale. | 42 / 66 · named | – |
+| `elbe_hamburg` | Elbe, Cuxhaven to Hamburg | river | Tidal river and fairway to the port of Hamburg. | 45 / 93 · named | – |
+| `weser_bremen` | Weser, Bremerhaven to Bremen | river | Tidal river and fairway to Bremerhaven and Bremen. | 0 / 0 · named | – |
+| `scheldt_antwerp` | Western Scheldt to Antwerp | river | Estuary and river fairway to Vlissingen, Terneuzen and Antwerp. | 53 / 175 · named | – |
+| `rotterdam` | Nieuwe Waterweg, Calandkanaal and Oude Maas, Rotterdam | port channel | Port channels and rivers of Rotterdam and Dordrecht. | 198 / 262 · named | – |
+| `thames_london` | Thames to Tilbury and London | river | Tidal river to the ports of Tilbury and London Gateway. | 26 / 45 · named | – |
+| `seine_rouen` | Seine, Le Havre to Rouen | river | River fairway to Rouen. | 1 / 7 · named | – |
+| `gironde_bordeaux` | Gironde and Garonne to Bordeaux | river | Estuary and river fairway to Bordeaux. | 0 / 0 · named | – |
+| `st_lawrence` | St Lawrence, Tadoussac to Montreal | river | River and seaway fairway to Québec and Montreal. | 3 / 17 · named | – |
+| `mersey_liverpool` | Mersey to Liverpool | river | Tidal river to the port of Liverpool. | 4 / 9 | – |
+| `southampton_water` | Southampton Water | port channel | Estuary channel to Southampton. | 2 / 3 | – |
+| `houston_ship_channel` | Galveston Bay and Houston Ship Channel | port channel | Dredged channel through Galveston Bay to Houston. | 44 / 287 | – |
+| `sabine_neches` | Sabine Pass and Sabine-Neches Waterway | port channel | Dredged channel to Port Arthur and Beaumont. | 10 / 52 | – |
+| `corpus_christi` | Corpus Christi Ship Channel | port channel | Dredged channel through Aransas Pass to Corpus Christi. | 3 / 6 | – |
+| `mississippi` | Mississippi, Head of Passes to Baton Rouge | river | River fairway to New Orleans and Baton Rouge. | 10 / 57 | – |
+| `new_york` | New York Harbor, Kill van Kull, Arthur Kill, Hudson and East River | port channel | Port channels of New York and New Jersey. | 53 / 129 | – |
+| `cape_cod_canal` | Cape Cod Canal | canal | Ship canal between Buzzards Bay and Cape Cod Bay. | 10 / 7 | – |
+| `charleston` | Charleston Harbor and Cooper River | port channel | Port channel to Charleston. | 4 / 8 | – |
+| `baltimore` | Patapsco River to Baltimore | river | River channel to Baltimore. | 2 / 3 | – |
+| `san_francisco_bay` | San Francisco Bay and Carquinez Strait | strait | Bay channels and the Carquinez Strait to Oakland, Richmond and Benicia. | 20 / 35 | – |
+| `cartagena_co` | Bocachica channel to Cartagena (Colombia) | port channel | Dredged entrance channel to Cartagena bay. | 26 / 32 | – |
+| `paranagua` | Paranaguá Bay | port channel | Bay channel to Paranaguá. | 5 / 11 | – |
+| `tagus_lisbon` | Tagus to Lisbon | river | River mouth and port of Lisbon. | 8 / 8 | – |
+| `hong_kong_urmston` | Urmston Road and Ma Wan, Hong Kong | port channel | Western approaches to Hong Kong and the Pearl River. | 13 / 25 | – |
+| `johor_strait_east` | Eastern Johor Strait to Pasir Gudang | strait | Strait between Singapore and Johor east of the causeway (the causeway at 103.77 E is closed to ships). | 50 / 66 | – |
+| `johor_strait_west` | Western Johor Strait to Tanjung Pelepas | strait | Strait between Singapore and Johor west of the causeway. | 0 / 2 | – |
+| `seto_inland_sea` | Seto Inland Sea | strait | Inland sea reached only through narrow straits (Akashi, Bisan Seto, Kurushima); the graph approximates its fairways. | 115 / 146 | – |
+| `kanmon_strait` | Kanmon Strait | strait | Strait between Honshu and Kyushu, 0.6 km wide at its narrowest. | 50 / 53 | – |
+| `salamis_elefsina` | Salamis strait (Perama) to Elefsina | strait | Strait between Salamis and Piraeus to the Bay of Elefsina. | 23 / 39 | – |
+| `rio_antirrio` | Rio-Antirrio strait | strait | Strait at the entrance of the Gulf of Corinth, 2 km wide. | 5 / 5 | – |
+| `oresund_helsingor` | Øresund, Helsingør narrows | strait | Strait between Denmark and Sweden, 4 km wide at Helsingør. | 0 / 1 | – |
+| `great_belt` | Great Belt (Storebælt) | strait | Strait between Funen and Zealand, route T. | 10 / 31 | – |
+
+Size-limit sources: Kiel Canal, Wasserstraßen- und Schifffahrtsverwaltung des Bundes (235 m, 32.5 m,
+9.5 m; ships at the largest length and beam have less draught); Corinth Canal, Corinth Canal S.A.
+commercial brochure 2026 (largest breadth 22.5 m, maximum draught 6.50 m; navigable width 24.6 m,
+no length limit published); Menai Strait, estimated, since no published limit was found: 75 m length
+and 3.0 m draught are Caernarfon's accepted vessel size in the UK Ports Directory (another directory
+lists 72 m), next to the Caernarfon Harbour Trust pilotage regulations 2023 (a pilot in the Swellies
+above 50 m or 3.5 m draught); Britannia Bridge 27.4 m air draught (not in AIS); Suez Canal
+Authority (66 ft, 20.1 m draught); Autoridad del Canal de Panamá, Neopanamax locks (366 m, 51.25 m,
+15.2 m). The Seto Inland Sea is an area as a whole: it is reached only through narrow straits, and
+its graph edges approximate the fairways between its islands.
+
+Audit of stored routes on a copy: `uv run python -m app.engines.passages --database copy.duckdb`
+counts repaired routes with land outside the areas (port approaches included, so a snapped port
+fix shows within 5 km of the port) and routes through each area.
 
 ## Audit and rollout
 
@@ -65,6 +168,32 @@ and the time bounds, original distance and either a GeoJSON-order path or reject
 Only a changed distance sets repaired. A mixed leg includes both repaired and rejected gaps.
 The voyage export reports the included replacement length as `estimated_route_km`. The legs endpoint
 returns the stamp alongside the original fields. Eligibility and AIS coverage remain unchanged.
+
+Version 5 checks every edge against land outside the allowed passage areas, adds the Kiel Canal
+and closes size-limited areas to ships too large for them. It migrates like version 4: the next
+Silver/Gold job after an approved API upgrade recomputes each stamped leg and each leg inside the
+retained Silver span once from its unrepaired values (every version 4 estimate carries `extra_t`;
+legs left on version 3 use `previous_t_co2`), with the same reconciliation, retries, abandonment
+after eight attempts, gating of the voyage export, analysis and Gold snapshot, and disclosure of
+legs left on the previous method. A repaired gap whose graph edges crossed an allowed area lists
+it in `passages`.
+
+On the 28 December 2026 production copy taken at 15:08 (66,669 legs, read-only, no lake) the
+version 5 run took 12.4 min (43 min before the land test was made faster without changing a
+result) and moved 11,231 legs to version 5: 2,128 legs changed distance and
+2,028 CO2, totals 8,785,876.3 to 8,789,919.0 km (+4,042.6) and 976,620.03 to 977,407.48 t
+(+787.44). Repaired routes 4,658 to 5,349: 1,561 changed path (1,390 bent round land, +2,801.1 km;
+171 now through an area such as the Kiel Canal, -6,761.2 km), 817 newly repaired (415 were
+`endpoint_on_land`, 328 `unsafe_path`, 53 `overlaps_track`; +10,042.6 km), 117 newly not repaired
+(44 `overlaps_track`, 31 `unsafe_path`, 18 `route_crosses_land`, 17 `invalid_detour`, 6
+`inconsistent_history`, 1 `speed`; -1,634.2 km) and 9 stamps gone (-405.8 km). 0 refused, 0
+invalid, 0 abandoned. Two checks independent of the method's code: against the exact GSHHG
+boundary (5 m samples), 650 stored method 4 routes had coastline within 0.5 km outside the areas
+before and no version 5 route has; a 5 m raster scan of every mask cell, which also sees land
+beyond a corridor edge, agrees (625 before, 0 after). 23 and 22 routes on legs still on version 4
+do, all among the 196 legs waiting for positions only the lake holds (production reads the lake).
+No route has a link across the antimeridian, and none uses a size-limited area its ship is too
+large for.
 
 Version 4 keeps version 2 TTW rates and phase rules. It uses repaired nautical miles where
 the rate is distance-based and keeps measured hours for hourly rates. GLEC distance adjustments
@@ -142,6 +271,12 @@ changed since the backup.
   A Global Self-consistent, Hierarchical, High-resolution Shoreline Database, J. Geophys. Res.,
   101, 8741-8743, 1996; GNU LGPL 3.0. Only yes/no land answers are used. The package also bundles
   an OpenStreetMap mask (ODbL), which is not used.
+- Canal and strait size limits: Wasserstraßen- und Schifffahrtsverwaltung des Bundes (Kiel
+  Canal), [Corinth Canal S.A.](https://corinthcanal.com/), Caernarfon Harbour Trust (Menai Strait),
+  Suez Canal Authority, Autoridad del Canal de Panamá; published facts copied by hand into
+  `passages.json` with their source; the Menai Strait values are estimates.
+- Kiel Canal line: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0
+  (the canal ways, OSM data as of 2026-12-28T14:00:50Z); the Kiel Fjord leg follows GSHHG water.
 - The credits also appear in the About page source table, the README and
   [DATA_SOURCES.md](DATA_SOURCES.md).
 
@@ -154,8 +289,22 @@ computed polyline per gap (graph vertices plus the two fixes), not a copy of the
 credited as above. Publishing the network itself, or bulk exports of repaired paths that
 reconstruct it, would need the EUPL terms to be followed. GSHHG is used only as a land test.
 
-## Memory
+## Memory, startup, shutdown
 
-Loading the GSHHG mask raises the backend's resident memory by about 1.1 GB (measured on
-roaring-landmask 0.12, peak 1.3 GB). It is loaded on the first finished leg with a segment of
-2 km or more and stays loaded.
+The backend loads the GSHHG mask (1.1 GB), the GSHHG coastline (one vertex array and the segment
+index, about 0.33 GB kept, 0.68 GB at the peak of a 3 s load), the passage areas and the sea-lane
+graph at startup, before the writer runs (`ROUTE_REPAIR_PRELOAD`, on by default; about 7 s, 1.41
+GB resident after it). Each is loaded once, also when several threads ask first. No repair inside
+the writer pays for a first load; a finished leg's repair then takes 0.03 to 0.5 s (Kiel Canal
+transit 0.46 s, Skagen 0.31 s, Singapore to Colombo 0.37 s, measured with warm edge caches; up
+to 0.72 s with cold ones). The land check of each graph edge and each detour is kept for the life
+of the process (a few thousand edges, a few megabytes).
+
+At shutdown an emission method run stops after the leg at hand (0.2 s after the signal on the
+copy): the legs done are written and counted, the run stays open and the next job goes on with
+the same pass. Interrupted after two minutes and resumed, the copy ended identical to an
+uninterrupted run (every leg's distance and CO2, every stamp, the summary).
+
+The Silver prune runs on its own every 15 minutes, never waiting for the Silver/Gold job, and
+deletes rows 30 minutes before they reach 90 days; a method run holds the writer at most 3.7 s at a
+time (`docs/SILVER_GOLD_RUNBOOK.md`).
