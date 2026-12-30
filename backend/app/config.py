@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # Load the land mask, coastline and sea-lane graph of the route repair (about 1.5 GB) at
     # startup, before the writer runs, so no write ever waits for the first load.
     route_repair_preload: bool = True
+    # Free the land mask, coastline and graph (1.5 GB) after this many minutes without a repair,
+    # and the 0.3 GB raster copy of the mask likewise; 0 keeps them for the life of the process.
+    route_repair_idle_release_min: float = Field(default=10, ge=0, allow_inf_nan=False)
     # Analysis pages: the source variant shown first, and whether the variant with every source
     # (Open Waters personal-tier data included, not cleared for commercial use) is offered.
     analysis_default_variant: Literal["cleared", "all"] = "cleared"

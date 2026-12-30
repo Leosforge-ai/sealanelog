@@ -297,8 +297,17 @@ graph at startup, before the writer runs (`ROUTE_REPAIR_PRELOAD`, on by default;
 GB resident after it). Each is loaded once, also when several threads ask first. No repair inside
 the writer pays for a first load; a finished leg's repair then takes 0.03 to 0.5 s (Kiel Canal
 transit 0.46 s, Skagen 0.31 s, Singapore to Colombo 0.37 s, measured with warm edge caches; up
-to 0.72 s with cold ones). The land check of each graph edge and each detour is kept for the life
-of the process (a few thousand edges, a few megabytes).
+to 0.72 s with cold ones). The land check of each graph edge (the latest 20,000) and each detour (5,000) is cached; both
+are pure, so an evicted entry is computed again with the same answer. A seven-leg run needed 108
+and 2 entries.
+
+After `ROUTE_REPAIR_IDLE_RELEASE_MIN` minutes (10; 0 keeps everything) without a repair the
+backend frees the land mask, coastline, passage areas and graph and hands the pages back to the
+system (`malloc_trim`): 1.66 GB resident drops to 0.14 GB. The 0.3 GB raster copy of the mask,
+which only the scan beside an allowed passage area reads, goes on its own after the same idle
+time. The next repair loads them again (about 8 s, inside the writer, once); a repair under way
+never loses them, and the answers are the same. While legs finish every few seconds nothing is
+released, so this saves memory in quiet hours, not at the busiest ones.
 
 At shutdown an emission method run stops after the leg at hand (0.2 s after the signal on the
 copy): the legs done are written and counted, the run stays open and the next job goes on with

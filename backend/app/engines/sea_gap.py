@@ -1,7 +1,11 @@
 """Estimate missing sections of finished legs only. Coordinates here are GeoJSON."""
 
+import ctypes
+import gc
+import logging
+import time
 from datetime import UTC
-from functools import cache
+from functools import lru_cache, wraps
 from itertools import pairwise
 from math import ceil, copysign, cos, hypot, isfinite, radians
 from threading import RLock
@@ -35,6 +39,15 @@ CLOSED = frozenset({"northwest"})
 # Offsets tried, nearest first, for a waypoint beside a graph edge over land (km).
 DETOUR_KM = (1, 2, 3, 5, 8, 12, 20, 30)
 _graph_lock = RLock()
+# The land checks of graph edges and detours are pure, so a bounded cache changes speed only.
+# A repair run on the 28 December copy kept under 3,000 of each (measurements in the pull request).
+EDGE_CACHE = 20_000
+DETOUR_CACHE = 5_000
+logger = logging.getLogger(__name__)
+# Held by a repair while it runs: memory is never released under it.
+_busy = RLock()
+_last_use = [time.monotonic()]
+_raster_use = [time.monotonic()]
 
 
 def preload() -> None:
@@ -46,6 +59,44 @@ def preload() -> None:
     coastline.load()
     passages.areas()
     graph()
+    _last_use[0] = time.monotonic()
+    trim()  # the coastline build peaks 0.35 GB above what it keeps
+
+
+def trim() -> None:
+    """Hand freed heap pages back to the system (glibc; elsewhere nothing happens)."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+def release_idle(minutes: float) -> list[str]:
+    """Free what route repair holds when no repair has run for ``minutes``: the land mask, the
+    coastline, the passage areas and the sea-lane graph (about 1.5 GB), and apart from them the
+    raster copy of the mask (0.3 GB) which only the rare scan beside an allowed passage area
+    needs. They load again on the next repair. A repair under way blocks it. Returns what went."""
+    if minutes <= 0 or not _busy.acquire(blocking=False):
+        return []
+    try:
+        from app.engines import coastline
+
+        now, idle, freed = time.monotonic(), minutes * 60, []
+        if _RASTER[0] is not None and now - _raster_use[0] >= idle:
+            _RASTER[:] = [None, None, None]
+            freed.append("raster")
+        if now - _last_use[0] >= idle:
+            for name, part in (("land", land.release), ("coastline", coastline.release),
+                               ("passages", passages.areas.release), ("graph", graph.release)):
+                if part():
+                    freed.append(name)
+        if freed:
+            trim()
+            logger.info("Route repair idle for %s min: released %s", minutes, ", ".join(freed))
+        return freed
+    finally:
+        _busy.release()
 
 
 @once
@@ -83,6 +134,7 @@ _RASTER: list = [None, None, None]
 
 def _raster(lm):
     """The mask of a landmask and its cell size; reading ``mask`` copies it, so it is kept."""
+    _raster_use[0] = time.monotonic()
     if _RASTER[0] is not lm:
         _RASTER[:] = [lm, getattr(lm, "mask", None), getattr(lm, "dx", None) or 1 / 240]
     return _RASTER[1], _RASTER[2]
@@ -304,9 +356,9 @@ def _km(p, q):
     return _haversine_nm(p[1], p[0], q[1], q[0]) * 1.852
 
 
-@cache
+@lru_cache(maxsize=EDGE_CACHE)
 def edge_verdict(u, v):
-    """``land_check`` of one graph edge, kept for the life of the process."""
+    """``land_check`` of one graph edge, the latest ``EDGE_CACHE`` kept."""
     return land_check(list(u), list(v), _km(u, v))
 
 
@@ -314,7 +366,7 @@ def _edge(u, v):
     return (u, v) if u <= v else (v, u)
 
 
-@cache
+@lru_cache(maxsize=DETOUR_CACHE)
 def detour(u, v, depth=2):
     """Waypoints beside a graph edge over land that take it clear of land, or None.
 
@@ -469,6 +521,19 @@ def _owner(segment, nodes):
     return min(pairwise(nodes), key=off)
 
 
+def _in_use(function):
+    @wraps(function)
+    def run(*args, **kwargs):
+        with _busy:
+            try:
+                return function(*args, **kwargs)
+            finally:
+                _last_use[0] = time.monotonic()
+
+    return run
+
+
+@_in_use
 def repair(start, end, a, b, km, distance, max_kn=60, ports=None, track=(), ship=None):
     """Return a detour, an explicit rejection or None for an unchanged clear passage.
 

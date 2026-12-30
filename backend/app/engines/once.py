@@ -18,5 +18,13 @@ def once(function):
                     value.append(function())
         return value[0]
 
+    def release() -> bool:
+        """Forget the value, so its memory can go; the next call computes it again."""
+        with lock:
+            had = bool(value)
+            value.clear()
+            return had
+
     wrapper.loaded = lambda: bool(value)
+    wrapper.release = release
     return wrapper
