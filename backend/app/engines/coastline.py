@@ -110,6 +110,15 @@ def load():
     return _loaded
 
 
+def release() -> bool:
+    """Drop the coastline (about 0.3 GB); the next use loads it again."""
+    global _loaded
+    with _lock:
+        had = _loaded is not None
+        _loaded = None
+        return had
+
+
 def near(a, b):
     """First vertices of the coastline segments filed in the tiles along the join ``a``-``b`` and
     their neighbours (a tile is far wider than the margin)."""

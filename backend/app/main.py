@@ -53,6 +53,11 @@ def periodic_jobs(writer, settings: Settings, lake, halt: threading.Event) -> li
         jobs.append((make_silver_gold_job(writer, settings, halt),
                      settings.silver_gold_interval_min))
     jobs.append((make_silver_prune_job(writer, settings), PRUNE_INTERVAL_MIN))
+    if settings.route_repair_idle_release_min > 0:
+        def release_route_repair_memory() -> None:
+            sea_gap.release_idle(settings.route_repair_idle_release_min)
+
+        jobs.append((release_route_repair_memory, 2))
     return jobs
 
 

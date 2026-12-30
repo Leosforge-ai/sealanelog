@@ -5,6 +5,7 @@ All notable changes, newest first. Versions follow [docs/RELEASING.md](docs/RELE
 ## Unreleased
 
 ### Changed
+- Route repair gives back its 1.5 GB (land mask, coastline, graph) and the 0.3 GB raster copy after 10 idle minutes (`ROUTE_REPAIR_IDLE_RELEASE_MIN`, 0 = never); the edge and detour caches are bounded (20,000 and 5,000). Same results.
 - Memory: DuckDB limit 2GB (was 3GB) and compaction 1GB (was 1536MB). Both now spill to `DUCKDB_TEMP_DIRECTORY` (default `data/duckdb_tmp`), capped at 5GB and 2GB. Compaction and the Silver/Gold job (and its prune) share one lock and never run together.
 
 ### Added
