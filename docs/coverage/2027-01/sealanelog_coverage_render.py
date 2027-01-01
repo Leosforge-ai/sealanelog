@@ -36,6 +36,7 @@ PC = ccrs.PlateCarree()
 LON0 = 10.0  # world view centre
 WORLD_BIN = 1.0  # degrees: world view bins; the insets use 0.1
 DEBUG = False
+DEBUG_QUIET = False
 HEAD = "Host Grotesk"
 # The brand text font Atkinson Hyperlegible Next only has a slashed zero (140, 2026 read like another
 # character), so all map text is set in Host Grotesk, the brand display font, which has a plain zero.
@@ -44,6 +45,10 @@ BODY = "Host Grotesk"
 # Labels: number, label offset (dlon, dlat) from the area's representative point, alignment
 PINS = {  # label -> (lon, lat, side of text): spots in free space near areas that sit in crowded waters
     "East China Sea": (118, 60, 1), "North Atlantic": (-74, 57, -1),
+}
+CROP_PINS = {  # LinkedIn images: first free spot wins, then the free search
+    "North Atlantic": [(-66, 54, -1, 1)],
+    "Bay of Biscay": [(-17, 35.5, -1, 1)],
 }
 OFFSETS = {  # label -> (dlon, dlat, side of the text: 1 right, -1 left)
     "North Pacific": (8, 7, 1), "North Atlantic": (-16, 5, 1), "Bay of Biscay": (-1, -3, -1),
@@ -246,7 +251,7 @@ class Placer:
                 pj_ = int(round((py - self.y0) / self.dx))
                 ok = np.zeros_like(ok)
                 if wl <= pi_ < self.nx - wr and hb <= pj_ < self.ny - ht:
-                    ok[pj_ - hb, pi_ - wl] = tot[pj_ - hb, pi_ - wl] == 0
+                    ok[pj_ - hb, pi_ - wl] = True if len(pin) > 3 else tot[pj_ - hb, pi_ - wl] == 0
                 elif DEBUG:
                     print('pin out of bounds', pi_, pj_, wl, wr, hb, ht, self.nx, self.ny)
                 if DEBUG and ok.sum() == 0:
@@ -259,8 +264,9 @@ class Placer:
             if best is None or dist[k] < best[0]:
                 best = (dist[k], side, J[k], Ii[k], wl, wr, hb, ht)
         if best is None:
-            print("no free spot for", text or n)
-            return
+            if not DEBUG_QUIET:
+                print("no free spot for", text or n)
+            return False
         _, side, j, i, wl, wr, hb, ht = best
         cx, cy = self.X[j, i], self.Y[j, i]
         self.mask[max(j - hb - 2, 0):j + ht + 3, max(i - wl - 2, 0):i + wr + 3] = True
@@ -279,6 +285,7 @@ class Placer:
                     family=BODY, weight="bold" if n is not None else "normal", color=th["ink"], zorder=7,
                     linespacing=1.05, multialignment="left" if side > 0 else "right",
                     path_effects=[pe.withStroke(linewidth=2.6, foreground=th["halo"])])
+        return True
 
 
 def shadow_anchor(proj, d, box):
@@ -306,7 +313,7 @@ def draw_labels(ax, th, proj, L, named, ids, fs, names, recs, dens, view_box, ex
         pl.forbid_geom(g, 2.0)
     if recs:
         p = proj.transform_points(PC, np.array([r["lon"] for r in recs]), np.array([r["lat"] for r in recs]))
-        pl.forbid_points(p[:, 0], p[:, 1], 6.5 * pl.upp)
+        pl.forbid_points(p[:, 0], p[:, 1], (3.4 if wrap else 6.5) * pl.upp)
     lo, la, bin_deg = dens
     p = proj.transform_points(PC, lo + bin_deg / 2, la + bin_deg / 2)
     pl.forbid_points(p[:, 0], p[:, 1], bin_deg * 111e3 * 0.75 + 3 * pl.upp)
@@ -320,10 +327,14 @@ def draw_labels(ax, th, proj, L, named, ids, fs, names, recs, dens, view_box, ex
             continue
         lab = d["label"]
         if wrap:  # the LinkedIn images use short two-line names
-            lab = {"Bay of Biscay": "Biscay", "East China Sea": "China\nSea", "North Atlantic": "North\nAtlantic",
+            lab = {"Bay of Biscay": "Biscay", "East China Sea": "China\nSea", "North Atlantic": "North Atlantic",
                    "North Pacific": "North\nPacific", "SW Indian Ocean": "Indian\nOcean",
                    "Malacca / SCS": "Malacca"}.get(lab, lab)
-        pl.place(dict(n=d["n"], text=lab if names else None, anchor=a, fs=fs, pin=PINS.get(d["label"]) if pins else None), th)
+        cands = (pins.get(d["label"]) if isinstance(pins, dict) else PINS.get(d["label"]) if pins else None)
+        cands = [None] if not cands else ([cands] if isinstance(cands[0], (int, float)) else list(cands))
+        for pin in cands + ([None] if cands != [None] else []):
+            if pl.place(dict(n=d["n"], text=lab if names else None, anchor=a, fs=fs, pin=pin), th):
+                break
     for txt, lon, lat, efs in extra:
         pt = proj.transform_point(lon, lat, PC)
         pl.place(dict(n=None, text=txt, anchor=shapely.Point(pt), fs=efs), th)
@@ -627,7 +638,7 @@ def crop_world(L, S, named, th_name, assets, w_in, h_in, spec):
     wproj = ccrs.EqualEarth(central_longitude=LON0)
     axw = geo_ax(fig, spec["map"], wproj)
     world_view(axw, th, wproj, L, S, named, assets, 16, badge_fs=spec["label_fs"], ext=(-58, 84), boxes_lw=1.0,
-               receiver_ms=6.5, only_labels=(4, 10, 11, 1, 2, 3), rings=False, gap_alpha=0.12, salvador=False, wrap=True, pins=False)
+               receiver_ms=6.5, only_labels=(4, 10, 11, 1, 2, 3), rings=False, gap_alpha=0.12, salvador=False, wrap=True, pins=CROP_PINS)
     for i, (num, cap) in enumerate(spec["numbers"]):
         x0 = 0.05 + i * 0.315
         fig.text(x0, spec["num_y"], num, fontsize=spec["num_fs"], family=HEAD, weight="bold", color=th["ink"], va="top")
