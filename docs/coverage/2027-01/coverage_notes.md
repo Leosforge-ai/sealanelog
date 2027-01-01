@@ -81,3 +81,5 @@ Whole-ocean shadows (1 to 3, 5 to 7) need satellite AIS or a ship-relay source; 
 ## Limits
 
 16 days, a December sample (seasonal traffic). Reception is thresholded at 20 positions per 0.5 deg cell. Gap great circles can be wrong where ships sailed around land; land points are dropped. A gap can be a ship that switched AIS off, not a shadow. Sector frames that name the shadows are hand-drawn; shapes come from data. `openwaters_personal` is the personal tier, not cleared for commercial use (`dim_source.commercial_safe = false`): publishing these maps or a post built on them is the owner's decision. The maps show aggregates only (no MMSI, no vessel, no feeder id). The backup is dated 29 Dec, not the live database of 1 Jan.
+
+Polish round: labels sit in free space with leader lines, inset titles sit above the frames, and all image text is set in Host Grotesk because Atkinson Hyperlegible Next only has a slashed zero. LinkedIn images share one layout (logo, two-line title, Equal Earth world map centred on 10 E, latitudes -58 to 84, three numbers, legend row, credit line).

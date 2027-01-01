@@ -21,6 +21,7 @@ import numpy as np
 import shapely
 import shapely.wkt
 from matplotlib import pyplot as plt
+from scipy import ndimage
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
 from matplotlib.lines import Line2D
@@ -34,10 +35,16 @@ matplotlib.rcParams["hatch.linewidth"] = 0.45
 PC = ccrs.PlateCarree()
 LON0 = 10.0  # world view centre
 WORLD_BIN = 1.0  # degrees: world view bins; the insets use 0.1
+DEBUG = False
 HEAD = "Host Grotesk"
-BODY = "Atkinson Hyperlegible Next"
+# The brand text font Atkinson Hyperlegible Next only has a slashed zero (140, 2026 read like another
+# character), so all map text is set in Host Grotesk, the brand display font, which has a plain zero.
+BODY = "Host Grotesk"
 
 # Labels: number, label offset (dlon, dlat) from the area's representative point, alignment
+PINS = {  # label -> (lon, lat, side of text): spots in free space near areas that sit in crowded waters
+    "East China Sea": (118, 60, 1), "North Atlantic": (-74, 57, -1),
+}
 OFFSETS = {  # label -> (dlon, dlat, side of the text: 1 right, -1 left)
     "North Pacific": (8, 7, 1), "North Atlantic": (-16, 5, 1), "Bay of Biscay": (-1, -3, -1),
     "East China Sea": (0, 2, -1), "Caribbean": (-2, 0, 1), "US East Coast": (0, 0, -1),
@@ -155,6 +162,171 @@ def label_shadow(ax, th, d, fs, badge_r=None, name=True, offset=(0, 0), side=1):
                     textcoords="offset points", ha="left" if side > 0 else "right", va="center", fontsize=fs * 0.95, family=BODY,
                     weight="bold", color=th["ink"], zorder=7,
                     path_effects=[pe.withStroke(linewidth=2.6, foreground=th["halo"])])
+
+
+
+class Placer:
+    """Puts labels into free space, judged on a raster of the axes: no hatching, marker, dense cell,
+    frame line or earlier label underneath; each label gets a thin leader line to its shadow area."""
+
+    def __init__(self, ax, proj, nx=420):
+        ax.set_aspect("equal", adjustable="box")
+        ax.apply_aspect()
+        self.ax, self.proj = ax, proj
+        self.x0, self.x1 = ax.get_xlim()
+        self.y0, self.y1 = ax.get_ylim()
+        self.nx = nx
+        self.ny = int(round(nx * (self.y1 - self.y0) / (self.x1 - self.x0)))
+        xs = np.linspace(self.x0, self.x1, nx)
+        ys = np.linspace(self.y0, self.y1, self.ny)
+        self.X, self.Y = np.meshgrid(xs, ys)
+        self.dx = (self.x1 - self.x0) / (nx - 1)
+        bb = ax.get_position()
+        fw, fh = ax.figure.get_size_inches()
+        self.upp = (self.x1 - self.x0) / (bb.width * fw * 72)  # data units per point
+        self.mask = np.zeros((self.ny, nx), bool)
+        try:
+            from shapely import Polygon
+
+            b = Polygon(np.asarray(proj.boundary.coords))
+            self.mask |= ~shapely.contains_xy(shapely.buffer(b, -6 * self.upp), self.X, self.Y)
+        except Exception:
+            pass
+
+    def forbid_geom(self, g, pad_pt=2.0):
+        if g is None or g.is_empty:
+            return
+        self.mask |= shapely.contains_xy(g.buffer(pad_pt * self.upp), self.X, self.Y)
+
+    def forbid_points(self, x, y, r):
+        i = np.floor((np.asarray(x) - self.x0) / self.dx).astype(int)
+        j = np.floor((np.asarray(y) - self.y0) / self.dx).astype(int)
+        ok = (i >= 0) & (i < self.nx) & (j >= 0) & (j < self.ny)
+        pts = np.zeros_like(self.mask)
+        pts[j[ok], i[ok]] = True
+        if pts.any():
+            self.mask |= ndimage.distance_transform_edt(~pts) * self.dx < r
+
+    def place(self, item, th):
+        import matplotlib.patheffects as pe
+        from shapely.ops import nearest_points
+
+        fs = item["fs"]
+        n, text = item.get("n"), item.get("text")
+        d = fs * 1.8 * self.upp if n is not None else 0.0
+        gap = fs * 0.35 * self.upp
+        tw = (max(len(t_) for t_ in text.split("\n")) * 0.60 * fs * self.upp + gap) if text else 0.0
+        nl = (text.count("\n") + 1) if text else 1
+        hh = max(d, fs * 1.3 * nl * self.upp) / 2
+        anchor = item["anchor"]
+        own = shapely.contains_xy(anchor.buffer(1.5 * self.dx), self.X, self.Y)
+        if not own.any():
+            i0 = int(np.clip((anchor.centroid.x - self.x0) / self.dx, 0, self.nx - 1))
+            j0 = int(np.clip((anchor.centroid.y - self.y0) / self.dx, 0, self.ny - 1))
+            own[j0, i0] = True
+        near = ndimage.distance_transform_edt(~own) * self.dx
+        best = None
+        pin = item.get("pin")
+        I = np.pad(self.mask.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        for side in ((pin[2],) if pin else (1, -1)):
+            wl = int(np.ceil(((d / 2) if side > 0 else (d / 2 + tw)) / self.dx)) + 1
+            wr = int(np.ceil(((d / 2 + tw) if side > 0 else (d / 2)) / self.dx)) + 1
+            hb = ht = int(np.ceil(hh / self.dx)) + 1
+            if wl + wr >= self.nx or hb + ht >= self.ny:
+                continue
+            ii = np.arange(wl, self.nx - wr)
+            jj = np.arange(hb, self.ny - ht)
+            J, Ii = np.meshgrid(jj, ii, indexing="ij")
+            tot = (I[J + ht + 1, Ii + wr + 1] - I[J - hb, Ii + wr + 1]
+                   - I[J + ht + 1, Ii - wl] + I[J - hb, Ii - wl])
+            ok = tot == 0
+            if pin:
+                px, py = self.proj.transform_point(pin[0], pin[1], PC)
+                pi_ = int(round((px - self.x0) / self.dx))
+                pj_ = int(round((py - self.y0) / self.dx))
+                ok = np.zeros_like(ok)
+                if wl <= pi_ < self.nx - wr and hb <= pj_ < self.ny - ht:
+                    ok[pj_ - hb, pi_ - wl] = tot[pj_ - hb, pi_ - wl] == 0
+                elif DEBUG:
+                    print('pin out of bounds', pi_, pj_, wl, wr, hb, ht, self.nx, self.ny)
+                if DEBUG and ok.sum() == 0:
+                    print('pin blocked', item.get('text'), tot[pj_ - hb, pi_ - wl] if wl <= pi_ < self.nx - wr and hb <= pj_ < self.ny - ht else None)
+            if not ok.any():
+                continue
+            dist = near[J, Ii]
+            dist = np.where(ok, dist, np.inf)
+            k = np.unravel_index(np.argmin(dist), dist.shape)
+            if best is None or dist[k] < best[0]:
+                best = (dist[k], side, J[k], Ii[k], wl, wr, hb, ht)
+        if best is None:
+            print("no free spot for", text or n)
+            return
+        _, side, j, i, wl, wr, hb, ht = best
+        cx, cy = self.X[j, i], self.Y[j, i]
+        self.mask[max(j - hb - 2, 0):j + ht + 3, max(i - wl - 2, 0):i + wr + 3] = True
+        ax = self.ax
+        a_pt = nearest_points(anchor, shapely.Point(cx, cy))[0]
+        if np.hypot(a_pt.x - cx, a_pt.y - cy) > d * 0.75:
+            ax.plot([cx, a_pt.x], [cy, a_pt.y], color=th["ink"], lw=0.9, zorder=6.6, solid_capstyle="round")
+            ax.plot([a_pt.x], [a_pt.y], marker="o", ms=3.2, color=th["ink"], mec=th["halo"], mew=0.6, zorder=6.7, ls="none")
+        if n is not None:
+            ax.text(cx, cy, f"{n}", ha="center", va="center", fontsize=fs, family=HEAD, weight="bold",
+                    color=th["halo"], zorder=7,
+                    bbox=dict(boxstyle="circle,pad=0.25", fc=th["ink"], ec=th["halo"], lw=1.0))
+        if text:
+            off = (d / 2 + gap) * side
+            ax.text(cx + off, cy, text, ha="left" if side > 0 else "right", va="center", fontsize=fs * 0.95,
+                    family=BODY, weight="bold" if n is not None else "normal", color=th["ink"], zorder=7,
+                    linespacing=1.05, multialignment="left" if side > 0 else "right",
+                    path_effects=[pe.withStroke(linewidth=2.6, foreground=th["halo"])])
+
+
+def shadow_anchor(proj, d, box):
+    """Projected, largest part of the shadow area inside the view (lon0, lon1, lat0, lat1)."""
+    g = shapely.intersection(shapely.wkt.loads(d["wkt"]), shapely.box(*[box[0], box[2], box[1], box[3]]))
+    if g.is_empty:
+        return None
+    pg = proj.project_geometry(g, PC)
+    return pg if not pg.is_empty else None
+
+
+def draw_labels(ax, th, proj, L, named, ids, fs, names, recs, dens, view_box, extra=(), forbid_geoms=(),
+                forbid_rect=None, wrap=False, pins=False):
+    """Place shadow labels (and plain text notes) in open space with leader lines."""
+    pl = Placer(ax, proj)
+    geoms = []
+    for d in named:
+        g = shapely.wkt.loads(d["wkt"])
+        g = shapely.intersection(g, shapely.box(view_box[0], view_box[2], view_box[1], view_box[3]))
+        if not g.is_empty:
+            geoms.append(proj.project_geometry(g, PC))
+    for g in geoms:
+        pl.forbid_geom(g, 2.5)
+    for g in forbid_geoms:
+        pl.forbid_geom(g, 2.0)
+    if recs:
+        p = proj.transform_points(PC, np.array([r["lon"] for r in recs]), np.array([r["lat"] for r in recs]))
+        pl.forbid_points(p[:, 0], p[:, 1], 6.5 * pl.upp)
+    lo, la, bin_deg = dens
+    p = proj.transform_points(PC, lo + bin_deg / 2, la + bin_deg / 2)
+    pl.forbid_points(p[:, 0], p[:, 1], bin_deg * 111e3 * 0.75 + 3 * pl.upp)
+    if forbid_rect is not None:
+        pl.mask |= forbid_rect(pl.X, pl.Y)
+    for d in named:
+        if ids is not None and d["n"] not in ids:
+            continue
+        a = shadow_anchor(proj, d, view_box)
+        if a is None:
+            continue
+        lab = d["label"]
+        if wrap:  # the LinkedIn images use short two-line names
+            lab = {"Bay of Biscay": "Biscay", "East China Sea": "China\nSea", "North Atlantic": "North\nAtlantic",
+                   "North Pacific": "North\nPacific", "SW Indian Ocean": "Indian\nOcean",
+                   "Malacca / SCS": "Malacca"}.get(lab, lab)
+        pl.place(dict(n=d["n"], text=lab if names else None, anchor=a, fs=fs, pin=PINS.get(d["label"]) if pins else None), th)
+    for txt, lon, lat, efs in extra:
+        pt = proj.transform_point(lon, lat, PC)
+        pl.place(dict(n=None, text=txt, anchor=shapely.Point(pt), fs=efs), th)
 
 
 def draw_receivers(ax, th, recs, rings="all", ms=3.2, p95_only=False, lw=0.7):
@@ -284,7 +456,7 @@ def header(fig, th, S, fw_in, title, sub, y_top=0.985, title_fs=30, sub_fs=14.5,
 
 def world_view(ax, th, proj, L, S, named, assets, fs, lane_hint=False, boxes_lw=0.7,
                rings=True, label_names=True, badge_fs=9, ext=(-58, 82), only_labels=None,
-               gap_alpha=0.30, gap_size=0.5, receiver_ms=4.4, offsets=None, salvador=True):
+               gap_alpha=0.30, gap_size=0.5, receiver_ms=4.4, offsets=None, salvador=True, frames=None, wrap=False, pins=True):
     proj_extent(ax, proj, LON0 - 179.9, LON0 + 179.9, *ext)
     ax.set_facecolor(th["ocean"])
     ax.spines["geo"].set_edgecolor(th["line"]) if "geo" in ax.spines else None
@@ -298,16 +470,11 @@ def world_view(ax, th, proj, L, S, named, assets, fs, lane_hint=False, boxes_lw=
     draw_shadows(ax, th, named)
     recs = [dict(lat=r["lat"], lon=r["lon"], p50_km=r["p50_km"], p95_km=r["p95_km"]) for r in L["receivers"]]
     draw_receivers(ax, th, recs, rings="p95" if rings else "none", ms=receiver_ms, p95_only=True, lw=0.6)
-    sal = salvador and ax.annotate("Salvador: box almost silent", xy=(-38.5, -12.97), xycoords=PC._as_mpl_transform(ax),
-                      xytext=(-33, -7), textcoords=PC._as_mpl_transform(ax), fontsize=badge_fs * 0.95, family=BODY,
-                      color=th["ink"], ha="left", va="center", zorder=9,
-                      arrowprops=dict(arrowstyle="-", color=th["ink"], lw=0.7, shrinkA=0, shrinkB=1),
-                      path_effects=[__import__("matplotlib.patheffects").patheffects.withStroke(linewidth=2.6, foreground=th["halo"])])
-    for d in named:
-        if only_labels and d["n"] not in only_labels:
-            continue
-        dx, dy, side = (offsets or OFFSETS).get(d["label"], OFFSETS.get(d["label"], (0, 0, 1)))
-        label_shadow(ax, th, d, badge_fs, name=label_names, offset=(dx, dy), side=side)
+    extra = [("Salvador: box almost silent", -38.5, -12.97, badge_fs * 0.95)] if salvador else []
+    frame_lines = [proj.project_geometry(shapely.LineString([(a_, c_), (b_, c_), (b_, d_), (a_, d_), (a_, c_)]), PC)
+                   for a_, b_, c_, d_ in (frames or ())]
+    draw_labels(ax, th, proj, L, named, only_labels, badge_fs, label_names, recs, (lon, lat, WORLD_BIN),
+                (LON0 - 179.9, LON0 + 179.9, ext[0], ext[1]), extra=extra, forbid_geoms=frame_lines, wrap=wrap, pins=pins)
     return norm, vmax
 
 
@@ -329,30 +496,22 @@ def inset_view(ax, th, L, named, assets, frame, proj, fs, scale_km, cell=0.1, ti
     recs = [dict(lat=r["lat"], lon=r["lon"], p50_km=r["p50_km"], p95_km=r["p95_km"]) for r in L["receivers"]
             if lon0 - 1 < r["lon"] < lon1 + 1 and lat0 - 1 < r["lat"] < lat1 + 1]
     draw_receivers(ax, th, recs, rings=rings, ms=ms, lw=0.9)
-    for d in named:
-        la_d, lo_d = d["centroid"]
-        g = shapely.wkt.loads(d["wkt"])
-        # put the label at the part of the area that lies inside the frame
-        clip = shapely.intersection(g, shapely.box(lon0, lat0, lon1, lat1))
-        if clip.is_empty or clip.area < 1.0:
-            continue
-        p = clip.representative_point()
-        dd = dict(d)
-        dd["centroid"] = [p.y, p.x]
-        label_shadow(ax, th, dd, badge_fs, name=label_names)
-    if national:
-        for lo_, la_, txt in ((-5.5, 60.3, "Norway:\nnational feed"), (28.0, 57.9, "Finland:\nnational feed")):
-            t = ax.text(lo_, la_, txt, transform=PC, fontsize=fs * 0.95, family=BODY, color=th["ink"], ha="center",
-                        va="center", zorder=10, linespacing=1.1, clip_on=True)
-            halo(t, th)
+    extra = [("Norway:\nnational feed", 3.0, 62.0, fs * 0.95), ("Finland:\nnational feed", 26.0, 61.3, fs * 0.95)] if national else []
+    x0_, x1_ = ax.get_xlim()
+    y0_, y1_ = ax.get_ylim()
+    ax.set_aspect("equal", adjustable="box")
+    ax.apply_aspect()
+    sb = lambda X, Y: ((X - ax.get_xlim()[0] < scale_km * 1000 * 1.35) & (Y - ax.get_ylim()[0] < (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.14))  # noqa: E731
+    draw_labels(ax, th, proj, L, named, None, badge_fs, label_names, recs, (lo_, la_, cell), frame,
+                extra=extra, forbid_rect=sb)
     scale_bar(ax, th, scale_km, fs)
     for sp in ax.spines.values():
         sp.set_edgecolor(th["ink3"])
         sp.set_linewidth(0.8)
     if title:
-        t = ax.text(0.015, 0.985, title, transform=ax.transAxes, ha="left", va="top", fontsize=fs * 1.15,
-                    family=HEAD, weight="bold", color=th["ink"], zorder=10)
-        halo(t, th, 3.0)
+        ax.annotate(title, xy=(0, 1), xycoords="axes fraction", xytext=(0, 5), textcoords="offset points",
+                    ha="left", va="bottom", fontsize=fs * 1.15, family=HEAD, weight="bold", color=th["ink"],
+                    annotation_clip=False)
     return len(recs)
 
 
@@ -416,33 +575,32 @@ def master(L, S, named, th_name, assets, out, dpi=300):
              family=BODY, color=th["ink2"], va="top")
     kn = key_numbers(S, named)
     for i, (num, cap) in enumerate(kn):
-        x0 = 0.735 + i * 0.09
+        x0 = 0.695 + i * 0.095
         fig.text(x0, 0.985, num, fontsize=30, family=HEAD, weight="bold", color=th["ink"], va="top")
         fig.text(x0, 0.985 - 0.042, cap, fontsize=9.2, family=BODY, color=th["ink2"], va="top", linespacing=1.3)
     # world map
     wproj = ccrs.EqualEarth(central_longitude=LON0)
-    axw = geo_ax(fig, [0.03, 0.40, 0.94, 0.495], wproj)
-    norm, vmax = world_view(axw, th, wproj, L, S, named, assets, 10, badge_fs=10.5)
-    axw.set_aspect("equal", adjustable="box")
-    # inset frames on the world map
     frames = {"A": (-11, 32, 35, 63), "B": (99, 147, -2, 42)}
+    axw = geo_ax(fig, [0.03, 0.42, 0.94, 0.46], wproj)
+    norm, vmax = world_view(axw, th, wproj, L, S, named, assets, 10, badge_fs=10.5,
+                            frames=[(a, b, c_, d_) for (a, b, c_, d_) in frames.values()])
     for k, (a, b, c_, d_) in frames.items():
         axw.plot([a, b, b, a, a], [c_, c_, d_, d_, c_], transform=PC, color=th["ink"], lw=1.0, zorder=9)
         t = axw.text(a, d_ + 1.2, k, transform=PC, fontsize=11, family=HEAD, weight="bold", color=th["ink"], zorder=9)
         halo(t, th)
     # insets
     eproj = ccrs.LambertAzimuthalEqualArea(central_longitude=12, central_latitude=50)
-    axe = geo_ax(fig, [0.03, 0.095, 0.37, 0.29], eproj, frames["A"])
+    axe = geo_ax(fig, [0.03, 0.095, 0.37, 0.27], eproj, frames["A"])
     ne = inset_view(axe, th, L, named, assets, frames["A"], eproj, 10, 500,
                     title="A  Europe: North Sea, Baltic, Mediterranean", badge_fs=8, label_names=False, national=True)
     aproj = ccrs.LambertAzimuthalEqualArea(central_longitude=122, central_latitude=20)
-    axa = geo_ax(fig, [0.425, 0.095, 0.30, 0.29], aproj, frames["B"])
+    axa = geo_ax(fig, [0.425, 0.095, 0.30, 0.27], aproj, frames["B"])
     na = inset_view(axa, th, L, named, assets, frames["B"], aproj, 10, 500,
                     title="B  East Asia, incl. Hong Kong", badge_fs=8, label_names=False)
     for ax_ in (axe, axa):
         ax_.set_aspect("equal", adjustable="box")
     # legend and notes
-    legend_panel(fig, th, (0.765, 0.095, 0.22, 0.29), S, 9.6, 3, vmax)
+    legend_panel(fig, th, (0.765, 0.095, 0.22, 0.27), S, 9.6, 3, vmax)
     # key numbers strip between map and insets is omitted; the list of named areas goes right of world map
     # footer
     y = 0.078
@@ -457,94 +615,57 @@ def crop_caption_credit():
     return "Data: Fintraffic, Kystverket via BarentsWatch, Open Waters (CC0). Map: Natural Earth. 14 to 29 Dec 2026."
 
 
-def crop_square(L, S, named, th_name, assets):
-    """1200 x 1200: one focus, the named shadows on the world map."""
+def crop_world(L, S, named, th_name, assets, w_in, h_in, spec):
+    """LinkedIn image, layout shared with the AirLaneLog sister image: logo, two-line title, world map,
+    one row of three numbers, one legend row, one credit line."""
     th = C.theme(th_name)
     matplotlib.rcParams["hatch.linewidth"] = 0.9
-    fig = new_fig(12, 12, th, 100)
-    C.draw_lockup(fig.axes[0], th, 0.05, 0.965, 0.04)
-    fig.text(0.05, 0.965 - 0.04 - 0.02, "Where SeaLaneLog\ncannot hear ships", fontsize=40, family=HEAD, weight="bold",
-             color=th["ink"], va="top", linespacing=1.05)
+    fig = new_fig(w_in, h_in, th, 100)
+    C.draw_lockup(fig.axes[0], th, 0.05, spec["logo_y"], spec["logo_h"])
+    fig.text(0.05, spec["title_y"], "Where SeaLaneLog\ncannot hear ships", fontsize=spec["title_fs"], family=HEAD,
+             weight="bold", color=th["ink"], va="top", linespacing=1.05)
     wproj = ccrs.EqualEarth(central_longitude=LON0)
-    axw = geo_ax(fig, [0.02, 0.345, 0.96, 0.46], wproj)
-    keep = {d["label"] for d in named if d["n"] in (1, 2, 3, 4, 6)}
-    world_view(axw, th, wproj, L, S, named, assets, 16, badge_fs=17, ext=(-48, 74), boxes_lw=1.0, receiver_ms=6.5,
-               only_labels=[d["n"] for d in named if d["label"] in keep], rings=False, gap_alpha=0.12, salvador=False,
-               offsets={"North Pacific": (-24, 7, 1), "North Atlantic": (-6, 0, -1), "Malacca / SCS": (2, -1, 1),
-                        "SW Indian Ocean": (0, 0, 1), "South Atlantic": (0, 0, 1)})
-    axw.set_aspect("equal", adjustable="box")
-    kn = key_numbers(S, named, short=True)
-    for i, (num, cap) in enumerate(kn):
+    axw = geo_ax(fig, spec["map"], wproj)
+    world_view(axw, th, wproj, L, S, named, assets, 16, badge_fs=spec["label_fs"], ext=(-58, 84), boxes_lw=1.0,
+               receiver_ms=6.5, only_labels=(4, 10, 11, 1, 2, 3), rings=False, gap_alpha=0.12, salvador=False, wrap=True, pins=False)
+    for i, (num, cap) in enumerate(spec["numbers"]):
         x0 = 0.05 + i * 0.315
-        fig.text(x0, 0.325, num, fontsize=54, family=HEAD, weight="bold", color=th["ink"], va="top")
-        fig.text(x0, 0.325 - 0.075, cap, fontsize=19, family=BODY, color=th["ink2"], va="top", linespacing=1.25)
-    ax = fig.add_axes([0.05, 0.075, 0.9, 0.075])
+        fig.text(x0, spec["num_y"], num, fontsize=spec["num_fs"], family=HEAD, weight="bold", color=th["ink"], va="top")
+        fig.text(x0, spec["num_y"] - spec["num_gap"], cap, fontsize=spec["cap_fs"], family=HEAD, color=th["ink2"],
+                 va="top", linespacing=1.25)
+    ax = fig.add_axes([0.05, spec["legend_y"], 0.9, 0.06])
     ax.set_axis_off()
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.add_patch(Rectangle((0.0, 0.2), 0.06, 0.6, fc=th["ink"] + "12", ec=th["ink2"], hatch="///", lw=0))
     ax.add_patch(Rectangle((0.0, 0.2), 0.06, 0.6, fill=False, ec=th["hatch"], lw=1.2, linestyle=(0, (5, 2.2))))
-    ax.text(0.08, 0.5, "shadow: traffic seen, nothing received", fontsize=19, family=BODY, color=th["ink"], va="center")
-    ax.plot([0.60], [0.5], marker="^", ms=15, color=th["ink"], mec=th["halo"], mew=0.8, ls="none")
-    ax.text(0.63, 0.5, "estimated receiver", fontsize=19, family=BODY, color=th["ink"], va="center")
-    fig.text(0.05, 0.05, crop_caption_credit(), fontsize=14.5, family=BODY, color=th["ink2"], va="top")
+    ax.text(0.08, 0.5, "shadow: traffic seen, nothing received", fontsize=17, family=BODY, color=th["ink"], va="center")
+    ax.plot([0.70], [0.5], marker="^", ms=14, color=th["ink"], mec=th["halo"], mew=0.8, ls="none")
+    ax.text(0.73, 0.5, "estimated receiver", fontsize=17, family=BODY, color=th["ink"], va="center")
+    fig.text(0.05, spec["credit_y"], crop_caption_credit(), fontsize=spec["credit_fs"], family=BODY, color=th["ink2"], va="top")
     return fig
+
+
+def crop_square(L, S, named, th_name, assets):
+    """1200 x 1200."""
+    spec = dict(logo_y=0.965, logo_h=0.04, title_y=0.895, title_fs=40, map=[0.02, 0.37, 0.96, 0.40],
+                label_fs=16, numbers=key_numbers(S, named, short=True), num_y=0.335, num_fs=54, num_gap=0.075,
+                cap_fs=19, legend_y=0.105, credit_y=0.06, credit_fs=14.5)
+    return crop_world(L, S, named, th_name, assets, 12, 12, spec)
 
 
 def crop_portrait(L, S, named, th_name, assets):
-    """1080 x 1350: one focus, where the antennas are (Europe), with labelled rings."""
-    th = C.theme(th_name)
-    matplotlib.rcParams["hatch.linewidth"] = 0.9
-    fig = new_fig(10.8, 13.5, th, 100)
-    C.draw_lockup(fig.axes[0], th, 0.055, 0.972, 0.032)
-    fig.text(0.055, 0.972 - 0.032 - 0.014, "Where the antennas are: Europe", fontsize=35, family=HEAD, weight="bold",
-             color=th["ink"], va="top", linespacing=1.05)
-    frame = (-11, 31, 35.5, 62)
-    eproj = ccrs.LambertAzimuthalEqualArea(central_longitude=11, central_latitude=49)
-    axe = geo_ax(fig, [0.04, 0.325, 0.92, 0.54], eproj, frame)
-    recs = [r for r in L["receivers"] if frame[0] - 1 < r["lon"] < frame[1] + 1 and frame[2] - 1 < r["lat"] < frame[3] + 1]
-    # keep the crop readable: the rings of the larger receiver areas only
-    inset_view(axe, th, L, named, assets, frame, eproj, 16, 500, cell=0.1, title=None, rings="none", ms=7.0,
-               label_names=True, badge_fs=14, national=True)
-    big = sorted(recs, key=lambda r: -r["positions"])[:14]
-    draw_receivers(axe, th, [dict(lat=r["lat"], lon=r["lon"], p50_km=r["p50_km"], p95_km=r["p95_km"]) for r in big],
-                   rings="all", ms=7.0, lw=1.6)
-    # key: the median estimated receiver area, drawn at the map's own scale on empty land
-    med = dict(p50=float(np.median([r["p50_km"] for r in L["receivers"]])),
-               p95=float(np.median([r["p95_km"] for r in L["receivers"]])))
-    klat, klon = 49.0, 25.5
-    tr = PC._as_mpl_transform(axe)
-    import matplotlib.patheffects as pe
-    halo_fx = [pe.withStroke(linewidth=3.2, foreground=th["halo"])]
-    for km, st, w_ in ((100.0, (0, (1.2, 2.4)), 1.3), (med["p95"], (0, (5, 1.6, 1, 1.6)), 1.8), (med["p50"], "-", 2.4)):
-        lo, la = C.geodesic_circle(klat, klon, km)
-        axe.plot(lo, la, transform=PC, color=th["ink"], lw=w_, linestyle=st, zorder=9)
-    axe.scatter([klon], [klat], transform=PC, marker="^", s=70, c=th["ink"], edgecolors=th["halo"], zorder=10)
-    for km, txt, ang, dx, dy in ((100.0, "100 km radio horizon\n(theory only)", 35, 62, 34),
-                                 (med["p95"], f"p95 {med['p95']:.0f} km", 90, 62, 8),
-                                 (med["p50"], f"p50 {med['p50']:.0f} km", 130, 62, -16)):
-        lo, la = C.geodesic_circle(klat, klon, km)
-        k = int(ang / 360 * (len(lo) - 1))
-        axe.annotate(txt, xy=(lo[k], la[k]), xycoords=tr, xytext=(dx, dy), textcoords="offset points", fontsize=15,
-                     family=BODY, weight="bold", color=th["ink"], ha="left", va="center", path_effects=halo_fx,
-                     arrowprops=dict(arrowstyle="-", color=th["ink"], lw=1.0, shrinkA=0, shrinkB=0), zorder=11)
-    axe.text(klon - 1.5, klat - 5.6, "median receiver area,\nat map scale", transform=PC, fontsize=14, family=BODY,
-             color=th["ink2"], ha="center", va="top", zorder=11, path_effects=halo_fx)
-    rows = S["regions"]
-    nsb, medr = rows[0], rows[1]
-    cols = [
-        (str(len(recs)), "estimated receiver\nareas in this view"),
-        (f"{nsb['share_evidence_received'] * 100:.0f}%", "North Sea and Baltic:\nevidenced cells received"),
-        (f"{medr['share_evidence_received'] * 100:.0f}%", "Mediterranean:\nevidenced cells received"),
+    """1080 x 1350."""
+    rec = S["receivers"]
+    numbers = [
+        (str(rec["count"]), "estimated receiver\nareas, none measured"),
+        (f"{rec['p95_km_median']:.0f} km", "median p95 range of\nreceived positions"),
+        (f"{S['evidence']['share_with_reception'] * 100:.0f}%", "of evidenced sea cells\nget any reception"),
     ]
-    for i, (num, cap) in enumerate(cols):
-        x0 = 0.055 + i * 0.315
-        fig.text(x0, 0.305, num, fontsize=52, family=HEAD, weight="bold", color=th["ink"], va="top")
-        fig.text(x0, 0.305 - 0.06, cap, fontsize=17, family=BODY, color=th["ink2"], va="top", linespacing=1.25)
-    fig.text(0.055, 0.155, "Markers are estimates on a 55 km grid, not stations.\nThe feeds carry no receiver field.", fontsize=17,
-             family=BODY, color=th["ink"], va="top", linespacing=1.3)
-    fig.text(0.055, 0.075, crop_caption_credit(), fontsize=12.5, family=BODY, color=th["ink2"], va="top")
-    return fig
+    spec = dict(logo_y=0.968, logo_h=0.032, title_y=0.905, title_fs=38, map=[0.02, 0.44, 0.96, 0.36],
+                label_fs=15, numbers=numbers, num_y=0.36, num_fs=52, num_gap=0.065, cap_fs=18,
+                legend_y=0.155, credit_y=0.075, credit_fs=13)
+    return crop_world(L, S, named, th_name, assets, 10.8, 13.5, spec)
 
 
 def save(fig, out, name, dpi, vector=False):
