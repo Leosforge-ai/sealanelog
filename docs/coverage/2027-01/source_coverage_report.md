@@ -1,0 +1,25 @@
+# SeaLaneLog source coverage: report (PR 30)
+
+Full text: `source_coverage_notes.md`; numbers: `source_coverage_stats.json`.
+
+**Finding.** A full stream of Open Waters would add little: its own published coverage layer (7 days to 31 Dec 2026) hears 17 % of our traffic-evidence cells in its fixed network (we receive 11 %), and under 5 % of our 11 named shadow areas. Malacca/SCS (0.1 %) and East China Sea (0.2 %) are dark to the source; only the Bay of Biscay (35 %) and the western Mediterranean (35 %) are partly heard outside our boxes. About 7 % of all gap-filled kilometres (estimate) lie in cells a full stream would newly cover. 50 % of the source's covered hexagons were heard only by AISHub and aisstream.io, which stopped supplying Open Waters on 1 Jan 2027. No Open Waters tier adds satellite or receivers ("A plan raises the limits and covers commercial use. It does not add receivers").
+
+**Tiers (read 2027-01-01, openwaters.io/ais/pricing, /api/ais, /ais/contribute, /terms):** anonymous 100 sq deg, free, non-commercial; personal (ours) 400 sq deg, 2 streams, 50 msg/s, free, non-commercial; contributor (feed a receiver, 1 000 unheard messages per rolling 24 h) unlimited area, 5 streams, 200 msg/s, raw NMEA, commercial use within limits, free (kit at cost, by quote); Fleet USD 14/month (500 vessel IDs), Region USD 24 (2 500 sq deg), World USD 49 (any area), Custom from USD 499 with SLA; paid plans include commercial use and 30-day card trial. Digitraffic and BarentsWatch: we already take the whole open feed (Digitraffic Class A, Baltic north of about 57 N measured, area not stated by the source; BarentsWatch Norwegian economic zone, Svalbard, Jan Mayen, no small fishing or leisure craft, 14 days, shore network plus Equinor offshore stations plus Norwegian satellites).
+
+**Published, measured, unknown.** Published: the coverage layer (14 k hexagons, 1 024 anonymous tile requests), the stats page, the tier limits. Measured: our reception inside our boxes (first study). Estimated: the 150 km line beyond which no shore receiver is expected. Unknown: what the source hears where it shows no persistent hexagon near a coast (no receiver or no traffic; for example East Asia 52 % of evidence cells, Americas 33 %, Mediterranean 27 %, Indian Ocean 31 %).
+
+| Region | Personal tier today (our boxes + Nordic feeds) | Full stream of the same source (fixed network now) | With satellite or another source |
+| --- | --- | --- | --- |
+| North Sea and Baltic | partly covered (49%) | covered (70%); 10% only via ended feeds | shore range covers most; 24% beyond it (satellite) |
+| Mediterranean | partly covered (24%) | partly covered (45%); 19% only via ended feeds; unknown 27% | shore range covers most; 11% beyond it (satellite) |
+| North Atlantic | not covered (4%) | not covered (15%); 9% only via ended feeds | 76% of traffic evidence is beyond shore range: satellite only, coverage claim unverified |
+| South Atlantic (Brazil) | not covered (6%) | not covered (13%); 19% only via ended feeds | 82% of traffic evidence is beyond shore range: satellite only, coverage claim unverified |
+| Salvador | box almost silent, 469 positions | unknown: too few traffic-evidence cells | unknown |
+| Indian Ocean | not covered (2%) | not covered (1%); 5% only via ended feeds; unknown 31% | 63% of traffic evidence is beyond shore range: satellite only, coverage claim unverified |
+| East Asia (incl. Hong Kong) | not covered (6%) | not covered (2%); 16% only via ended feeds; unknown 52% | shore range covers most; 30% beyond it (satellite) |
+| Pacific and Oceania | not covered (4%) | not covered (6%); 5% only via ended feeds | 79% of traffic evidence is beyond shore range: satellite only, coverage claim unverified |
+| Americas coasts | not covered (8%) | not covered (9%); 10% only via ended feeds; unknown 33% | 48% of traffic evidence is beyond shore range: satellite only, coverage claim unverified |
+
+**Probe plan (for approval, not run).** A: anonymous hourly snapshots of the public `/v1/vessels?bbox` for each candidate area for 48 h (no change to the product; counts distinct ships heard). B: swap the near-silent boxes (28.3 sq deg without Salvador, 307 port calls in 16 days, about 19 a day, 0.3 % of all) for about 5 sq deg candidate boxes (Shanghai/Yangtze, Korea Strait, Malacca to Vietnam, Ushant/Biscay, Gulf of Guinea, Mona passage, Cape Verde lane), six at a time in two waves of 24 to 48 h; cost at most about 19 port calls a day plus a short gap at each ingest restart. No second connection with live credentials, no account, no payment, no token.
+
+**Limits.** 7-day window in the Christmas week, shortly before two feeds ended; persistence (4 of 7 days) and the 150 km line are our choices; an empty hexagon is not proof of no receiver; "received by us" is after our privacy filter; market facts beyond the Open Waters, Digitraffic, BarentsWatch, Kystverket and AISHub pages are unverified search results; the map is derived from the ODbL volunteer aggregate (notice shown; share-alike on the derived cell table is a decision for the owner; the table was not committed).
